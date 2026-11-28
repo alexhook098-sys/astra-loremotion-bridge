@@ -840,12 +840,18 @@ public class VideoStudioActivity extends Activity implements MediaController.Med
     }
 
     private int getCurrentPreviewPositionMs() {
-        if (timelinePlayer != null && timelinePreviewActive) return getTimelinePositionMs();
+        if (timelinePlayer != null && timelinePreviewActive) return (int) timelinePlayer.getCurrentPosition();
         return prepared && mediaPlayer != null ? mediaPlayer.getCurrentPosition() : 0;
     }
 
     private int getCurrentPreviewDurationMs() {
-        if (timelinePlayer != null && timelinePreviewActive) return getTimelineDurationMs();
+        if (timelinePlayer != null && timelinePreviewActive) {
+            int index = timelinePlayer.getCurrentMediaItemIndex();
+            if (index >= 0 && index < timelineClips.size()) {
+                TimelineClip clip = timelineClips.get(index);
+                return Math.max(1, clip.endMs - clip.startMs);
+            }
+        }
         return prepared && mediaPlayer != null ? mediaPlayer.getDuration() : sourceDurationMs;
     }
 
