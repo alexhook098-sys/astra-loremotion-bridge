@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Matrix;
 import android.graphics.ColorMatrix;
 import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Typeface;
@@ -46,6 +47,7 @@ import androidx.media3.effect.HslAdjustment;
 import androidx.media3.effect.RgbAdjustment;
 import androidx.media3.effect.BitmapOverlay;
 import androidx.media3.effect.OverlayEffect;
+import androidx.media3.effect.MatrixTransformation;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.common.MimeTypes;
 import androidx.media3.transformer.Composition;
@@ -89,6 +91,10 @@ public class VideoStudioActivity extends Activity implements MediaController.Med
     private int grainStrength = 0;
     private int filterStrength = 100;
     private int selectedColorStyle = 0;
+    private int selectedCameraMotion = 0;
+    private LinearLayout cameraMotionRow;
+    private TextView cameraMotionLabel;
+    private final String[] cameraMotionNames = new String[]{"OFF", "ZOOM IN", "ZOOM OUT", "PAN L → R", "PAN R → L"};
     private final String[] colorStyleNames = new String[]{"ORIGINAL", "CINEMATIC", "NEON", "WARM", "B&W", "FILM", "VINTAGE", "DREAM", "CYBER"};
     private SeekBar trimStartBar;
     private SeekBar trimEndBar;
@@ -121,6 +127,7 @@ public class VideoStudioActivity extends Activity implements MediaController.Med
             if ((prepared && mediaPlayer != null) || timelinePlayer != null) {
                 int duration = timelinePlayer != null && timelinePreviewActive ? getTimelineDurationMs() : mediaPlayer.getDuration();
                 int position = timelinePlayer != null && timelinePreviewActive ? getTimelinePositionMs() : mediaPlayer.getCurrentPosition();
+                applyCameraPreviewAt(position, duration);
                 if (!userSeeking && seekBar != null && duration > 0) {
                     seekBar.setMax(duration);
                     seekBar.setProgress(position);
@@ -342,6 +349,25 @@ public class VideoStudioActivity extends Activity implements MediaController.Med
         LinearLayout.LayoutParams strengthParams = new LinearLayout.LayoutParams(-1, wrap().height);
         strengthParams.bottomMargin = dp(5);
         root.addView(strengthPanel, strengthParams);
+
+        LinearLayout cameraPanel = new LinearLayout(this);
+        cameraPanel.setOrientation(LinearLayout.VERTICAL);
+        cameraPanel.setPadding(dp(12), dp(9), dp(12), dp(8));
+        cameraPanel.setBackground(gradient(PANEL, Color.rgb(65, 48, 101), 15));
+        cameraMotionLabel = text("CAMERA MOTION  ·  OFF", 10, MUTED, true);
+        cameraPanel.addView(cameraMotionLabel, wrap());
+        HorizontalScrollView cameraScroll = new HorizontalScrollView(this);
+        cameraScroll.setHorizontalScrollBarEnabled(false);
+        cameraMotionRow = new LinearLayout(this);
+        cameraMotionRow.setOrientation(LinearLayout.HORIZONTAL);
+        cameraScroll.addView(cameraMotionRow, new HorizontalScrollView.LayoutParams(-2, dp(42)));
+        LinearLayout.LayoutParams cameraScrollParams = new LinearLayout.LayoutParams(-1, dp(44));
+        cameraScrollParams.topMargin = dp(5);
+        cameraPanel.addView(cameraScroll, cameraScrollParams);
+        renderCameraMotions();
+        LinearLayout.LayoutParams cameraParams = new LinearLayout.LayoutParams(-1, -2);
+        cameraParams.bottomMargin = dp(9);
+        root.addView(cameraPanel, cameraParams);
 
         LinearLayout cinematicPanel = new LinearLayout(this);
         cinematicPanel.setOrientation(LinearLayout.VERTICAL);
@@ -790,6 +816,58 @@ public class VideoStudioActivity extends Activity implements MediaController.Med
 
 
 
+    private void renderCameraMotions() {
+        if (cameraMotionRow == null) return;
+        cameraMotionRow.removeAllViews();
+        for (int i = 0; i < cameraMotionNames.length; i++) {
+            final int mode = i;
+            Button choice = pill(cameraMotionNames[i], i == selectedCameraMotion ? PURPLE : LILAC);
+            choice.setTextSize(10);
+            choice.setPadding(dp(11), 0, dp(11), 0);
+            choice.setBackground(gradient(i == selectedCameraMotion ? PANEL_2 : PANEL,
+                    i == selectedCameraMotion ? PURPLE : Color.rgb(65, 55, 91), 12));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, dp(36));
+            params.rightMargin = dp(7);
+            cameraMotionRow.addView(choice, params);
+            choice.setOnClickListener(v -> {
+                selectedCameraMotion = mode;
+                cameraMotionLabel.setText("CAMERA MOTION  ·  " + cameraMotionNames[mode]);
+                renderCameraMotions();
+                applyCameraPreviewAt(getCurrentPreviewPositionMs(), getCurrentPreviewDurationMs());
+                if (previewHint != null) previewHint.setText(mode == 0 ? "Движение камеры выключено" : "Движение камеры: " + cameraMotionNames[mode]);
+            });
+        }
+    }
+
+    private int getCurrentPreviewPositionMs() {
+        if (timelinePlayer != null && timelinePreviewActive) return getTimelinePositionMs();
+        return prepared && mediaPlayer != null ? mediaPlayer.getCurrentPosition() : 0;
+    }
+
+    private int getCurrentPreviewDurationMs() {
+        if (timelinePlayer != null && timelinePreviewActive) return getTimelineDurationMs();
+        return prepared && mediaPlayer != null ? mediaPlayer.getDuration() : sourceDurationMs;
+    }
+
+    private void applyCameraPreviewAt(int positionMs, int durationMs) {
+        if (videoView == null || videoView.getWidth() <= 0 || videoView.getHeight() <= 0) return;
+        float progress = durationMs > 0 ? Math.max(0f, Math.min(1f, positionMs / (float) durationMs)) : 0f;
+        float eased = progress * progress * (3f - 2f * progress);
+        float scale = 1f, panX = 0f, panY = 0f;
+        switch (selectedCameraMotion) {
+            case 1: scale = 1f + 0.20f * eased; break;
+            case 2: scale = 1.20f - 0.20f * eased; break;
+            case 3: scale = 1.16f; panX = -0.14f + 0.28f * eased; break;
+            case 4: scale = 1.16f; panX = 0.14f - 0.28f * eased; break;
+            default: break;
+        }
+        Matrix matrix = new Matrix();
+        float cx = videoView.getWidth() * 0.5f, cy = videoView.getHeight() * 0.5f;
+        matrix.setScale(scale, scale, cx, cy);
+        matrix.postTranslate(panX * videoView.getWidth(), panY * videoView.getHeight());
+        videoView.setTransform(matrix);
+    }
+
     private void renderColorStyles() {
         if (colorStyleRow == null) return;
         colorStyleRow.removeAllViews();
@@ -898,7 +976,7 @@ public class VideoStudioActivity extends Activity implements MediaController.Med
         return 1f + (scale - 1f) * (filterStrength / 100f);
     }
 
-    private Effects buildColorEffects() {
+    private Effects buildColorEffects(int durationMs) {
         ArrayList<androidx.media3.common.Effect> videoEffects = new ArrayList<>();
         switch (selectedColorStyle) {
             case 1:
@@ -935,6 +1013,9 @@ public class VideoStudioActivity extends Activity implements MediaController.Med
             default:
                 break;
         }
+        if (selectedCameraMotion != 0) {
+            videoEffects.add(new CameraMotionEffect(selectedCameraMotion, Math.max(1L, durationMs) * 1000L));
+        }
         if (vignetteStrength > 0 || grainStrength > 0) {
             ArrayList<androidx.media3.effect.TextureOverlay> overlays = new ArrayList<>();
             if (vignetteStrength > 0) overlays.add(BitmapOverlay.createStaticBitmapOverlay(
@@ -965,7 +1046,7 @@ public class VideoStudioActivity extends Activity implements MediaController.Med
                     .setEndPositionMs(trimEndMs)
                     .build();
             MediaItem clippedItem = new MediaItem.Builder().setUri(currentUri).setClippingConfiguration(clipping).build();
-            EditedMediaItem edited = new EditedMediaItem.Builder(clippedItem).setEffects(buildColorEffects()).build();
+            EditedMediaItem edited = new EditedMediaItem.Builder(clippedItem).setEffects(buildColorEffects(Math.max(1, trimEndMs - trimStartMs))).build();
             activeTransformer = new Transformer.Builder(this)
                     .setVideoMimeType(MimeTypes.VIDEO_H264)
                     .setAudioMimeType(MimeTypes.AUDIO_AAC)
@@ -990,7 +1071,7 @@ public class VideoStudioActivity extends Activity implements MediaController.Med
                 for (TimelineClip clip : timelineClips) {
                     MediaItem.ClippingConfiguration range = new MediaItem.ClippingConfiguration.Builder().setStartPositionMs(clip.startMs).setEndPositionMs(clip.endMs).build();
                     MediaItem item = new MediaItem.Builder().setUri(clip.uri).setClippingConfiguration(range).build();
-                    items.add(new EditedMediaItem.Builder(item).setEffects(buildColorEffects()).build());
+                    items.add(new EditedMediaItem.Builder(item).setEffects(buildColorEffects(Math.max(1, clip.endMs - clip.startMs))).build());
                 }
                 EditedMediaItemSequence sequence = EditedMediaItemSequence.withAudioAndVideoFrom(items);
                 Composition composition = new Composition.Builder(sequence).build();
