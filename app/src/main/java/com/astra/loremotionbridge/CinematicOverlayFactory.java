@@ -9,6 +9,7 @@ import android.graphics.Shader;
 import java.util.Random;
 
 /** Small bitmap overlays shared by the preview and Media3 export paths. */
+// Kept as a standalone source file so preview and export share identical texture generation.
 final class CinematicOverlayFactory {
     private CinematicOverlayFactory() {}
 
