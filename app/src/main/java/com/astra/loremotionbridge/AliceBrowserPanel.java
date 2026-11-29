@@ -16,6 +16,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -393,29 +394,76 @@ public final class AliceBrowserPanel extends LinearLayout {
     }
 
     private void clickPhotoMenuOption() {
-        if (destroyed || webView == null || !automationUploadStarted) return;
+        if (destroyed || webView == null || !automationUploadStarted || pendingFileCallback != null) return;
+        // Locate the actual "Фото" menu tile, then send a native Android touch to the
+        // attached WebView. A DOM .click() is not a trusted user gesture and often cannot
+        // open the browser's file chooser.
         String js = "(function(){"
                 + "var norm=s=>(s||'').replace(/\\s+/g,' ').trim().toLowerCase();"
-                + "var visible=e=>!!(e&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&getComputedStyle(e).display!=='none');"
-                + "var nodes=[...document.querySelectorAll('button,[role=button],[role=menuitem], [aria-label],div,span')].filter(visible);"
+                + "var visible=e=>!!(e&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&getComputedStyle(e).display!=='none'&&getComputedStyle(e).opacity!=='0');"
+                + "var nodes=[...document.querySelectorAll('button,[role=button],[role=menuitem],[aria-label],*[tabindex],div,span')].filter(visible);"
                 + "var hits=nodes.filter(e=>/^(фото|photo|галерея|gallery)$/.test(norm(e.innerText||e.getAttribute('aria-label'))));"
-                + "if(!hits.length)return 'photo-option-not-in-dom';"
-                + "var target=hits.find(e=>e.matches('button,[role=button],[role=menuitem]'))||hits[0].closest('button,[role=button],[role=menuitem]')||hits[0];"
-                + "target.click();return 'photo-option-clicked:'+norm(target.innerText||target.getAttribute('aria-label'));"
+                + "if(!hits.length)return JSON.stringify({ok:false,reason:'photo-option-not-in-dom'});"
+                + "hits.sort((a,b)=>(a.getBoundingClientRect().width*a.getBoundingClientRect().height)-(b.getBoundingClientRect().width*b.getBoundingClientRect().height));"
+                + "var target=hits[0];for(var p=target,i=0;p&&i<6;i++,p=p.parentElement){var role=p.getAttribute('role')||'';var cs=getComputedStyle(p);if(p.matches('button,[role=button],[role=menuitem],[tabindex]')||p.onclick||cs.cursor==='pointer'){target=p;break;}}"
+                + "var r=target.getBoundingClientRect();if(!r.width||!r.height)return JSON.stringify({ok:false,reason:'empty-rect'});"
+                + "return JSON.stringify({ok:true,x:r.left+r.width/2,y:r.top+r.height/2,w:r.width,h:r.height,text:norm(target.innerText||target.getAttribute('aria-label'))});"
                 + "})()";
         webView.evaluateJavascript(js, raw -> {
-            Log.i(TAG, "Alice Photo menu action: " + raw);
-            if (raw != null && raw.contains("photo-option-clicked")) {
-                photoMenuRetryCount = 0;
-                progress("Нажала «Фото». Жду запрос файла Alice…");
-            } else if (automationUploadStarted && photoMenuRetryCount < 4) {
-                photoMenuRetryCount++;
-                Log.i(TAG, "Photo option not visible yet; retry " + photoMenuRetryCount);
-                main.postDelayed(() -> clickPhotoMenuOption(), 450L);
-            } else {
-                progress("Пункт «Фото» не найден в меню страницы. Если открылось системное меню, выбери «Фото» вручную.");
+            try {
+                Object parsed = new org.json.JSONTokener(raw).nextValue();
+                JSONObject hit = parsed instanceof String ? new JSONObject((String) parsed) : new JSONObject();
+                if (hit.optBoolean("ok")) {
+                    float scale = getResources().getDisplayMetrics().density * webView.getScale();
+                    float x = (float) (hit.optDouble("x") * scale);
+                    float y = (float) (hit.optDouble("y") * scale);
+                    boolean sent = dispatchNativeTap(x, y);
+                    Log.i(TAG, "Alice native Photo tap sent=" + sent + " target=" + hit);
+                    progress("Нажимаю «Фото» в меню Alice…");
+                    main.postDelayed(() -> {
+                        if (!destroyed && automationUploadStarted && pendingFileCallback == null) retryPhotoMenuTap();
+                    }, 900L);
+                } else {
+                    Log.i(TAG, "Alice Photo option lookup: " + hit);
+                    retryPhotoMenuTap();
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "Alice Photo menu lookup failed: " + raw, e);
+                retryPhotoMenuTap();
             }
         });
+    }
+
+    private boolean dispatchNativeTap(float x, float y) {
+        if (webView == null || webView.getWidth() <= 0 || webView.getHeight() <= 0) {
+            Log.w(TAG, "Cannot tap Alice menu: WebView has no laid-out size "
+                    + (webView == null ? "null" : webView.getWidth() + "x" + webView.getHeight()));
+            return false;
+        }
+        long down = android.os.SystemClock.uptimeMillis();
+        MotionEvent press = MotionEvent.obtain(down, down, MotionEvent.ACTION_DOWN, x, y, 0);
+        MotionEvent release = MotionEvent.obtain(down, down + 70L, MotionEvent.ACTION_UP, x, y, 0);
+        boolean handled = false;
+        try {
+            webView.dispatchTouchEvent(press);
+            handled = webView.dispatchTouchEvent(release);
+        } finally {
+            press.recycle();
+            release.recycle();
+        }
+        return handled;
+    }
+
+    private void retryPhotoMenuTap() {
+        if (destroyed || !automationUploadStarted || pendingFileCallback != null) return;
+        if (photoMenuRetryCount < 4) {
+            photoMenuRetryCount++;
+            Log.i(TAG, "Retry native Alice Photo tap " + photoMenuRetryCount);
+            main.postDelayed(this::clickPhotoMenuOption, 500L);
+        } else {
+            progress("Меню Alice открыто, но Android не подтвердил выбор «Фото». Сохранила задание без запуска генерации.");
+            Log.w(TAG, "Photo menu tap retries exhausted; no file chooser callback");
+        }
     }
 
     private void verifyImageAndContinue() {
