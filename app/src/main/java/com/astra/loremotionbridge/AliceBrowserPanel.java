@@ -173,7 +173,7 @@ public final class AliceBrowserPanel extends LinearLayout {
                     main.postDelayed(() -> verifyImageAndContinue(), 1800L);
                     return true;
                 }
-                if (automationUploadStarted && queuedAutomationPrompt != null
+                if (automationUploadStarted
                         && host instanceof ChatActivity) {
                     pendingFileCallback = callback;
                     Log.i(TAG, "Routing prompt-first Alice upload to ASTRA Gallery");
@@ -239,9 +239,9 @@ public final class AliceBrowserPanel extends LinearLayout {
                 if (status != null) status.setText("Alice: страница загружена · наблюдатель активен");
                 Log.i(TAG, "Page finished: " + safeUrl(url));
                 if (!monitorStarted) captureBaselineAndStartMonitor(view);
-                if (queuedAutomationPrompt != null && automationUploadStarted) {
-                    Log.i(TAG, "Queued Alice auto task resumed after page load");
-                    main.postDelayed(() -> enterPromptBeforeImage(), 700L);
+                if (automationUploadStarted && pendingFileCallback == null) {
+                    Log.i(TAG, "Alice page ready; start upload-first sequence");
+                    main.postDelayed(() -> clickUploadControl(), 700L);
                 }
             }
         });
@@ -273,31 +273,23 @@ public final class AliceBrowserPanel extends LinearLayout {
         });
     }
 
-    public void startAutomaticAnimation(String prompt) {
-        if (destroyed || prompt == null || prompt.trim().isEmpty() || automationUploadStarted) {
-            progress("Не удалось начать: промпт отсутствует или задание уже выполняется."); return;
+    /** Starts upload-first flow. Prompt is requested only after a photo is selected. */
+    public void startAutomaticAnimation() {
+        if (destroyed || automationUploadStarted) {
+            progress("Не удалось начать: задание Alice уже выполняется.");
+            return;
         }
         queuedAutomationImage = null;
-        queuedAutomationPrompt = prompt.trim();
+        queuedAutomationPrompt = null;
         automationUploadStarted = true;
-        progress("Готовлю Alice: ввожу промпт перед выбором фотографии…");
-        if (!pageLoaded || webView == null) { progress("Жду загрузки Alice…"); return; }
-        enterPromptBeforeImage();
+        progress("Открываю загрузку Alice. Сначала выберем фотографию…");
+        if (!pageLoaded || webView == null) {
+            progress("Жду загрузки Alice перед выбором фотографии…");
+            return;
+        }
+        clickUploadControl();
     }
 
-    private void enterPromptBeforeImage() {
-        if (destroyed || webView == null || queuedAutomationPrompt == null) return;
-        String q = JSONObject.quote(queuedAutomationPrompt);
-        String js = "(function(){var v=e=>e&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden';"
-          + "var a=[...document.querySelectorAll('textarea,input:not([type=file]),[contenteditable=true],[role=textbox]')].filter(v);"
-          + "var f=a.find(e=>/например|что сделать|описание/i.test((e.placeholder||e.getAttribute('aria-label')||'')))||a.find(e=>e.matches('[contenteditable=true],[role=textbox]'))||a.find(e=>e.tagName==='TEXTAREA')||a[0];"
-          + "if(!f)return 'prompt-field-not-found';f.focus();if(f.isContentEditable||f.getAttribute('role')==='textbox')f.textContent=" + q + ";else{var p=f.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;var d=Object.getOwnPropertyDescriptor(p,'value');if(d&&d.set)d.set.call(f," + q + ");else f.value=" + q + ";}"
-          + "f.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:" + q + "}));f.dispatchEvent(new Event('change',{bubbles:true}));return 'prompt-entered';})()";
-        webView.evaluateJavascript(js, raw -> {
-            if (raw != null && raw.contains("prompt-entered")) { progress("Промпт введён. Нажимаю загрузку фото…"); clickUploadControl(); }
-            else { progress("Не нашла поле промпта Alice. Задание остановлено."); queuedAutomationPrompt=null; automationUploadStarted=false; }
-        });
-    }
     public void submitImageAndPrompt(Uri image, String prompt) {
         if (destroyed || image == null || prompt == null || prompt.trim().isEmpty()) {
             progress("Не удалось начать: нет изображения или промпта");
@@ -319,7 +311,7 @@ public final class AliceBrowserPanel extends LinearLayout {
     }
 
     private void clickUploadControl() {
-        if (destroyed || webView == null || queuedAutomationPrompt == null || !automationUploadStarted) return;
+        if (destroyed || webView == null || !automationUploadStarted) return;
         progress("Нахожу кнопку «Загрузить фото» Alice…");
         // First try a real HTML file input. If Alice exposes only its custom upload
         // tile, obtain that tile's screen coordinates and tap it through Android
@@ -384,8 +376,8 @@ public final class AliceBrowserPanel extends LinearLayout {
                 progress("Alice запросила фотографию. Открываю ASTRA Gallery…");
                 return;
             }
-            if (queuedAutomationPrompt != null) {
-                progress("Alice ещё не запросила файл. Проверяю кнопку загрузки повторно…");
+            if (automationUploadStarted) {
+                progress("Alice ещё не запросила файл после нажатия. Проверяю состояние загрузки…");
                 // Do not claim that a menu was opened. Re-evaluate the current page
                 // state once after the sheet animation has settled.
                 main.postDelayed(() -> {
@@ -518,10 +510,6 @@ public final class AliceBrowserPanel extends LinearLayout {
         if (prompt == null || prompt.trim().isEmpty()) {
             progress("Промпт не задан. Загрузка Alice отменена.");
             cancelPendingFileChooser();
-            return;
-        }
-        if (automationUploadStarted && pendingFileCallback == null) {
-            progress("Предыдущее задание Alice ещё выполняется; повторная отправка не запущена.");
             return;
         }
         // Preserve the prompt already entered into Alice. Manual Gallery flows may
