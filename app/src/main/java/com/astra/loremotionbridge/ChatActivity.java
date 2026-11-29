@@ -1020,10 +1020,11 @@ public class ChatActivity extends Activity {
 
     private void showComposerPlusMenu() {
         new AlertDialog.Builder(this)
-                .setItems(new String[]{"✦  Сгенерировать картину", "▶  Сгенерировать видео", "▧  Сгенерировать гиф"}, (dialog, which) -> {
+                .setItems(new String[]{"✦  Сгенерировать картину", "▶  Сгенерировать видео", "▧  Сгенерировать гиф", "✦  Оживить фото через Alice · автоматически"}, (dialog, which) -> {
                     if (which == 0) showImageProviderMenu();
                     else if (which == 1) showVideoProviderMenu();
                     else if (which == 2) startActivity(new Intent(this, GifStudioActivity.class));
+                    else if (which == 3) chooseAliceImage();
                 })
                 .show();
     }
