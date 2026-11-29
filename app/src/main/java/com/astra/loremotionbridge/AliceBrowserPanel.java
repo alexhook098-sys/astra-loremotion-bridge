@@ -254,6 +254,31 @@ public final class AliceBrowserPanel extends LinearLayout {
         });
     }
 
+    public void startAutomaticAnimation(String prompt) {
+        if (destroyed || prompt == null || prompt.trim().isEmpty() || automationUploadStarted) {
+            progress("Не удалось начать: промпт отсутствует или задание уже выполняется."); return;
+        }
+        queuedAutomationImage = null;
+        queuedAutomationPrompt = prompt.trim();
+        automationUploadStarted = true;
+        progress("Готовлю Alice: ввожу промпт перед выбором фотографии…");
+        if (!pageLoaded || webView == null) { progress("Жду загрузки Alice…"); return; }
+        enterPromptBeforeImage();
+    }
+
+    private void enterPromptBeforeImage() {
+        if (destroyed || webView == null || queuedAutomationPrompt == null) return;
+        String q = JSONObject.quote(queuedAutomationPrompt);
+        String js = "(function(){var v=e=>e&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden';"
+          + "var a=[...document.querySelectorAll('textarea,input:not([type=file]),[contenteditable=true],[role=textbox]')].filter(v);"
+          + "var f=a.find(e=>/например|что сделать|описание/i.test((e.placeholder||e.getAttribute('aria-label')||'')))||a.find(e=>e.matches('[contenteditable=true],[role=textbox]'))||a.find(e=>e.tagName==='TEXTAREA')||a[0];"
+          + "if(!f)return 'prompt-field-not-found';f.focus();if(f.isContentEditable||f.getAttribute('role')==='textbox')f.textContent=" + q + ";else{var p=f.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;var d=Object.getOwnPropertyDescriptor(p,'value');if(d&&d.set)d.set.call(f," + q + ");else f.value=" + q + ";}"
+          + "f.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:" + q + "}));f.dispatchEvent(new Event('change',{bubbles:true}));return 'prompt-entered';})()";
+        webView.evaluateJavascript(js, raw -> {
+            if (raw != null && raw.contains("prompt-entered")) { progress("Промпт введён. Нажимаю загрузку фото…"); clickUploadControl(); }
+            else { progress("Не нашла поле промпта Alice. Задание остановлено."); queuedAutomationPrompt=null; automationUploadStarted=false; }
+        });
+    }
     public void submitImageAndPrompt(Uri image, String prompt) {
         if (destroyed || image == null || prompt == null || prompt.trim().isEmpty()) {
             progress("Не удалось начать: нет изображения или промпта");
@@ -275,8 +300,8 @@ public final class AliceBrowserPanel extends LinearLayout {
     }
 
     private void clickUploadControl() {
-        if (destroyed || webView == null || queuedAutomationImage == null) return;
-        progress("Ищу прямой загрузчик изображения Alice…");
+        if (destroyed || webView == null || queuedAutomationPrompt == null || !automationUploadStarted) return;
+        progress("Нажимаю загрузку фотографии Alice…");
         // Bypass Alice's Camera / Photo / Files sheet. Trigger the page's file input
         // directly so WebChromeClient.onShowFileChooser can supply ASTRA's existing URI.
         String js = "(function(){"
@@ -288,7 +313,7 @@ public final class AliceBrowserPanel extends LinearLayout {
         webView.evaluateJavascript(js, raw -> {
             Log.i(TAG, "Alice direct file input trigger: " + raw);
             if (raw != null && raw.contains("file-input-clicked")) {
-                progress("Запросила файл напрямую. Передаю выбранную в ASTRA картину…");
+                progress("Alice запросила фотографию. Выбери её в системном окне Android…");
                 // Android/WebView may deliver onShowFileChooser asynchronously after the
                 // page's upload sheet animation. Do not discard the queued ASTRA URI after
                 // 3.5 seconds: that raced the native chooser and caused a second manual picker.
@@ -299,13 +324,13 @@ public final class AliceBrowserPanel extends LinearLayout {
                         queuedAutomationPrompt = null;
                         automationUploadStarted = false;
                     }
-                }, 30000L);
+                }, 120000L);
             } else if (raw != null && raw.contains("upload-button-only")) {
                 // Alice's visible upload tile may open its own Photo/Files sheet before
                 // the actual HTML file input is requested. Keep the selected URI alive:
                 // onShowFileChooser below will consume it without opening Android's picker.
                 progress("Alice открыла меню загрузки. Выбираю «Фото» и передаю исходную картину…");
-                main.postDelayed(() -> clickPhotoMenuOption(), 450L);
+                // Не пытаемся нажимать элементы системного меню: пользователь выбирает «Фото» сам.
                 main.postDelayed(() -> {
                     if (!destroyed && queuedAutomationImage != null && automationUploadStarted) {
                         progress("Alice не запросила файл. Задание остановлено; исходное фото осталось в ASTRA.");
@@ -503,8 +528,16 @@ public final class AliceBrowserPanel extends LinearLayout {
             final Uri result = shareUri;
             main.post(() -> {
                 if (destroyed) { callback.onReceiveValue(null); return; }
-                if (result != null) callback.onReceiveValue(new Uri[]{result});
-                else callback.onReceiveValue(null);
+                if (result != null) {
+                    callback.onReceiveValue(new Uri[]{result});
+                    if (automationUploadStarted && queuedAutomationPrompt != null) {
+                        progress("Фото передано Alice. Проверяю загрузку…");
+                        main.postDelayed(() -> verifyImageAndContinue(), 1800L);
+                    }
+                } else {
+                    callback.onReceiveValue(null);
+                    if (automationUploadStarted) { queuedAutomationPrompt = null; automationUploadStarted = false; progress("Фото не выбрано. Задание отменено."); }
+                }
             });
         });
     }
