@@ -342,8 +342,8 @@ public final class AliceBrowserPanel extends LinearLayout {
                     webView.getLocationOnScreen(location);
                     float density = host.getResources().getDisplayMetrics().density;
                     float scale = webView.getScale();
-                    float x = location[0] + result.optDouble("x") * density * scale;
-                    float y = location[1] + result.optDouble("y") * density * scale;
+                    float x = location[0] + (float) (result.optDouble("x") * density * scale);
+                    float y = location[1] + (float) (result.optDouble("y") * density * scale);
                     boolean dispatched = AstraAccessibilityService.tap(x, y);
                     Log.i(TAG, "Native tap on Alice upload button dispatched=" + dispatched
                             + " screenX=" + x + " screenY=" + y);
