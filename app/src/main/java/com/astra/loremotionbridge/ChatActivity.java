@@ -366,8 +366,8 @@ public class ChatActivity extends Activity {
                 android.util.Log.i("ASTRA-GALLERY", "Using temporary picker grant: " + e.getClass().getSimpleName());
             }
             if (aliceBrowserPanel != null && aliceBrowserPanel.hasPendingFileChooser()) {
-                addMessage("✦ ASTRA Gallery · фото выбрано. Передаю его в Alice…", false, true);
-                aliceBrowserPanel.provideFileToAlice(selectedImage);
+                addMessage("✦ ASTRA Gallery · фото выбрано. Теперь добавь промпт для Alice…", false, true);
+                promptAliceImageForPendingChooser(selectedImage);
             } else {
                 // One user selection creates one immutable image+prompt task.
                 // Never reinterpret a later picker result as a replacement for an active task.
@@ -1091,6 +1091,14 @@ public class ChatActivity extends Activity {
     }
 
     private void promptAliceImage(Uri image) {
+        showAliceImagePrompt(image, false);
+    }
+
+    private void promptAliceImageForPendingChooser(Uri image) {
+        showAliceImagePrompt(image, true);
+    }
+
+    private void showAliceImagePrompt(Uri image, boolean pendingChooser) {
         EditText promptInput = new EditText(this);
         promptInput.setHint("Опиши движение для Alice");
         promptInput.setTextColor(WHITE);
@@ -1108,21 +1116,42 @@ public class ChatActivity extends Activity {
         selectedLabel.setPadding(dp(2), dp(8), dp(2), dp(5));
         box.addView(selectedLabel, new LinearLayout.LayoutParams(-1, -2));
         box.addView(promptInput, new LinearLayout.LayoutParams(-1, dp(76)));
-        new AlertDialog.Builder(this)
+        AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("ASTRA · Оживить картину")
                 .setView(box)
-                .setPositiveButton("ЗАПУСТИТЬ", (dialog, which) -> {
+                .setPositiveButton("ЗАПУСТИТЬ", (d, which) -> {
                     String prompt = promptInput.getText().toString().trim();
                     if (prompt.isEmpty()) {
                         addMessage("Напиши описание движения для Alice.", false, true);
+                        if (pendingChooser && aliceBrowserPanel != null) {
+                            aliceBrowserPanel.cancelPendingFileChooser();
+                        }
                         return;
                     }
                     addMessage("✦ ASTRA · передаю картину и промпт в Alice…", false, true);
-                    ensureAliceWorker();
-                    if (aliceBrowserPanel != null) aliceBrowserPanel.submitImageAndPrompt(image, prompt);
+                    if (pendingChooser) {
+                        if (aliceBrowserPanel != null) {
+                            aliceBrowserPanel.provideFileToAlice(image, prompt);
+                        } else {
+                            addMessage("Alice больше не подключена. Открой её заново и повтори выбор.", false, true);
+                        }
+                    } else {
+                        ensureAliceWorker();
+                        if (aliceBrowserPanel != null) aliceBrowserPanel.submitImageAndPrompt(image, prompt);
+                    }
                 })
-                .setNegativeButton("ОТМЕНА", null)
-                .show();
+                .setNegativeButton("ОТМЕНА", (d, which) -> {
+                    if (pendingChooser && aliceBrowserPanel != null) {
+                        aliceBrowserPanel.cancelPendingFileChooser();
+                    }
+                })
+                .create();
+        dialog.setOnCancelListener(d -> {
+            if (pendingChooser && aliceBrowserPanel != null) {
+                aliceBrowserPanel.cancelPendingFileChooser();
+            }
+        });
+        dialog.show();
     }
     public void requestAliceGalleryForPendingChooser() {
         runOnUiThread(() -> {
