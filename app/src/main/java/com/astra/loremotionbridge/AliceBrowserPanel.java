@@ -338,11 +338,12 @@ public final class AliceBrowserPanel extends LinearLayout {
                 // Alice's visible upload tile may open its own Photo/Files sheet before
                 // the actual HTML file input is requested. Keep the selected URI alive:
                 // onShowFileChooser below will consume it without opening Android's picker.
-                progress("Alice открыла меню загрузки. Выбираю «Фото»…");
-                photoMenuRetryCount = 0;
-                main.postDelayed(() -> {
-                    if (!destroyed && automationUploadStarted) clickPhotoMenuOption();
-                }, 500L);
+                progress("Alice открыла меню загрузки. Показываю выбор фото в чате…");
+                // Keep Alice hidden. Let the user choose the image from ASTRA chat;
+                // only after selection do we activate Alice's Photo menu item.
+                if (host instanceof ChatActivity) {
+                    ((ChatActivity) host).requestAliceGalleryForPendingChooser();
+                }
                 // Allow time for the Photo Picker and the user's selection on slower phones.
                 main.postDelayed(() -> {
                     if (!destroyed && automationUploadStarted && queuedAutomationPrompt != null
@@ -470,6 +471,23 @@ public final class AliceBrowserPanel extends LinearLayout {
         queuedAutomationImage = image;
         progress("Фото выбрано в ASTRA Gallery. Жду запрос файла от Alice для передачи…");
         Log.i(TAG, "Queued automation image replaced from in-chat ASTRA Gallery");
+    }
+
+    public void provideQueuedImageToAlice(Uri image) {
+        if (destroyed || image == null || !automationUploadStarted || queuedAutomationPrompt == null) {
+            progress("Не удалось принять фото из ASTRA Gallery: задание Alice уже остановлено.");
+            return;
+        }
+        queuedAutomationImage = image;
+        progress("Фото выбрано в ASTRA Gallery. Передаю его в Alice…");
+        photoMenuRetryCount = 0;
+        // The chooser callback will consume queuedAutomationImage directly.
+        // We trigger the Photo menu only after the user has selected an image.
+        main.postDelayed(() -> {
+            if (!destroyed && automationUploadStarted && queuedAutomationImage != null) {
+                clickPhotoMenuOption();
+            }
+        }, 250L);
     }
 
     public void provideFileToAlice(Uri image, String prompt) {
