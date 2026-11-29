@@ -301,16 +301,21 @@ public final class AliceBrowserPanel extends LinearLayout {
                     }
                 }, 30000L);
             } else if (raw != null && raw.contains("upload-button-only")) {
-                // Alice opened its native Camera / Photo / Files sheet. That sheet is
-                // outside the WebView DOM, so a second ASTRA picker cannot complete it.
-                // Stop this attempt cleanly: keep the original chat selection intact and
-                // never create a duplicate Gallery card or claim that upload succeeded.
-                progress("Alice открыла системное меню, которым ASTRA не может управлять. Задание остановлено без повторного выбора фото.");
-                queuedAutomationImage = null;
-                queuedAutomationPrompt = null;
-                automationUploadStarted = false;
+                // Alice's visible upload tile may open its own Photo/Files sheet before
+                // the actual HTML file input is requested. Keep the selected URI alive:
+                // onShowFileChooser below will consume it without opening Android's picker.
+                progress("Alice открыла меню загрузки. Выбираю «Фото» и передаю исходную картину…");
+                main.postDelayed(() -> clickPhotoMenuOption(), 450L);
+                main.postDelayed(() -> {
+                    if (!destroyed && queuedAutomationImage != null && automationUploadStarted) {
+                        progress("Alice не запросила файл. Задание остановлено; исходное фото осталось в ASTRA.");
+                        queuedAutomationImage = null;
+                        queuedAutomationPrompt = null;
+                        automationUploadStarted = false;
+                    }
+                }, 30000L);
             } else {
-                progress("Не найден прямой загрузчик файла Alice. Остановилась; картину не потеряла.");
+                progress("Не найден элемент загрузки Alice. Исходное фото сохранено в ASTRA; генерация не запущена.");
                 queuedAutomationImage = null;
                 queuedAutomationPrompt = null;
                 automationUploadStarted = false;
