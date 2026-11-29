@@ -172,13 +172,9 @@ public final class AliceBrowserPanel extends LinearLayout {
                     main.postDelayed(() -> verifyImageAndContinue(), 1800L);
                     return true;
                 }
+                // Manual Alice Media mode: let the user choose a photo with Android's
+                // native picker. Never redirect the request back into ASTRA Gallery/chat.
                 pendingFileCallback = callback;
-                if (host instanceof ChatActivity) {
-                    Log.i(TAG, "Routing Alice file request to ASTRA in-chat Gallery card");
-                    ((ChatActivity) host).requestAliceGalleryForPendingChooser();
-                    progress("Alice ждёт фото. Открой карточку ASTRA Gallery прямо в чате.");
-                    return true;
-                }
                 android.content.Intent pick = new android.content.Intent(android.content.Intent.ACTION_GET_CONTENT);
                 pick.setType("image/*");
                 pick.addCategory(android.content.Intent.CATEGORY_OPENABLE);
