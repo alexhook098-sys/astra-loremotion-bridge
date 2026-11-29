@@ -343,7 +343,8 @@ public final class AliceBrowserPanel extends LinearLayout {
                 }, 500L);
                 // Allow time for the Photo Picker and the user's selection on slower phones.
                 main.postDelayed(() -> {
-                    if (!destroyed && automationUploadStarted && pendingFileCallback == null) {
+                    if (!destroyed && automationUploadStarted && queuedAutomationPrompt != null
+                            && pendingFileCallback == null) {
                         progress("Alice не запросила файл за 120 секунд. Задание остановлено; промпт и исходное фото не потеряны.");
                         queuedAutomationImage = null;
                         queuedAutomationPrompt = null;
@@ -360,7 +361,7 @@ public final class AliceBrowserPanel extends LinearLayout {
     }
 
     private void clickPhotoMenuOption() {
-        if (destroyed || webView == null || queuedAutomationImage == null) return;
+        if (destroyed || webView == null || !automationUploadStarted) return;
         String js = "(function(){"
                 + "var norm=s=>(s||'').replace(/\\s+/g,' ').trim().toLowerCase();"
                 + "var visible=e=>!!(e&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&getComputedStyle(e).display!=='none');"
