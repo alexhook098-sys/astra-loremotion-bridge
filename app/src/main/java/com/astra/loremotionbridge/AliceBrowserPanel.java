@@ -172,8 +172,16 @@ public final class AliceBrowserPanel extends LinearLayout {
                     main.postDelayed(() -> verifyImageAndContinue(), 1800L);
                     return true;
                 }
-                // Manual Alice Media mode: let the user choose a photo with Android's
-                // native picker. Never redirect the request back into ASTRA Gallery/chat.
+                if (automationUploadStarted && queuedAutomationPrompt != null
+                        && host instanceof ChatActivity) {
+                    pendingFileCallback = callback;
+                    Log.i(TAG, "Routing prompt-first Alice upload to ASTRA Gallery");
+                    ((ChatActivity) host).requestAliceGalleryForPendingChooser();
+                    progress("Alice ждёт фотографию. Открой карточку ASTRA Gallery в чате.");
+                    return true;
+                }
+                // Manual Alice Media mode keeps its native picker; only automated tasks
+                // use the in-chat Gallery handoff above.
                 pendingFileCallback = callback;
                 android.content.Intent pick = new android.content.Intent(android.content.Intent.ACTION_GET_CONTENT);
                 pick.setType("image/*");
@@ -329,16 +337,19 @@ public final class AliceBrowserPanel extends LinearLayout {
                 // Alice's visible upload tile may open its own Photo/Files sheet before
                 // the actual HTML file input is requested. Keep the selected URI alive:
                 // onShowFileChooser below will consume it without opening Android's picker.
-                progress("Alice открыла меню загрузки. Выбираю «Фото» и передаю исходную картину…");
-                // Не пытаемся нажимать элементы системного меню: пользователь выбирает «Фото» сам.
+                progress("Alice открыла меню загрузки. Выбираю «Фото»…");
                 main.postDelayed(() -> {
-                    if (!destroyed && queuedAutomationImage != null && automationUploadStarted) {
-                        progress("Alice не запросила файл. Задание остановлено; исходное фото осталось в ASTRA.");
+                    if (!destroyed && automationUploadStarted) clickPhotoMenuOption();
+                }, 500L);
+                // Allow time for the Photo Picker and the user's selection on slower phones.
+                main.postDelayed(() -> {
+                    if (!destroyed && automationUploadStarted && pendingFileCallback == null) {
+                        progress("Alice не запросила файл за 120 секунд. Задание остановлено; промпт и исходное фото не потеряны.");
                         queuedAutomationImage = null;
                         queuedAutomationPrompt = null;
                         automationUploadStarted = false;
                     }
-                }, 30000L);
+                }, 120000L);
             } else {
                 progress("Не найден элемент загрузки Alice. Исходное фото сохранено в ASTRA; генерация не запущена.");
                 queuedAutomationImage = null;
@@ -442,6 +453,10 @@ public final class AliceBrowserPanel extends LinearLayout {
         return automationUploadStarted;
     }
 
+    public String getQueuedAutomationPrompt() {
+        return queuedAutomationPrompt;
+    }
+
     public void replaceQueuedAutomationImage(Uri image) {
         if (destroyed || image == null || !automationUploadStarted) return;
         queuedAutomationImage = image;
@@ -459,14 +474,15 @@ public final class AliceBrowserPanel extends LinearLayout {
             cancelPendingFileChooser();
             return;
         }
-        if (automationUploadStarted) {
+        if (automationUploadStarted && pendingFileCallback == null) {
             progress("Предыдущее задание Alice ещё выполняется; повторная отправка не запущена.");
             return;
         }
-        // Keep the prompt attached to the same native file-chooser request. Without this,
-        // the manual Alice Media -> ASTRA Gallery route supplied an image but verification
-        // returned early because queuedAutomationPrompt was null.
-        queuedAutomationPrompt = prompt.trim();
+        // Preserve the prompt already entered into Alice. Manual Gallery flows may
+        // supply it here when no prompt-first automation is active.
+        if (queuedAutomationPrompt == null || queuedAutomationPrompt.trim().isEmpty()) {
+            queuedAutomationPrompt = prompt.trim();
+        }
         automationUploadStarted = true;
         ValueCallback<Uri[]> callback = pendingFileCallback;
         pendingFileCallback = null;
