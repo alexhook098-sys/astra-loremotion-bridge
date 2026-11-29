@@ -1,0 +1,30 @@
+name: ASTRA REDMI I2V Android CI
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "feature/astra-redmi-i2v-engine" ]
+    paths:
+      - "astra-redmi-i2v/**"
+      - ".github/workflows/astra-redmi-i2v.yml"
+
+jobs:
+  android-debug:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Assemble debug APK
+        run: gradle -p astra-redmi-i2v/android assembleDebug
+      - name: Verify APK exists
+        run: test -s astra-redmi-i2v/android/app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: astra-redmi-i2v-debug
+          path: astra-redmi-i2v/android/app/build/outputs/apk/debug/app-debug.apk
