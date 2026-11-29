@@ -19,6 +19,7 @@ on:
       - feature/alice-persistent-webview-minimal
       - feature/alice-embedded-webview-v2
       - feature/alice-hidden-image-prompt-automation
+      - fix/alice-chat-photo-picker-from-671
 
 jobs:
   build:
