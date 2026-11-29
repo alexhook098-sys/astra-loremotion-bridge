@@ -220,9 +220,9 @@ public final class AliceBrowserPanel extends LinearLayout {
                 if (status != null) status.setText("Alice: страница загружена · наблюдатель активен");
                 Log.i(TAG, "Page finished: " + safeUrl(url));
                 if (!monitorStarted) captureBaselineAndStartMonitor(view);
-                if (queuedAutomationImage != null && automationUploadStarted) {
-                    Log.i(TAG, "Queued Alice upload resumed after page load");
-                    main.postDelayed(() -> clickUploadControl(), 700L);
+                if (queuedAutomationPrompt != null && automationUploadStarted) {
+                    Log.i(TAG, "Queued Alice auto task resumed after page load");
+                    main.postDelayed(() -> enterPromptBeforeImage(), 700L);
                 }
             }
         });
