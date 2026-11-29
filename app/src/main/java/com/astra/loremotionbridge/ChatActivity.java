@@ -1206,8 +1206,10 @@ public class ChatActivity extends Activity {
                     runOnUiThread(() -> addMessage("✦ Alice · " + message, false, true)));
             overlayHost.addView(aliceBrowserPanel, new FrameLayout.LayoutParams(-1, -1));
         }
-        // Automation must never cover the chat. The attached WebView stays alive while GONE.
-        aliceBrowserPanel.setVisibility(View.GONE);
+        // Keep the hidden worker laid out so ASTRA can dispatch a native touch to its
+        // WebView menu. INVISIBLE does not draw or intercept chat touches; unlike GONE,
+        // it preserves the WebView's measured size for the synthetic Android tap.
+        aliceBrowserPanel.setVisibility(View.INVISIBLE);
         aliceBrowserPanel.onHostResume();
         android.util.Log.i("ASTRA-ALICE", "Hidden Alice worker ready; chat remains foreground");
     }
