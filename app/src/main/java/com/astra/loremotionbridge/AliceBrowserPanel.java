@@ -423,17 +423,42 @@ public final class AliceBrowserPanel extends LinearLayout {
         Log.i(TAG, "Queued automation image replaced from in-chat ASTRA Gallery");
     }
 
-    public void provideFileToAlice(Uri image) {
+    public void provideFileToAlice(Uri image, String prompt) {
         if (pendingFileCallback == null || image == null) {
             progress("Запрос Alice уже закрыт. Повтори выбор фотографии.");
             return;
         }
+        if (prompt == null || prompt.trim().isEmpty()) {
+            progress("Промпт не задан. Загрузка Alice отменена.");
+            cancelPendingFileChooser();
+            return;
+        }
+        if (automationUploadStarted) {
+            progress("Предыдущее задание Alice ещё выполняется; повторная отправка не запущена.");
+            return;
+        }
+        // Keep the prompt attached to the same native file-chooser request. Without this,
+        // the manual Alice Media -> ASTRA Gallery route supplied an image but verification
+        // returned early because queuedAutomationPrompt was null.
+        queuedAutomationPrompt = prompt.trim();
+        automationUploadStarted = true;
         ValueCallback<Uri[]> callback = pendingFileCallback;
         pendingFileCallback = null;
         callback.onReceiveValue(new Uri[]{image});
-        Log.i(TAG, "ASTRA Gallery image supplied to pending Alice chooser");
-        progress("Фото передано из ASTRA Gallery. Проверяю миниатюру…");
+        Log.i(TAG, "ASTRA Gallery image and prompt supplied to pending Alice chooser");
+        progress("Фото и промпт переданы в Alice. Проверяю миниатюру…");
         main.postDelayed(() -> verifyImageAndContinue(), 1800L);
+    }
+
+    public void cancelPendingFileChooser() {
+        if (pendingFileCallback != null) {
+            try { pendingFileCallback.onReceiveValue(null); } catch (Exception ignored) {}
+            pendingFileCallback = null;
+        }
+        queuedAutomationPrompt = null;
+        queuedAutomationImage = null;
+        automationUploadStarted = false;
+        progress("Выбор фотографии для Alice отменён.");
     }
 
     public void handleActivityResult(int requestCode, int resultCode, android.content.Intent data) {
