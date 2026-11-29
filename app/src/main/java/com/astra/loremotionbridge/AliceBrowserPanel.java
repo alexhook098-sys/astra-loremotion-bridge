@@ -481,13 +481,38 @@ public final class AliceBrowserPanel extends LinearLayout {
         queuedAutomationImage = image;
         progress("Фото выбрано в ASTRA Gallery. Передаю его в Alice…");
         photoMenuRetryCount = 0;
-        // The chooser callback will consume queuedAutomationImage directly.
-        // We trigger the Photo menu only after the user has selected an image.
-        main.postDelayed(() -> {
-            if (!destroyed && automationUploadStarted && queuedAutomationImage != null) {
-                clickPhotoMenuOption();
+        // Do not click the custom "Фото" sheet: it is not a reliable DOM control.
+        // Once the user has selected an image, activate the actual HTML file input.
+        // WebChromeClient.onShowFileChooser will then receive the queued URI.
+        main.postDelayed(() -> triggerQueuedImageFileInput(0), 250L);
+    }
+
+    private void triggerQueuedImageFileInput(int attempt) {
+        if (destroyed || webView == null || !automationUploadStarted || queuedAutomationImage == null) return;
+        String js = "(function(){"
+                + "var xs=[...document.querySelectorAll('input[type=file]')].filter(e=>!e.disabled);"
+                + "if(!xs.length)return 'file-input-not-found';"
+                + "var f=xs.find(e=>!e.accept||/image|\\*/i.test(e.accept))||xs[0];"
+                + "try{f.click();return 'file-input-triggered:'+f.accept;}catch(e){return 'file-input-error:'+String(e)}"
+                + "})()";
+        webView.evaluateJavascript(js, raw -> {
+            Log.i(TAG, "ASTRA Gallery direct file input attempt " + attempt + ": " + raw);
+            if (raw != null && raw.contains("file-input-triggered")) {
+                progress("Фото выбрано. Передаю его через загрузчик Alice…");
+                // The native WebChromeClient callback consumes queuedAutomationImage.
+                main.postDelayed(() -> {
+                    if (!destroyed && automationUploadStarted && queuedAutomationImage != null
+                            && pendingFileCallback == null) {
+                        progress("Alice пока не запросила файл. Фото сохранено в ASTRA; генерацию не запускаю.");
+                    }
+                }, 8000L);
+            } else if (attempt < 4) {
+                main.postDelayed(() -> triggerQueuedImageFileInput(attempt + 1), 500L);
+            } else {
+                progress("Не удалось открыть загрузчик Alice. Фото сохранено в ASTRA; генерацию не запускаю.");
+                Log.w(TAG, "No usable HTML file input after ASTRA Gallery selection: " + raw);
             }
-        }, 250L);
+        });
     }
 
     public void provideFileToAlice(Uri image, String prompt) {
