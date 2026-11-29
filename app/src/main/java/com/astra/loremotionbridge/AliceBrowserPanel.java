@@ -497,15 +497,31 @@ public final class AliceBrowserPanel extends LinearLayout {
             return;
         }
         queuedAutomationImage = image;
-        progress("Фото выбрано в ASTRA Gallery. Выбираю источник «Фото» в Alice один раз…");
         photoMenuRetryCount = 0;
-        // The Gallery selection is already complete. Make one deliberate Photo-menu
-        // selection and wait for the real WebView file chooser; never click repeatedly.
+        // Most important handoff: Alice has already opened its HTML file chooser
+        // before ASTRA displayed Gallery. Deliver the selected URI to that exact
+        // pending callback instead of clicking the website's Photo menu again.
+        if (pendingFileCallback != null) {
+            ValueCallback<Uri[]> callback = pendingFileCallback;
+            pendingFileCallback = null;
+            callback.onReceiveValue(new Uri[]{image});
+            queuedAutomationImage = null;
+            progress("Фото передано в ожидающий запрос Alice. Проверяю миниатюру…");
+            main.postDelayed(() -> verifyImageAndContinue(), 1800L);
+            Log.i(TAG, "ASTRA Gallery URI delivered to the already-pending Alice chooser");
+            return;
+        }
+        progress("Фото выбрано в ASTRA Gallery. Выбираю источник «Фото» в Alice один раз…");
+        // Only if Alice has not yet requested a file do we select Photo once.
         main.postDelayed(() -> clickPhotoMenuOption(), 250L);
         main.postDelayed(() -> {
-            if (!destroyed && automationUploadStarted && queuedAutomationImage != null) {
-                progress("Alice не запросила файл после выбора «Фото». Изображение сохранено; генерацию не запускаю.");
-                Log.w(TAG, "Photo menu click did not produce onShowFileChooser");
+            if (!destroyed && automationUploadStarted && queuedAutomationImage != null
+                    && pendingFileCallback == null) {
+                progress("Alice не запросила файл после одного нажатия «Фото». Фото сохранено; генерацию не запускаю.");
+                queuedAutomationImage = null;
+                queuedAutomationPrompt = null;
+                automationUploadStarted = false;
+                Log.w(TAG, "Single Photo menu click did not produce onShowFileChooser");
             }
         }, 10000L);
     }
