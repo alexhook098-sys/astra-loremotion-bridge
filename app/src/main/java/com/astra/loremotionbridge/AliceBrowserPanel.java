@@ -184,12 +184,22 @@ public final class AliceBrowserPanel extends LinearLayout {
                 // Manual Alice Media mode keeps its native picker; only automated tasks
                 // use the in-chat Gallery handoff above.
                 pendingFileCallback = callback;
-                android.content.Intent pick = new android.content.Intent(android.content.Intent.ACTION_GET_CONTENT);
-                pick.setType("image/*");
-                pick.addCategory(android.content.Intent.CATEGORY_OPENABLE);
+                android.content.Intent pick;
+                if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    // Open Android Photo Picker directly. ACTION_GET_CONTENT opens the
+                    // generic Camera / Photos / Files chooser sheet shown in the screenshot.
+                    // There is no WebView DOM button for that native Android sheet.
+                    pick = new android.content.Intent(android.provider.MediaStore.ACTION_PICK_IMAGES);
+                    pick.setType("image/*");
+                    pick.putExtra(android.provider.MediaStore.EXTRA_PICK_IMAGES_MAX, 1);
+                    Log.i(TAG, "Opening Android Photo Picker directly for Alice");
+                } else {
+                    pick = new android.content.Intent(android.content.Intent.ACTION_GET_CONTENT);
+                    pick.setType("image/*");
+                    pick.addCategory(android.content.Intent.CATEGORY_OPENABLE);
+                }
                 try {
-                    host.startActivityForResult(android.content.Intent.createChooser(pick, "Выбрать фото для Alice"),
-                            FILE_CHOOSER_REQUEST);
+                    host.startActivityForResult(pick, FILE_CHOOSER_REQUEST);
                     Log.i(TAG, "Alice HTML file chooser opened");
                     return true;
                 } catch (Exception e) {
