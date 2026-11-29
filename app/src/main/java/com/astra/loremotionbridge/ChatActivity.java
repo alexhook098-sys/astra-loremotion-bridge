@@ -366,12 +366,9 @@ public class ChatActivity extends Activity {
                 android.util.Log.i("ASTRA-GALLERY", "Using temporary picker grant: " + e.getClass().getSimpleName());
             }
             if (aliceBrowserPanel != null && aliceBrowserPanel.hasPendingFileChooser()) {
-                addMessage("✦ ASTRA Gallery · фото выбрано. Передаю исходное изображение Alice…", false, true);
-                aliceBrowserPanel.provideFileToAlice(
-                        selectedImage, aliceBrowserPanel.getQueuedAutomationPrompt());
+                addMessage("✦ ASTRA Gallery · фотография выбрана. Теперь добавь промпт для Alice.", false, true);
+                promptAliceImageForPendingChooser(selectedImage);
             } else {
-                // One user selection creates one immutable image+prompt task.
-                // Never reinterpret a later picker result as a replacement for an active task.
                 addMessage("✦ ASTRA Gallery · фотография выбрана. Готовлю её для Alice…", false, true);
                 promptAliceImage(selectedImage);
             }
@@ -1076,26 +1073,10 @@ public class ChatActivity extends Activity {
     }
 
     private void chooseAliceImage() {
-        EditText promptInput = new EditText(this);
-        promptInput.setHint("Опиши движение для Alice");
-        promptInput.setTextColor(WHITE);
-        promptInput.setHintTextColor(Color.GRAY);
-        LinearLayout box = new LinearLayout(this);
-        box.setPadding(dp(18), dp(8), dp(18), 0);
-        box.addView(promptInput, new LinearLayout.LayoutParams(-1, dp(82)));
-        new AlertDialog.Builder(this)
-                .setTitle("ASTRA · Оживить фото через Alice")
-                .setView(box)
-                .setPositiveButton("ПРОДОЛЖИТЬ", (dialog, which) -> {
-                    String prompt = promptInput.getText().toString().trim();
-                    if (prompt.isEmpty()) { addMessage("Сначала напиши промпт для Alice.", false, true); return; }
-                    addMessage("✦ ASTRA · открываю Alice и подготавливаю промпт…", false, true);
-                    ensureAliceWorker();
-                    if (aliceBrowserPanel != null) aliceBrowserPanel.startAutomaticAnimation(prompt);
-                    else addMessage("Не удалось открыть Alice Media.", false, true);
-                })
-                .setNegativeButton("ОТМЕНА", null)
-                .show();
+        addMessage("✦ ASTRA · сначала нажимаю «Загрузить фото» Alice. После выбора фотографии попрошу промпт.", false, true);
+        ensureAliceWorker();
+        if (aliceBrowserPanel != null) aliceBrowserPanel.startAutomaticAnimation();
+        else addMessage("Не удалось открыть Alice Media.", false, true);
     }
 
     private void chooseAliceGalleryPhotoForPendingChooser() {
