@@ -21,7 +21,7 @@ final class CameraMotionEffect implements MatrixTransformation {
     @Override
     public Matrix getMatrix(long presentationTimeUs) {
         float progress = Math.max(0f, Math.min(1f, presentationTimeUs / (float) durationUs));
-        float eased = progress * progress * (3f - 2f * progress);
+        float eased = progress * progress * progress * (progress * (progress * 6f - 15f) + 10f);
         float scale = 1f;
         float translateX = 0f;
         float translateY = 0f;
