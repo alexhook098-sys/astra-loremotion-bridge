@@ -1075,19 +1075,26 @@ public class ChatActivity extends Activity {
     }
 
     private void chooseAliceImage() {
-        addMessage("✦ ASTRA Gallery · выбери фотографию для оживления…", false, true);
-        Intent pick;
-        if (Build.VERSION.SDK_INT >= 33) {
-            // Android Photo Picker: user-selected access, no broad gallery permission required.
-            pick = new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES);
-            pick.setType("image/*");
-            pick.putExtra(android.provider.MediaStore.EXTRA_PICK_IMAGES_MAX, 1);
-        } else {
-            pick = new Intent(Intent.ACTION_GET_CONTENT);
-            pick.setType("image/*");
-            pick.addCategory(Intent.CATEGORY_OPENABLE);
-        }
-        startActivityForResult(pick, PICK_ALICE_IMAGE);
+        EditText promptInput = new EditText(this);
+        promptInput.setHint("Опиши движение для Alice");
+        promptInput.setTextColor(WHITE);
+        promptInput.setHintTextColor(Color.GRAY);
+        LinearLayout box = new LinearLayout(this);
+        box.setPadding(dp(18), dp(8), dp(18), 0);
+        box.addView(promptInput, new LinearLayout.LayoutParams(-1, dp(82)));
+        new AlertDialog.Builder(this)
+                .setTitle("ASTRA · Оживить фото через Alice")
+                .setView(box)
+                .setPositiveButton("ПРОДОЛЖИТЬ", (dialog, which) -> {
+                    String prompt = promptInput.getText().toString().trim();
+                    if (prompt.isEmpty()) { addMessage("Сначала напиши промпт для Alice.", false, true); return; }
+                    addMessage("✦ ASTRA · открываю Alice и подготавливаю промпт…", false, true);
+                    ensureAliceWorker();
+                    if (aliceBrowserPanel != null) aliceBrowserPanel.startAutomaticAnimation(prompt);
+                    else addMessage("Не удалось открыть Alice Media.", false, true);
+                })
+                .setNegativeButton("ОТМЕНА", null)
+                .show();
     }
 
     private void promptAliceImage(Uri image) {
