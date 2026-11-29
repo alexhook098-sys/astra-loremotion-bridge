@@ -320,56 +320,84 @@ public final class AliceBrowserPanel extends LinearLayout {
 
     private void clickUploadControl() {
         if (destroyed || webView == null || queuedAutomationPrompt == null || !automationUploadStarted) return;
-        progress("Нажимаю загрузку фотографии Alice…");
-        // Bypass Alice's Camera / Photo / Files sheet. Trigger the page's file input
-        // directly so WebChromeClient.onShowFileChooser can supply ASTRA's existing URI.
+        progress("Нахожу кнопку «Загрузить фото» Alice…");
+        // First try a real HTML file input. If Alice exposes only its custom upload
+        // tile, obtain that tile's screen coordinates and tap it through Android
+        // AccessibilityService. A synthetic DOM click is not treated as a user gesture
+        // by some upload sheets and must never be reported as a successful tap.
         String js = "(function(){"
-                + "var inputs=[...document.querySelectorAll('input[type=file]')].filter(e=>!e.disabled);"
+                + "var vis=e=>!!(e&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&getComputedStyle(e).display!=='none');"
+                + "var inputs=[...document.querySelectorAll('input[type=file]')].filter(e=>!e.disabled&&vis(e));"
                 + "if(inputs.length){var f=inputs.find(e=>!e.accept||/image|\\*/i.test(e.accept))||inputs[0];"
-                + "try{f.click();return 'file-input-clicked:'+f.accept;}catch(e){return 'file-input-error:'+String(e)}}"
-                + "var b=[...document.querySelectorAll('button,[role=button]')].find(e=>e.getClientRects().length&&/загрузить\\s+фото/i.test((e.innerText||e.getAttribute('aria-label')||'').trim()));"
-                + "if(b){b.click();return 'upload-button-only'}return 'no-upload-control'})()";
+                + "try{f.click();return JSON.stringify({kind:'file-input',ok:true})}catch(e){return JSON.stringify({kind:'file-input',ok:false,error:String(e)})}}"
+                + "var b=[...document.querySelectorAll('button,[role=button]')].filter(vis).find(e=>/загрузить\\s+фото/i.test((e.innerText||e.getAttribute('aria-label')||'').replace(/\\s+/g,' ').trim()));"
+                + "if(!b)return JSON.stringify({kind:'missing'});var r=b.getBoundingClientRect();"
+                + "return JSON.stringify({kind:'button',x:(r.left+r.right)/2,y:(r.top+r.bottom)/2,w:r.width,h:r.height});"
+                + "})()";
         webView.evaluateJavascript(js, raw -> {
-            Log.i(TAG, "Alice direct file input trigger: " + raw);
-            if (raw != null && raw.contains("file-input-clicked")) {
-                progress("Alice запросила фотографию. Выбери её в системном окне Android…");
-                // Android/WebView may deliver onShowFileChooser asynchronously after the
-                // page's upload sheet animation. Do not discard the queued ASTRA URI after
-                // 3.5 seconds: that raced the native chooser and caused a second manual picker.
-                main.postDelayed(() -> {
-                    if (!destroyed && queuedAutomationImage != null && automationUploadStarted) {
-                        progress("Alice не запросила файл за 30 секунд. Остановилась без ручного выбора; фото осталось в ASTRA.");
-                        queuedAutomationImage = null;
+            try {
+                Object parsed = new org.json.JSONTokener(raw).nextValue();
+                JSONObject result = parsed instanceof String
+                        ? new JSONObject((String) parsed) : new JSONObject();
+                String kind = result.optString("kind");
+                if ("file-input".equals(kind) && result.optBoolean("ok")) {
+                    progress("Нажатие на поле загрузки выполнено. Жду системный запрос Alice…");
+                    waitForAliceChooser();
+                    return;
+                }
+                if ("button".equals(kind)) {
+                    int[] location = new int[2];
+                    webView.getLocationOnScreen(location);
+                    float density = host.getResources().getDisplayMetrics().density;
+                    float scale = webView.getScale();
+                    float x = location[0] + result.optDouble("x") * density * scale;
+                    float y = location[1] + result.optDouble("y") * density * scale;
+                    boolean dispatched = AstraAccessibilityService.tap(x, y);
+                    Log.i(TAG, "Native tap on Alice upload button dispatched=" + dispatched
+                            + " screenX=" + x + " screenY=" + y);
+                    if (dispatched) {
+                        progress("Нажала кнопку Alice настоящим Android-жестом. Жду запрос фотографии…");
+                        waitForAliceChooser();
+                    } else {
+                        progress("Не удалось нажать кнопку: включи службу специальных возможностей ASTRA и повтори.");
                         queuedAutomationPrompt = null;
                         automationUploadStarted = false;
                     }
-                }, 120000L);
-            } else if (raw != null && raw.contains("upload-button-only")) {
-                // Alice's visible upload tile may open its own Photo/Files sheet before
-                // the actual HTML file input is requested. Keep the selected URI alive:
-                // onShowFileChooser below will consume it without opening Android's picker.
-                progress("Alice открыла меню загрузки. Выбираю «Фото»…");
-                photoMenuRetryCount = 0;
-                main.postDelayed(() -> {
-                    if (!destroyed && automationUploadStarted) clickPhotoMenuOption();
-                }, 500L);
-                // Allow time for the Photo Picker and the user's selection on slower phones.
-                main.postDelayed(() -> {
-                    if (!destroyed && automationUploadStarted && queuedAutomationPrompt != null
-                            && pendingFileCallback == null) {
-                        progress("Alice не запросила файл за 120 секунд. Задание остановлено; промпт и исходное фото не потеряны.");
-                        queuedAutomationImage = null;
-                        queuedAutomationPrompt = null;
-                        automationUploadStarted = false;
-                    }
-                }, 120000L);
-            } else {
-                progress("Не найден элемент загрузки Alice. Исходное фото сохранено в ASTRA; генерация не запущена.");
-                queuedAutomationImage = null;
+                    return;
+                }
+                progress("Не нашла видимую кнопку «Загрузить фото» Alice. Ничего не имитирую; задание остановлено.");
+                queuedAutomationPrompt = null;
+                automationUploadStarted = false;
+            } catch (Exception e) {
+                Log.e(TAG, "Alice upload button action failed", e);
+                progress("Не удалось определить кнопку загрузки Alice. Задание остановлено.");
                 queuedAutomationPrompt = null;
                 automationUploadStarted = false;
             }
         });
+    }
+
+    private void waitForAliceChooser() {
+        main.postDelayed(() -> {
+            if (destroyed || !automationUploadStarted) return;
+            if (pendingFileCallback != null) {
+                progress("Alice запросила фотографию. Открываю ASTRA Gallery…");
+                return;
+            }
+            if (queuedAutomationPrompt != null) {
+                progress("Alice ещё не запросила файл. Проверяю кнопку загрузки повторно…");
+                // Do not claim that a menu was opened. Re-evaluate the current page
+                // state once after the sheet animation has settled.
+                main.postDelayed(() -> {
+                    if (!destroyed && automationUploadStarted && pendingFileCallback == null) {
+                        progress("Alice не вызвала файловый выбор после нажатия. Останавливаюсь без ложного статуса.");
+                        queuedAutomationPrompt = null;
+                        queuedAutomationImage = null;
+                        automationUploadStarted = false;
+                    }
+                }, 1800L);
+            }
+        }, 900L);
     }
 
     private void clickPhotoMenuOption() {
