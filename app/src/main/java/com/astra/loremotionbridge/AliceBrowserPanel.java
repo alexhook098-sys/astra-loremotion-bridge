@@ -62,6 +62,7 @@ public final class AliceBrowserPanel extends LinearLayout {
     private Uri queuedAutomationImage;
     private String queuedAutomationPrompt;
     private boolean automationUploadStarted;
+    private int photoMenuRetryCount;
 
     private final Runnable monitor = new Runnable() {
         @Override public void run() {
@@ -338,6 +339,7 @@ public final class AliceBrowserPanel extends LinearLayout {
                 // the actual HTML file input is requested. Keep the selected URI alive:
                 // onShowFileChooser below will consume it without opening Android's picker.
                 progress("Alice открыла меню загрузки. Выбираю «Фото»…");
+                photoMenuRetryCount = 0;
                 main.postDelayed(() -> {
                     if (!destroyed && automationUploadStarted) clickPhotoMenuOption();
                 }, 500L);
@@ -374,9 +376,14 @@ public final class AliceBrowserPanel extends LinearLayout {
         webView.evaluateJavascript(js, raw -> {
             Log.i(TAG, "Alice Photo menu action: " + raw);
             if (raw != null && raw.contains("photo-option-clicked")) {
+                photoMenuRetryCount = 0;
                 progress("Нажала «Фото». Жду запрос файла Alice…");
+            } else if (automationUploadStarted && photoMenuRetryCount < 4) {
+                photoMenuRetryCount++;
+                Log.i(TAG, "Photo option not visible yet; retry " + photoMenuRetryCount);
+                main.postDelayed(() -> clickPhotoMenuOption(), 450L);
             } else {
-                progress("Пункт «Фото» не найден среди элементов страницы. Проверяю, не системное ли это меню…");
+                progress("Пункт «Фото» не найден в меню страницы. Если открылось системное меню, выбери «Фото» вручную.");
             }
         });
     }
