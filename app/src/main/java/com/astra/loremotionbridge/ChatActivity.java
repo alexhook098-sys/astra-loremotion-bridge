@@ -366,8 +366,9 @@ public class ChatActivity extends Activity {
                 android.util.Log.i("ASTRA-GALLERY", "Using temporary picker grant: " + e.getClass().getSimpleName());
             }
             if (aliceBrowserPanel != null && aliceBrowserPanel.hasPendingFileChooser()) {
-                addMessage("✦ ASTRA Gallery · фото выбрано. Теперь добавь промпт для Alice…", false, true);
-                promptAliceImageForPendingChooser(selectedImage);
+                addMessage("✦ ASTRA Gallery · фото выбрано. Передаю исходное изображение Alice…", false, true);
+                aliceBrowserPanel.provideFileToAlice(
+                        selectedImage, aliceBrowserPanel.getQueuedAutomationPrompt());
             } else {
                 // One user selection creates one immutable image+prompt task.
                 // Never reinterpret a later picker result as a replacement for an active task.
@@ -1097,6 +1098,20 @@ public class ChatActivity extends Activity {
                 .show();
     }
 
+    private void chooseAliceGalleryPhotoForPendingChooser() {
+        Intent pick;
+        if (Build.VERSION.SDK_INT >= 33) {
+            pick = new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES);
+            pick.setType("image/*");
+            pick.putExtra(android.provider.MediaStore.EXTRA_PICK_IMAGES_MAX, 1);
+        } else {
+            pick = new Intent(Intent.ACTION_GET_CONTENT);
+            pick.setType("image/*");
+            pick.addCategory(Intent.CATEGORY_OPENABLE);
+        }
+        startActivityForResult(pick, PICK_ALICE_IMAGE);
+    }
+
     private void promptAliceImage(Uri image) {
         showAliceImagePrompt(image, false);
     }
@@ -1173,7 +1188,7 @@ public class ChatActivity extends Activity {
             card.addView(hint, new LinearLayout.LayoutParams(-1, -2));
             Button choose = smallButton("▧  ВЫБРАТЬ ФОТО", CYAN);
             choose.setTextSize(13);
-            choose.setOnClickListener(v -> chooseAliceImage());
+            choose.setOnClickListener(v -> chooseAliceGalleryPhotoForPendingChooser());
             card.addView(choose, new LinearLayout.LayoutParams(-1, dp(48)));
             LinearLayout row = new LinearLayout(this);
             row.setPadding(dp(2), dp(5), dp(2), dp(5));
