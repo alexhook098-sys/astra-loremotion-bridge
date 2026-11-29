@@ -365,13 +365,15 @@ public class ChatActivity extends Activity {
             } catch (Exception e) {
                 android.util.Log.i("ASTRA-GALLERY", "Using temporary picker grant: " + e.getClass().getSimpleName());
             }
-            if (aliceBrowserPanel != null && aliceBrowserPanel.hasPendingFileChooser()) {
+            if (aliceBrowserPanel != null && aliceBrowserPanel.hasActiveAutomation()) {
+                addMessage("✦ ASTRA Gallery · фото выбрано. Передаю изображение в Alice…", false, true);
+                aliceBrowserPanel.provideQueuedImageToAlice(selectedImage);
+            } else if (aliceBrowserPanel != null && aliceBrowserPanel.hasPendingFileChooser()) {
                 addMessage("✦ ASTRA Gallery · фото выбрано. Передаю исходное изображение Alice…", false, true);
                 aliceBrowserPanel.provideFileToAlice(
                         selectedImage, aliceBrowserPanel.getQueuedAutomationPrompt());
             } else {
-                // One user selection creates one immutable image+prompt task.
-                // Never reinterpret a later picker result as a replacement for an active task.
+                // A standalone gallery selection starts a new image+prompt task.
                 addMessage("✦ ASTRA Gallery · фотография выбрана. Готовлю её для Alice…", false, true);
                 promptAliceImage(selectedImage);
             }
