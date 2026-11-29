@@ -1081,7 +1081,13 @@ public class ChatActivity extends Activity {
             aliceBrowserPanel.setVisibility(View.VISIBLE);
             aliceBrowserPanel.bringToFront();
             aliceBrowserPanel.onHostResume();
-            aliceBrowserPanel.startAutomaticAnimation();
+            // Let Android complete the visible layout pass before JS reads screen coordinates.
+            aliceBrowserPanel.postDelayed(() -> {
+                if (!isFinishing() && aliceBrowserPanel != null
+                        && aliceBrowserPanel.getVisibility() == View.VISIBLE) {
+                    aliceBrowserPanel.startAutomaticAnimation();
+                }
+            }, 350L);
         } else {
             addMessage("Не удалось открыть Alice Media.", false, true);
         }
