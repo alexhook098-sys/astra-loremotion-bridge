@@ -1073,10 +1073,18 @@ public class ChatActivity extends Activity {
     }
 
     private void chooseAliceImage() {
-        addMessage("✦ ASTRA · сначала нажимаю «Загрузить фото» Alice. После выбора фотографии попрошу промпт.", false, true);
+        addMessage("✦ ASTRA · открываю Alice, чтобы нажать её настоящую кнопку «Загрузить фото».", false, true);
         ensureAliceWorker();
-        if (aliceBrowserPanel != null) aliceBrowserPanel.startAutomaticAnimation();
-        else addMessage("Не удалось открыть Alice Media.", false, true);
+        if (aliceBrowserPanel != null) {
+            // Coordinate-based Android gestures are valid only while the WebView is
+            // actually attached, visible and laid out on screen. Never tap a GONE view.
+            aliceBrowserPanel.setVisibility(View.VISIBLE);
+            aliceBrowserPanel.bringToFront();
+            aliceBrowserPanel.onHostResume();
+            aliceBrowserPanel.startAutomaticAnimation();
+        } else {
+            addMessage("Не удалось открыть Alice Media.", false, true);
+        }
     }
 
     private void chooseAliceGalleryPhotoForPendingChooser() {
@@ -1158,6 +1166,12 @@ public class ChatActivity extends Activity {
     }
     public void requestAliceGalleryForPendingChooser() {
         runOnUiThread(() -> {
+            // Alice has now called WebChromeClient.onShowFileChooser. Keep its pending
+            // ValueCallback alive, but return the foreground to ASTRA chat for Gallery.
+            if (aliceBrowserPanel != null) {
+                aliceBrowserPanel.setVisibility(View.GONE);
+                android.util.Log.i("ASTRA-ALICE", "Alice file chooser is pending; returning to ASTRA chat");
+            }
             LinearLayout card = new LinearLayout(this);
             card.setOrientation(LinearLayout.VERTICAL);
             card.setPadding(dp(14), dp(12), dp(14), dp(12));
