@@ -14,6 +14,7 @@ import android.media.MediaPlayer;
 import android.media.MediaMetadataRetriever;
 import android.view.Surface;
 import android.view.TextureView;
+import android.view.Choreographer;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -122,12 +123,30 @@ public class VideoStudioActivity extends Activity implements MediaController.Med
     private TextView durationLabel;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private boolean userSeeking = false;
+    private boolean cameraFrameCallbackPosted = false;
+    private final Choreographer.FrameCallback cameraFrameCallback = new Choreographer.FrameCallback() {
+        @Override public void doFrame(long frameTimeNanos) {
+            cameraFrameCallbackPosted = false;
+            if (videoView == null || selectedCameraMotion == 0) return;
+            boolean playing = (timelinePlayer != null && timelinePreviewActive && timelinePlayer.isPlaying())
+                    || (prepared && mediaPlayer != null && mediaPlayer.isPlaying());
+            if (!playing) return;
+            applyCameraPreviewAt(getCurrentPreviewPositionMs(), getCurrentPreviewDurationMs());
+            postCameraFrameCallback();
+        }
+    };
+    private void postCameraFrameCallback() {
+        if (!cameraFrameCallbackPosted && videoView != null) {
+            cameraFrameCallbackPosted = true;
+            Choreographer.getInstance().postFrameCallback(cameraFrameCallback);
+        }
+    }
     private final Runnable progressUpdater = new Runnable() {
         @Override public void run() {
             if ((prepared && mediaPlayer != null) || timelinePlayer != null) {
                 int duration = timelinePlayer != null && timelinePreviewActive ? getTimelineDurationMs() : mediaPlayer.getDuration();
                 int position = timelinePlayer != null && timelinePreviewActive ? getTimelinePositionMs() : mediaPlayer.getCurrentPosition();
-                applyCameraPreviewAt(position, duration);
+                if (selectedCameraMotion != 0) postCameraFrameCallback();
                 if (!userSeeking && seekBar != null && duration > 0) {
                     seekBar.setMax(duration);
                     seekBar.setProgress(position);
@@ -858,7 +877,7 @@ public class VideoStudioActivity extends Activity implements MediaController.Med
     private void applyCameraPreviewAt(int positionMs, int durationMs) {
         if (videoView == null || videoView.getWidth() <= 0 || videoView.getHeight() <= 0) return;
         float progress = durationMs > 0 ? Math.max(0f, Math.min(1f, positionMs / (float) durationMs)) : 0f;
-        float eased = progress * progress * (3f - 2f * progress);
+        float eased = progress * progress * progress * (progress * (progress * 6f - 15f) + 10f);
         float scale = 1f, panX = 0f, panY = 0f;
         switch (selectedCameraMotion) {
             case 1: scale = 1f + 0.20f * eased; break;
