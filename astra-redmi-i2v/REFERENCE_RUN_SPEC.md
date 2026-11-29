@@ -53,3 +53,14 @@ The official main README says the base model uses `hybrid_371.pth` and points to
 - Ready-to-use two-step distilled checkpoint: not verified.
 - Desktop reference MP4 generated in this work session: no (no external CUDA workstation was available).
 - Redmi / Adreno 512 inference: not tested.
+
+
+## Forward-path audit update (2026-11-29)
+
+A direct inspection of upstream `diffusion/model/nets/mobiledit.py` confirms that the PyTorch `Mobiledit.forward` path consumes caption embeddings: `y` passes through `CaptionEmbedder` and then into transformer blocks whose cross-attention uses `self.cross_attn(x, y, mask)`. This is structural evidence of prompt conditioning, but an empirical same-image/same-seed/different-prompt comparison is still required.
+
+The same forward method accepts `guide_image` but does not reference it in its body. Reference-image conditioning is instead represented by the already-initialized/clamped first latent frame and `cond_mask`, with the sampler restoring the first latent frame after each Euler update. The unused parameter should not be interpreted as absence of image conditioning.
+
+The assembled Mobiledit stack contains 16 transformer blocks (7 cross-attention, 1 vanilla, 7 cross-attention, 1 vanilla). The CFG batch, mask and latent shapes still require runtime assertions in the reference run.
+
+Detailed source audit: https://github.com/alexhook098-sys/astra-loremotion-bridge/blob/feature/astra-redmi-i2v-engine/astra-redmi-i2v/MOBILEI2V_FORWARD_PATH_AUDIT_2026-11-29.md
