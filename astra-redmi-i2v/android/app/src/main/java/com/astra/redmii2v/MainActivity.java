@@ -6,6 +6,7 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
@@ -17,8 +18,12 @@ public final class MainActivity extends Activity {
     private static final int PICK_IMAGE = 4101;
     private TextView imageLabel;
     private TextView runtimeStatus;
+    private TextView diagnosticOutput;
     private EditText promptInput;
     private Uri selectedImage;
+
+    static { System.loadLibrary("astra_probe"); }
+    private native String nativeProbe();
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -35,9 +40,7 @@ public final class MainActivity extends Activity {
         TextView title = text("ASTRA REDMI I2V", 25, Color.WHITE);
         title.setGravity(Gravity.CENTER_VERTICAL);
         content.addView(title, matchWrap());
-
-        TextView subtitle = text("Локальная нейросетевая генерация видео", 14, Color.LTGRAY);
-        content.addView(subtitle, matchWrap());
+        content.addView(text("Локальная нейросетевая генерация видео", 14, Color.LTGRAY), matchWrap());
 
         Button pick = new Button(this);
         pick.setText("ВЫБРАТЬ ИЗОБРАЖЕНИЕ");
@@ -65,14 +68,45 @@ public final class MainActivity extends Activity {
         generate.setEnabled(false);
         content.addView(generate, matchWrap());
 
-        TextView note = text("Текущая сборка — проверка интерфейса и Android-платформы. "
-                + "Она не подменяет генерацию анимацией. Кнопка станет активной после "
-                + "подключения и проверки настоящей I2V-модели.", 13, Color.LTGRAY);
+        Button diagnostic = new Button(this);
+        diagnostic.setText("ПРОВЕРИТЬ УСТРОЙСТВО");
+        diagnostic.setOnClickListener(v -> runDiagnostic());
+        content.addView(diagnostic, matchWrap());
+
+        Button share = new Button(this);
+        share.setText("ОТПРАВИТЬ ОТЧЁТ");
+        share.setOnClickListener(v -> shareReport());
+        content.addView(share, matchWrap());
+
+        diagnosticOutput = text("Диагностика ещё не запускалась.", 12, Color.WHITE);
+        diagnosticOutput.setTextIsSelectable(true);
+        content.addView(diagnosticOutput, matchWrap());
+
+        TextView note = text("Диагностика читает характеристики Android, память и доступность "
+                + "графических/нейросетевых API. Она не меняет систему и не требует root. "
+                + "Обнаружение API ещё не доказывает ускорение модели.", 13, Color.LTGRAY);
         content.addView(note, matchWrap());
 
         ScrollView scroll = new ScrollView(this);
         scroll.addView(content);
         setContentView(scroll);
+    }
+
+    private void runDiagnostic() {
+        diagnosticOutput.setText("Собираю отчёт...");
+        new Thread(() -> {
+            String report = DeviceReport.collect(this) + "\n--- NATIVE BACKENDS ---\n" + nativeProbe();
+            runOnUiThread(() -> diagnosticOutput.setText(report));
+        }).start();
+    }
+
+    private void shareReport() {
+        String report = diagnosticOutput.getText().toString();
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(Intent.EXTRA_SUBJECT, "ASTRA Redmi I2V device diagnostic");
+        send.putExtra(Intent.EXTRA_TEXT, report);
+        startActivity(Intent.createChooser(send, "Отправить отчёт"));
     }
 
     private void openImagePicker() {
