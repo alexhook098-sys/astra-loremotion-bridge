@@ -21,6 +21,7 @@ on:
       - feature/alice-hidden-image-prompt-automation
       - fix/alice-chat-photo-picker-from-671
       - fix/alice-gallery-single-pass-683
+      - fix/alice-gallery-filechooser-686
 
 jobs:
   build:
