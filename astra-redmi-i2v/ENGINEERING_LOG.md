@@ -316,3 +316,53 @@ Do not switch ASTRA to this branch expecting prompt-controlled motion. Do not un
 2. Inspect the paper/project's claimed conditioning mechanism and determine whether flow-score is the intended motion control while text is only used during training or through another checkpoint-specific path.
 3. Search for a genuinely prompt-conditioned I2V model with public weights and a realistic path to Android/Adreno deployment.
 4. Keep the Redmi Note 7 hardware feasibility as a separate gate; none of these source findings demonstrate that a 270M model will fit or run acceptably on Snapdragon 660.
+
+
+## 13. Published `hybrid_371.pth` provenance audit — 30 Nov 2026
+
+### 13.1 Published artifact metadata
+
+The official Hugging Face repository `hustvl/MobileI2V` contains `hybrid_371.pth`.
+- Listed file size: 1,074,370,038 bytes (about 1.07 GB).
+- Git LFS object SHA-256: `bc6a545302b342b87d83a4d78e9b74d47ca59fbf908fd8e13d9ecedbe1a37f2d`.
+- Hugging Face repository commit that uploaded the file: `290b2d0dfa93c65388b93e3f7591d7328b335e65`.
+
+The metadata establishes the identity and size of the published artifact, not its PyTorch state-dict contents.
+
+### 13.2 Author statement about checkpoint quality
+
+In the upstream GitHub issue “Release MobileI2V on Hugging Face” (#1), an author of MobileI2V stated on 25 May 2026:
+
+> “we have currently uploaded a suboptimal checkpoint to Hugging Face. Due to certain reasons, this is the only version of the weights we are able to open-source. Utilizing this checkpoint can accelerate model training.”
+
+This is direct author-provided provenance. The publicly available `hybrid_371.pth` should therefore be treated as a suboptimal / training-use checkpoint, not automatically as the final production inference checkpoint represented by the project demos and performance claims.
+
+### 13.3 Can the checkpoint resolve the missing conditioning path?
+
+Not yet proven. The checkpoint file itself was not downloaded or deserialized in this audit, so no tensor-key inventory or tensor-shape comparison is available. The LFS object hash cannot reveal module names or trained attention weights.
+
+Combined with the source audit:
+- the selected MobileDiT stack in both inspected source snapshots does not execute its text cross-attention path;
+- the distillation config initializes student, teacher, and DMD model paths from `hybrid_371.pth`;
+- the publicly released checkpoint is explicitly described by its author as suboptimal and useful for accelerating training.
+
+The safest conclusion is that this artifact is not validated as a final prompt-conditioned inference checkpoint. It cannot be used to disprove the source-level conditioning finding without inspecting its actual keys and reconciling them with the exact model implementation used to create the demos.
+
+### 13.4 Evidence boundary
+
+Confirmed:
+- artifact exists in the official Hugging Face repository;
+- exact LFS SHA-256 and size are published;
+- author calls the released checkpoint suboptimal and says it can accelerate model training.
+
+Not confirmed:
+- exact state-dict key names and shapes;
+- whether the file contains trained cross-attention tensors;
+- whether the public checkpoint reproduces the official mobile demo;
+- whether it is prompt-sensitive under the official inference command.
+
+### 13.5 Decision and next step
+
+Do not download the 1.07 GB checkpoint merely to repeat setup work. First determine whether a metadata-only or ranged inspection is feasible and safe for this PyTorch pickle artifact. If full deserialization is required, perform one bounded checkpoint audit in a controlled environment, inventory keys/shapes only, and do not execute arbitrary pickle payloads from an untrusted source.
+
+Until that audit is completed, mark `hybrid_371.pth` as **public, author-described suboptimal training checkpoint; prompt-conditioned inference suitability unverified**. Do not use it as a validated ASTRA baseline.
