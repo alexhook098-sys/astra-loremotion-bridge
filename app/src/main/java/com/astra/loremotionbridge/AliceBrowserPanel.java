@@ -387,16 +387,39 @@ public final class AliceBrowserPanel extends LinearLayout {
         webView.evaluateJavascript(js, raw -> {
             Log.i(TAG, "Alice Photo menu deep action: " + raw);
             if (raw != null && raw.contains("\\\"ok\\\":true")) {
-                progress("Пункт «Фото» выбран. Жду настоящий запрос файла Alice…");
+                progress("Пункт «Фото» выбран. Проверяю настоящий запрос файла Alice…");
+                // Some Alice upload-sheet versions acknowledge the Photo menu click but
+                // do not activate their hidden file input. If WebChromeClient has not
+                // received onShowFileChooser, trigger the page's image input once as a
+                // controlled fallback. onShowFileChooser consumes queuedAutomationImage.
+                main.postDelayed(() -> {
+                    if (destroyed || !automationUploadStarted || queuedAutomationImage == null
+                            || pendingFileCallback != null || webView == null) return;
+                    String fallback = "(function(){"
+                            + "var xs=[...document.querySelectorAll('input[type=file]')].filter(e=>!e.disabled);"
+                            + "if(!xs.length)return 'ASTRA_NO_FILE_INPUT';"
+                            + "var f=xs.find(e=>/image|\\\\*/i.test(e.accept||''))||xs[0];"
+                            + "try{f.click();return 'ASTRA_FILE_INPUT_FALLBACK:'+String(f.accept||'');}"
+                            + "catch(err){return 'ASTRA_FILE_INPUT_FALLBACK_ERROR:'+String(err)}"
+                            + "})()";
+                    webView.evaluateJavascript(fallback, result -> {
+                        Log.i(TAG, "Alice file-input fallback: " + result);
+                        if (result != null && result.contains("ASTRA_FILE_INPUT_FALLBACK:")) {
+                            progress("Запрос файла Alice повторно вызван через поле изображения…");
+                        } else {
+                            progress("Alice не открыла запрос файла; исходное фото пока сохранено в ASTRA.");
+                        }
+                    });
+                }, 850L);
                 main.postDelayed(() -> {
                     if (!destroyed && automationUploadStarted && queuedAutomationImage != null
                             && pendingFileCallback == null) {
-                        progress("Alice не запросила файл после одного нажатия «Фото». Фото сохранено; генерацию не запускаю.");
+                        progress("Alice не запросила файл после двух проверенных способов. Фото сохранено; генерацию не запускаю.");
                         queuedAutomationImage = null;
                         queuedAutomationPrompt = null;
                         automationUploadStarted = false;
                     }
-                }, 10000L);
+                }, 15000L);
             } else {
                 progress("Не удалось выбрать пункт «Фото» одним нажатием. Фото сохранено в ASTRA.");
                 Log.w(TAG, "Single Photo menu action failed: " + raw);
