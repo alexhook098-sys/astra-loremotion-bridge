@@ -590,3 +590,118 @@ No released candidate found in this scan satisfies all required constraints simu
 The strongest new result is architectural, not a ready checkpoint: VideoMAR confirms that native temporal autoregression with a temporal KV cache is a viable research direction, but its public weights are vastly too large for the target. TI2V-Zero confirms another continuation strategy, but it inherits the cost of its pretrained T2V backbone.
 
 **Next action:** stop searching for a ready-made 1B+ model as if it can be squeezed onto this phone. Investigate a genuinely compact student architecture trained/distilled for 256×256 or lower, with (a) a small text encoder or cached text embeddings, (b) a compact image encoder, (c) a temporal autoregressive generator with explicit prompt cross-attention, and (d) native multi-frame context. Keep the full training/teacher process off-device; only the compact student inference stack would ship in ASTRA. First inspect whether VideoMAR exposes a separable compact generator and whether its model/license permits architectural adaptation; if not, use its published design principles rather than its weights.
+
+
+## 15. Ming-VideoMAR source-level architecture inspection — 30 Nov 2026
+
+Inspected official repository `inclusionAI/Ming-VideoMAR` at the current `main` tree. Relevant files:
+- `models/videomar_rope.py`
+- `stepvideo/modules/blocks.py`
+- `stepvideo/modules/attentions.py`
+- `models/diffloss.py`
+- `models/tools.py`
+- `main_videomar.py`
+- `engine_videomar.py`
+
+### 15.1 Confirmed: prompt embeddings reach trained cross-attention
+
+The source has a real text-conditioning path:
+1. `models/tools.py::encode_prompts` uses the provided tokenizer and text model to produce contextual token embeddings (up to 300 tokens).
+2. `MAR.sample_tokens` projects text embeddings through `context_embed`.
+3. `MAR.forward_mae_cross` passes those embeddings into every decoder block.
+4. Each `StepVideoTransformerBlock` constructs `attn2 = CrossAttention(...)` and calls it with the video token sequence as queries and text embeddings as keys/values.
+5. The cross-attention has learned query/key/value/output projections.
+
+This differs materially from the inspected MobileI2V source: VideoMAR's active decoder blocks do consume text. Its prompt path is structurally present in both training and inference. This is source-level evidence, not a fresh prompt-sensitivity benchmark.
+
+### 15.2 Confirmed: native autoregressive temporal cache
+
+In `MAR.sample_tokens`:
+- the model pre-fills conditioning-frame tokens;
+- each subsequent latent video frame is generated in sequence;
+- decoder self-attention enables `cache_kv` and toggles `cache_kv_more`;
+- `SelfAttention.forward` appends new K/V tensors to the stored cache;
+- the next frame therefore attends to previously accepted frame tokens.
+
+This is a genuine native temporal continuation mechanism. It is not repeated single-image I2V generation and not a post-hoc optical-flow trick.
+
+Important distinction: the implementation's temporal autoregression operates over VAE temporal latent frames, not directly over every output RGB frame. With the documented temporal VAE stride 8 and 49 RGB frames, the model's latent temporal length is 49 // 8 + 1 = 7. The VAE decodes the temporal latent sequence back to the full video frame sequence.
+
+### 15.3 Image conditioning and frame preservation
+
+The inference path encodes the source image/video through the Cosmos causal video tokenizer. In `sample_tokens`, the conditioning latent tokens are copied into the beginning of `tokens_video`; the remaining temporal latent frames are generated autoregressively. The documented command uses `--i2v --cond_frame 1`.
+
+Thus the first latent frame is preserved as a conditioning prefix in the autoregressive token sequence. Exact pixel-level preservation after VAE decode is not guaranteed by this code path alone; the input is preserved in latent form and then passed through VAE decoding.
+
+### 15.4 Actual model scale — correction to the earlier checkpoint-size interpretation
+
+The official model factory in `models/videomar_rope.py::videomar` instantiates:
+- decoder width 1536;
+- decoder depth 36;
+- 24 attention heads;
+- 64 dimensions per head;
+- 36 `StepVideoTransformerBlock` decoder layers;
+- a feed-forward inner dimension of 4× hidden width by default;
+- both self-attention and text cross-attention in every block.
+
+A rough structural parameter estimate for each decoder block, ignoring norms and small biases:
+- self-attention QKV + output: 4 × d²;
+- text cross-attention Q + KV + output: 4 × d²;
+- feed-forward expansion and projection (4d): 8 × d²;
+- total: approximately 16 × d² per block.
+
+For d=1536 and 36 blocks this is approximately **1.36 billion parameters in the decoder blocks alone**. This is a source-derived estimate, not an exact parameter count from a loaded checkpoint. Text projection, embeddings, diffusion heads and other components add further parameters.
+
+**Correction:** the 22.3 GB Hugging Face file size is the size of the published training checkpoint artifact, not necessarily the size of the inference-only model weights. The training code loads checkpoint fields `model`, `model_ema`, and may also include optimizer/scaler state. Therefore do not equate the 22.3 GB file directly with deployed model size. The architecture itself is nevertheless already far too large for a 4 GB phone before accounting for VAE, text encoder, KV cache, activations, Android OS, and runtime overhead.
+
+### 15.5 KV-cache memory implications
+
+For the documented Stage 2 dimensions:
+- RGB resolution 480×768;
+- spatial VAE stride 16 → 30×48 = 1440 spatial tokens per latent frame;
+- temporal VAE stride 8 with 49 RGB frames → 7 latent temporal frames;
+- 36 decoder layers, 24 heads, head dimension 64;
+- inference duplicates the batch for conditional/unconditional guidance.
+
+The full temporal token sequence is 1440 × 7 = 10,080 tokens. The attention implementation stores K and V per layer. At this width and sequence length, the KV cache alone can be substantial; exact peak memory depends on dtype, cache growth, batch, and execution details. This reinforces that merely reducing diffusion iterations would not solve the phone's memory bottleneck.
+
+### 15.6 What can be reused as ASTRA design principles
+
+Keep:
+- causal frame-wise latent generation;
+- explicit text cross-attention in every temporal block or another trained prompt-conditioning path;
+- K/V cache append for accepted temporal context;
+- source-image latent prefix;
+- progressive generation with a bounded context window;
+- a separate small per-token latent refinement head (VideoMAR's `DiffLoss` is an MLP conditioned by decoder features).
+
+Do not copy unchanged:
+- 1536-wide, 36-layer decoder;
+- full 24-head attention stack;
+- Qwen2-VL-1.5B text encoder;
+- Cosmos video VAE without a measured mobile implementation;
+- CUDA-specific assumptions (the source contains direct `.cuda()` calls and uses CUDA autocast/synchronization);
+- the full 10,080-token Stage 2 cache.
+
+### 15.7 ASTRA compact student proposal
+
+The promising path is not to prune the public checkpoint blindly. It is to train a purpose-built compact student that preserves the *functional pattern*:
+1. **Text path:** a compact tokenizer/encoder or precomputed prompt embeddings, with a trained cross-attention projection into the student width. Prompt embeddings must be consumed by the active denoiser.
+2. **Image path:** a small image encoder / first-frame latent prefix with a compact spatial-temporal tokenizer.
+3. **Temporal core:** a much narrower and shallower causal transformer with explicit K/V cache and a bounded temporal context window.
+4. **Frame refinement:** a small conditional latent diffusion/flow head, or a compact direct latent predictor, trained to create new frame latents rather than copy/warp pixels.
+5. **Decoder:** a mobile-validated compact video decoder, or a small image decoder applied to generated frame latents.
+6. **Training:** distill from a capable teacher on external GPU infrastructure; ship only the compact student, tokenizer/decoder and runtime on device.
+
+Initial research dimensions to evaluate (not selected or benchmarked): hidden width 256–512, 6–12 temporal blocks, 4–8 heads, 128–256 square output, 4–8 latent temporal steps per chunk, context window of 2–4 previous latent frames. These are design search ranges, not claims of sufficient quality or Redmi performance. The text encoder and VAE are part of the budget and must be included in all measurements.
+
+### 15.8 Engineering decision
+
+VideoMAR is now confirmed as a strong **architecture reference** for ASTRA CONTINUOUS I2V:
+- prompt conditioning: source-confirmed;
+- source-image latent prefix: source-confirmed;
+- autoregressive latent-frame continuation: source-confirmed;
+- temporal K/V caching: source-confirmed;
+- Redmi Note 7 feasibility: not established and structurally implausible for the published 1.36B+ decoder.
+
+Next step: create an explicit compact-student specification and a parameter/RAM budget that includes text encoder, image/video tokenizer, temporal KV cache, activations, and Android runtime. Do not download the 22.3 GB checkpoint or restart Colab just to inspect its state dict; source inspection has already established the key architectural pattern and the current model-size blocker.
