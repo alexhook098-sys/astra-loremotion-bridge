@@ -423,3 +423,95 @@ Prioritize a model whose released inference code proves all three at once:
 3. the full deployable model stack, including text encoder and VAE, has a permissive commercial license and a plausible low-memory runtime path.
 
 Do not use MobileI2VConsole's prompt or runtime claims as validation. Do not spend another Colab setup cycle on it. Continue static source/license/weight inspection first.
+
+
+## 13. Proposed generation strategy — ASTRA CONTINUOUS I2V (30 Nov 2026)
+
+User proposed splitting one 3-second generation into three sequential 1-second stages, where each stage continues the previous one. This is accepted as a promising engineering direction for reducing peak working-set size, subject to model support and on-device measurements.
+
+### 13.1 Core design
+
+Do not generate three independent clips and concatenate them. Implement a stateful, autoregressive/chunked continuation pipeline:
+
+1. **START (0–1 s):** source image + global prompt + initial motion instruction. Generate the first temporal chunk.
+2. **CONTINUE (1–2 s):** condition on a multi-frame tail from the accepted previous chunk, the persistent scene identity/reference, and a continuation instruction. Generate only the next chunk.
+3. **FINISH (2–3 s):** same handoff, with a completion instruction; preserve motion direction and resolve the action naturally.
+4. **ASSEMBLE:** remove intentional overlap duplicates, validate boundaries, encode a single MP4; optional RIFE/optical-flow interpolation only after genuine neural frames exist.
+
+### 13.2 Handoff state
+
+Each chunk should return:
+- generated frames / latents;
+- a multi-frame temporal context window (not only one last still);
+- persistent source-image identity/reference embedding;
+- scene/camera metadata where available;
+- motion state: action already performed, direction, approximate velocity/pose trend;
+- global prompt plus stage-specific continuation text;
+- seed and model/sampler metadata for reproducibility.
+
+The next chunk receives the tail window and scene state. A single final frame can preserve appearance but loses velocity/direction information; multi-frame context is preferred where the selected model natively supports it.
+
+### 13.3 Initial low-memory experiment target (proposal, not benchmark)
+
+For a 3-second output at 12 FPS:
+- target 36 unique output frames;
+- prototype chunks may use 16 frames each with 4-frame overlap: chunk 1 contributes frames 0–15, chunk 2 reuses 12–15 as context and contributes 16–27, chunk 3 reuses 24–27 and contributes 28–39; trim/plan exact timeline to 36 output frames in the scheduler.
+- Prefer model-native chunk lengths and VAE temporal alignment over forcing an arbitrary frame count.
+- If the model natively produces 17 frames, adapt chunk duration/context to its trained temporal window rather than assuming the illustrative 16-frame schedule is valid.
+- After a stable 12 FPS neural master is generated, optional interpolation to 24 FPS can be tested. Interpolation must not be represented as additional neural generation.
+
+This is an experiment target only. Sequential chunks can lower peak memory if model weights/sessions remain resident and each chunk's activations are released; they do not necessarily reduce total compute or total latency, and repeated model loading can make performance worse.
+
+### 13.4 Critical model capability gate
+
+A generic image-to-video model is not automatically a continuation model. The chosen model/runtime must support at least one validated handoff:
+- native multi-frame context conditioning / video continuation; or
+- a trained temporal-conditioning mechanism that accepts previous generated frames/latents.
+
+Naively taking the final frame of a clip and feeding it as a new I2V source may reset motion, change appearance, or create a cut. Prompt wording alone cannot guarantee continuity if the model has no learned continuation path.
+
+Research evidence:
+- Progressive autoregressive video diffusion uses chunked frames and overlapped conditioning to reduce chunk discontinuity and temporal drift (CVPRW 2025 paper; https://openaccess.thecvf.com/content/CVPR2025W/CVEU/papers/Xie_Progressive_Autoregressive_Video_Diffusion_Models_CVPRW_2025_paper.pdf).
+- Multi-frame context handoff (rather than one still) is documented in practical Wan I2V continuation guidance; a single frame can reset motion because it carries no velocity (https://github.com/lpalbou/mlx-gen/blob/main/docs/wan-video.md). This is architecture guidance, not a Redmi-compatible candidate.
+- Autoregressive video generation research describes temporal chunk prediction as a way to preserve longer-range dynamics (https://github.com/TencentARC/Looking-Ahead).
+
+### 13.5 ASTRA implementation outline
+
+Introduce a model-agnostic `ContinuousI2VController` above the model adapter:
+
+```text
+User image + global prompt
+          |
+          v
+SceneAnchor (identity/reference + global constraints)
+          |
+          v
+Chunk 1: START ----> accepted frames + temporal tail + MotionState
+                                      |
+                                      v
+Chunk 2: CONTINUE -> accepted frames + temporal tail + MotionState
+                                      |
+                                      v
+Chunk 3: FINISH ---> accepted frames
+          |
+          v
+OverlapResolver -> BoundaryValidator -> FPS/Interpolation -> MP4
+```
+
+The controller owns state, chunk scheduling, cancellation/retry, frame accounting, and assembly. The model adapter owns exact tensor formats, tokenizer, VAE alignment, context injection, and sampler details. Never fake continuation by merely repeating pixels or copying one image latent across time.
+
+### 13.6 Validation gates
+
+For every chunk boundary, test:
+- identity/appearance similarity against source and preceding chunk;
+- optical/pose motion direction continuity;
+- no frozen/reversed/repeated action;
+- seam flicker and camera/scene stability;
+- prompt compliance for each stage;
+- peak RAM, model load time, per-chunk latency, thermal behavior on the actual Redmi Note 7.
+
+A failed chunk should be regenerated from the last accepted context, not force a full three-second restart. Keep the last accepted chunk and state for recovery.
+
+### 13.7 Decision
+
+Adopt **ASTRA CONTINUOUS I2V** as the proposed generation architecture and primary research direction. Do not yet select a model or claim that this will run on Snapdragon 660. Next candidate screening must explicitly include native video continuation / multi-frame context support, not only single-image I2V. Keep the existing MobileI2V findings unchanged; chunking does not repair its disconnected prompt path.
