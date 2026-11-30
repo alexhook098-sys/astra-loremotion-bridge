@@ -39,6 +39,7 @@ import java.util.regex.Pattern;
 
 public class ChatActivity extends Activity {
     private static volatile ChatActivity activeInstance;
+    private static final Object VIDEO_QUEUE_LOCK = new Object();
     private static int BG = Color.rgb(8, 11, 24);
     private static int PANEL = Color.rgb(20, 27, 49);
     private static int LILAC = Color.rgb(229, 199, 255);
@@ -594,10 +595,33 @@ public class ChatActivity extends Activity {
         addVideoMessage(video, true);
     }
 
-    private void addVideoMessage(Uri video, boolean save) {
-        if (video == null || video.toString().isEmpty() || messages == null) return;
+    private boolean addVideoMessage(Uri video, boolean save) {
+        if (video == null || video.toString().isEmpty() || messages == null) return false;
         String message = "✦ ASTRA FLOW: видео сохранено · Movies/ASTRA/Flow\\nНажми здесь, чтобы открыть MP4.";
+        if (save && !persistVideoHistory("flow_video", message, video)) return false;
         addMessage(message, false, false);
+        attachVideoOpenAction(video);
+        return true;
+    }
+
+    public static void onZSkyVideoReady(Context context, Uri video) {
+        enqueuePendingVideo(context, "zsky_pending_videos", video);
+        ChatActivity activity = activeInstance;
+        if (activity != null && activity.chatResumed) activity.runOnUiThread(activity::consumePendingZSkyVideos);
+    }
+
+
+
+    private boolean addZSkyVideoMessage(Uri video, boolean save) {
+        if (video == null || video.toString().isEmpty() || messages == null) return false;
+        String message = "✦ ASTRA ZSKY: видео сохранено · Movies/ASTRA/ZSky\\nНажми здесь, чтобы открыть MP4.";
+        if (save && !persistVideoHistory("zsky_video", message, video)) return false;
+        addMessage(message, false, false);
+        attachVideoOpenAction(video);
+        return true;
+    }
+
+    private void attachVideoOpenAction(Uri video) {
         int last = messages.getChildCount() - 1;
         if (last >= 0) {
             View row = messages.getChildAt(last);
@@ -614,76 +638,31 @@ public class ChatActivity extends Activity {
                 });
             }
         }
-        if (save) {
-            try {
-                history.put(new JSONObject()
-                        .put("type", "flow_video")
-                        .put("text", message)
-                        .put("uri", video.toString())
-                        .put("user", false));
-                getSharedPreferences("astra_chat", MODE_PRIVATE).edit()
-                        .putString("messages", history.toString()).apply();
-            } catch (Exception e) {
-                android.util.Log.e("ASTRA-FLOW-CHAT", "Could not persist video message", e);
-            }
-        }
     }
 
-    public static void onZSkyVideoReady(Context context, Uri video) {
-        if (context == null || video == null) return;
-        android.content.SharedPreferences prefs = context.getSharedPreferences("astra_chat", MODE_PRIVATE);
-        JSONArray pending;
-        try { pending = new JSONArray(prefs.getString("zsky_pending_videos", "[]")); }
-        catch (Exception e) { pending = new JSONArray(); }
+    private boolean persistVideoHistory(String type, String message, Uri video) {
+        if (history == null) return false;
+        String value = video.toString();
+        for (int i = 0; i < history.length(); i++) {
+            JSONObject item = history.optJSONObject(i);
+            if (item != null && type.equals(item.optString("type"))
+                    && value.equals(item.optString("uri", ""))) return true;
+        }
+        int previousLength = history.length();
         try {
-            pending.put(new JSONObject().put("uri", video.toString()));
-            prefs.edit().putString("zsky_pending_videos", pending.toString()).apply();
-        } catch (Exception ignored) {}
-        ChatActivity activity = activeInstance;
-        if (activity != null && activity.chatResumed) activity.runOnUiThread(activity::consumePendingZSkyVideos);
-    }
-
-    private void consumePendingZSkyVideos() {
-        if (isFinishing() || messages == null) return;
-        android.content.SharedPreferences prefs = getSharedPreferences("astra_chat", MODE_PRIVATE);
-        JSONArray pending;
-        try { pending = new JSONArray(prefs.getString("zsky_pending_videos", "[]")); }
-        catch (Exception e) { pending = new JSONArray(); }
-        if (pending.length() == 0) return;
-        prefs.edit().remove("zsky_pending_videos").apply();
-        for (int i = 0; i < pending.length(); i++) {
-            JSONObject item = pending.optJSONObject(i);
-            if (item == null) continue;
-            String value = item.optString("uri", "");
-            if (!value.isEmpty()) addZSkyVideoMessage(Uri.parse(value), true);
-        }
-    }
-
-    private void addZSkyVideoMessage(Uri video, boolean save) {
-        if (video == null || video.toString().isEmpty() || messages == null) return;
-        String message = "✦ ASTRA ZSKY: видео сохранено · Movies/ASTRA/ZSky\\nНажми здесь, чтобы открыть MP4.";
-        addMessage(message, false, false);
-        int last = messages.getChildCount() - 1;
-        if (last >= 0) {
-            View row = messages.getChildAt(last);
-            if (row instanceof ViewGroup && ((ViewGroup) row).getChildCount() > 0) {
-                View bubble = ((ViewGroup) row).getChildAt(0);
-                bubble.setOnClickListener(v -> {
-                    Intent open = new Intent(Intent.ACTION_VIEW);
-                    open.setDataAndType(video, "video/mp4");
-                    open.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    try { startActivity(open); }
-                    catch (Exception e) { addMessage("Не найдено приложение для просмотра MP4.", false, true); }
-                });
+            history.put(new JSONObject().put("type", type).put("text", message)
+                    .put("uri", value).put("user", false));
+            boolean saved = getSharedPreferences("astra_chat", MODE_PRIVATE).edit()
+                    .putString("messages", history.toString()).commit();
+            if (!saved) {
+                history.remove(previousLength);
+                android.util.Log.e("ASTRA-VIDEO-CHAT", "History commit failed for " + type);
             }
-        }
-        if (save) {
-            try {
-                history.put(new JSONObject().put("type", "zsky_video").put("text", message)
-                        .put("uri", video.toString()).put("user", false));
-                getSharedPreferences("astra_chat", MODE_PRIVATE).edit()
-                        .putString("messages", history.toString()).apply();
-            } catch (Exception e) { android.util.Log.e("ASTRA-ZSKY-CHAT", "Could not persist video message", e); }
+            return saved;
+        } catch (Exception e) {
+            if (history.length() > previousLength) history.remove(previousLength);
+            android.util.Log.e("ASTRA-VIDEO-CHAT", "Could not persist " + type, e);
+            return false;
         }
     }
 
@@ -797,15 +776,7 @@ public class ChatActivity extends Activity {
 
     // Persist Flow video delivery while the chat screen is in the background.
     public static void onFlowVideoReady(Context context, Uri video) {
-        if (context == null || video == null) return;
-        android.content.SharedPreferences prefs = context.getSharedPreferences("astra_chat", MODE_PRIVATE);
-        JSONArray pending;
-        try { pending = new JSONArray(prefs.getString("flow_pending_videos", "[]")); }
-        catch (Exception e) { pending = new JSONArray(); }
-        try {
-            pending.put(new JSONObject().put("uri", video.toString()));
-            prefs.edit().putString("flow_pending_videos", pending.toString()).apply();
-        } catch (Exception ignored) {}
+        enqueuePendingVideo(context, "flow_pending_videos", video);
         ChatActivity activity = activeInstance;
         if (activity != null && activity.chatResumed) {
             activity.runOnUiThread(() -> {
@@ -814,19 +785,76 @@ public class ChatActivity extends Activity {
         }
     }
 
+    private static void enqueuePendingVideo(Context context, String key, Uri video) {
+        if (context == null || video == null || video.toString().isEmpty()) return;
+        synchronized (VIDEO_QUEUE_LOCK) {
+            android.content.SharedPreferences prefs = context.getSharedPreferences("astra_chat", MODE_PRIVATE);
+            JSONArray pending;
+            try { pending = new JSONArray(prefs.getString(key, "[]")); }
+            catch (Exception e) { pending = new JSONArray(); }
+            try {
+                String uri = video.toString();
+                boolean exists = false;
+                for (int i = 0; i < pending.length(); i++) {
+                    JSONObject item = pending.optJSONObject(i);
+                    if (item != null && uri.equals(item.optString("uri", ""))) { exists = true; break; }
+                }
+                if (!exists) {
+                    pending.put(new JSONObject().put("uri", uri));
+                    if (!prefs.edit().putString(key, pending.toString()).commit()) {
+                        android.util.Log.e("ASTRA-VIDEO-QUEUE", "Queue commit failed for " + key);
+                    }
+                }
+            } catch (Exception e) {
+                android.util.Log.e("ASTRA-VIDEO-QUEUE", "Could not enqueue " + key, e);
+            }
+        }
+    }
+
+    private void removePendingVideo(String key, String uri) {
+        synchronized (VIDEO_QUEUE_LOCK) {
+            android.content.SharedPreferences prefs = getSharedPreferences("astra_chat", MODE_PRIVATE);
+            JSONArray current;
+            try { current = new JSONArray(prefs.getString(key, "[]")); }
+            catch (Exception e) { current = new JSONArray(); }
+            JSONArray remaining = new JSONArray();
+            for (int i = 0; i < current.length(); i++) {
+                JSONObject item = current.optJSONObject(i);
+                if (item == null) continue;
+                if (!uri.equals(item.optString("uri", ""))) remaining.put(item);
+            }
+            if (!prefs.edit().putString(key, remaining.toString()).commit()) {
+                android.util.Log.e("ASTRA-VIDEO-QUEUE", "Queue removal commit failed for " + key);
+            }
+        }
+    }
+
     private void consumePendingFlowVideos() {
-        if (isFinishing() || messages == null) return;
-        android.content.SharedPreferences prefs = getSharedPreferences("astra_chat", MODE_PRIVATE);
-        JSONArray pending;
-        try { pending = new JSONArray(prefs.getString("flow_pending_videos", "[]")); }
-        catch (Exception e) { pending = new JSONArray(); }
-        if (pending.length() == 0) return;
-        prefs.edit().remove("flow_pending_videos").apply();
-        for (int i = 0; i < pending.length(); i++) {
-            JSONObject item = pending.optJSONObject(i);
+        consumePendingVideoQueue("flow_pending_videos", "flow_video");
+    }
+
+    private void consumePendingZSkyVideos() {
+        consumePendingVideoQueue("zsky_pending_videos", "zsky_video");
+    }
+
+    private void consumePendingVideoQueue(String queueKey, String type) {
+        if (isFinishing() || messages == null || history == null) return;
+        JSONArray snapshot;
+        synchronized (VIDEO_QUEUE_LOCK) {
+            try {
+                snapshot = new JSONArray(getSharedPreferences("astra_chat", MODE_PRIVATE)
+                        .getString(queueKey, "[]"));
+            } catch (Exception e) { snapshot = new JSONArray(); }
+        }
+        for (int i = 0; i < snapshot.length(); i++) {
+            JSONObject item = snapshot.optJSONObject(i);
             if (item == null) continue;
             String value = item.optString("uri", "");
-            if (!value.isEmpty()) addVideoMessage(Uri.parse(value), true);
+            if (value.isEmpty()) continue;
+            boolean delivered = "flow_video".equals(type)
+                    ? addVideoMessage(Uri.parse(value), true)
+                    : addZSkyVideoMessage(Uri.parse(value), true);
+            if (delivered) removePendingVideo(queueKey, value);
         }
     }
 
@@ -1007,29 +1035,16 @@ public class ChatActivity extends Activity {
 
     private void startZSkyGeneration(String prompt) {
         if (prompt == null || prompt.trim().isEmpty() || isFinishing()) return;
-        if (zskyBrowserPanel == null) {
-            zskyBrowserPanel = new ZSkyBrowserPanel(this, prompt.trim());
-            if (workerHost != null) workerHost.addView(zskyBrowserPanel,
-                    new FrameLayout.LayoutParams(-1, -1));
-        } else {
-            zskyBrowserPanel.submitPrompt(prompt.trim());
-        }
-        zskyBrowserPanel.onHostResume();
-        modelStatus.setText("● ASTRA · ZSKY РАБОТАЕТ В ЧАТЕ");
+        String result = ZSkyWebViewActivity.start(this, ZSkyWebViewActivity.ZSKY_URL, prompt.trim(), true);
+        android.util.Log.i("ASTRA-ZSKY", "Chat generation launch: " + result);
+        modelStatus.setText("● ASTRA · ZSKY РАБОТАЕТ В ФОНЕ");
     }
 
     private void startFlowGeneration(String prompt) {
         if (prompt == null || prompt.trim().isEmpty() || isFinishing()) return;
         addMessage("✦ ASTRA · создаю видео: " + prompt.trim(), false, true);
-        if (flowBrowserPanel == null) {
-            flowBrowserPanel = new FlowBrowserPanel(this, prompt.trim());
-            if (workerHost != null) workerHost.addView(flowBrowserPanel,
-                    new FrameLayout.LayoutParams(-1, -1));
-        } else {
-            flowBrowserPanel.submitPrompt(prompt.trim());
-        }
-        flowBrowserPanel.onHostResume();
-        modelStatus.setText("● ASTRA · GOOGLE FLOW РАБОТАЕТ В ЧАТЕ");
+        BrowserSessionManager.submitFlow(this, prompt.trim());
+        modelStatus.setText("● ASTRA · GOOGLE FLOW РАБОТАЕТ В ФОНЕ");
     }
 
     private void showComposerPlusMenu() {
