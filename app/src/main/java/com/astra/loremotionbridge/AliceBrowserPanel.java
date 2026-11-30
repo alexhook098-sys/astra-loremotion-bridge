@@ -386,7 +386,7 @@ public final class AliceBrowserPanel extends LinearLayout {
                 + "})()";
         webView.evaluateJavascript(js, raw -> {
             Log.i(TAG, "Alice Photo menu deep action: " + raw);
-            if (raw != null && raw.contains("\\\\"ok\\\\":true")) {
+            if (raw != null && raw.contains("\\\"ok\\\":true")) {
                 progress("Пункт «Фото» выбран. Проверяю настоящий запрос файла Alice…");
                 // Some Alice upload-sheet versions acknowledge the Photo menu click but
                 // do not activate their hidden file input. If WebChromeClient has not
