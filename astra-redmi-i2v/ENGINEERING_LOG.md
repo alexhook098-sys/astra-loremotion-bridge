@@ -705,3 +705,58 @@ VideoMAR is now confirmed as a strong **architecture reference** for ASTRA CONTI
 - Redmi Note 7 feasibility: not established and structurally implausible for the published 1.36B+ decoder.
 
 Next step: create an explicit compact-student specification and a parameter/RAM budget that includes text encoder, image/video tokenizer, temporal KV cache, activations, and Android runtime. Do not download the 22.3 GB checkpoint or restart Colab just to inspect its state dict; source inspection has already established the key architectural pattern and the current model-size blocker.
+
+
+## 16. Android runtime/backend investigation — 30 Nov 2026
+
+### 16.1 Silicon capabilities are not proof of firmware acceleration
+
+The Qualcomm Snapdragon 660 product brief lists Adreno 512 GPU; OpenGL ES 3.2, OpenCL 2.0 full, Vulkan; and Hexagon 680 DSP with Hexagon Vector eXtensions and Snapdragon Neural Processing Engine SDK support. These are platform-level capabilities. They do not establish which OpenCL, Vulkan, NNAPI, or Hexagon drivers are present and usable in the specific Redmi Note 7 firmware.
+
+### 16.2 NNAPI on Android 10
+
+Android's NNAPI is available on Android 8.1+; Android 10 adds APIs to enumerate and select available execution devices and inspect driver identity/version. The exact Redmi device list must be queried. A Qualcomm DSP/GPU accelerator must not be assumed to exist merely because the SoC includes those units.
+
+NNAPI can fall back to CPU for unsupported/failed operations depending on compilation path. A successful NNAPI call is not sufficient evidence of DSP/GPU execution. Record device identity, compilation behavior, partitioning and measured latency.
+
+### 16.3 TFLite GPU delegate: promising but operator-limited
+
+The official TensorFlow Lite GPU delegate documentation lists common convolution, fully-connected, pooling, elementwise, softmax, reshape and transpose operations. It warns that unsupported operations may split execution between GPU and CPU and synchronization overhead can make the split slower than CPU-only execution.
+
+This is important for ASTRA's temporal Transformer: a general attention graph also needs matrix multiplication/batched matrix multiplication, normalization, gather/slicing and causal-mask operations. The published GPU op list does not establish full coverage of this stack. A small end-to-end operator coverage test is mandatory before committing the student architecture to TFLite GPU.
+
+The delegate supports Android GPU execution through OpenCL or OpenGL ES backends. Snapdragon 660's documented API capabilities make this worth probing, but actual Redmi driver/delegate compatibility is unverified.
+
+### 16.4 Hexagon 680
+
+The Snapdragon 660 product brief confirms Hexagon 680 hardware and Qualcomm neural SDK positioning. Historical mobile inference material describes INT8 acceleration on Hexagon DSPs for Snapdragon 660-class devices, but this does not establish a compatible runtime/driver on the user's exact firmware. Treat Hexagon as conditional until NNAPI inventory or a compatible Qualcomm runtime proves availability.
+
+### 16.5 Backend decision
+
+No backend is selected yet. Investigation order:
+1. CPU correctness/performance baseline;
+2. TFLite GPU delegate creation and operator partition coverage (OpenCL first, OpenGL fallback);
+3. NNAPI device discovery and a tiny INT8 graph on each exposed accelerator;
+4. Qualcomm/Hexagon SDK only if exact driver/runtime compatibility is verified;
+5. Vulkan custom compute only if standard paths leave a material operator gap.
+
+The student architecture must be co-designed with measured backend coverage. Keep attention and text cross-attention genuinely trained and active; use fused/custom kernels only where profiling justifies the engineering cost.
+
+### 16.6 Device test gate
+
+Collect from the Redmi Note 7:
+- build fingerprint, API level, ABI and hardware identifiers;
+- EGL renderer/version and OpenCL platform/device/version;
+- NNAPI device name/type/version;
+- available RAM and baseline process PSS/RSS;
+- TFLite delegate creation status and delegated/CPU node counts;
+- warm and repeated CPU/GPU/NNAPI microbenchmarks, output correctness and thermal behavior.
+
+No Adreno, Hexagon, NNAPI or TFLite acceleration claim is allowed until the actual Redmi device reports the backend and a benchmark confirms execution.
+
+Reference documentation:
+- Qualcomm Snapdragon 660 product brief: https://www.qualcomm.com/content/dam/qcomm-martech/dm-assets/documents/snapdragon_product_brief_660_1.pdf
+- Android NNAPI: https://developer.android.com/ndk/guides/neuralnetworks
+- Android NNAPI device discovery: https://source.android.com/docs/core/interaction/neural-networks/device-discovery
+- TensorFlow Lite GPU delegate operations and fallback: https://android.googlesource.com/platform/external/tensorflow/+/upstream-master/tensorflow/lite/g3doc/performance/gpu.md
+- TensorFlow Lite GPU advanced/backend requirements: https://android.googlesource.com/platform/external/tensorflow/+/refs/heads/master/tensorflow/lite/g3doc/performance/gpu_advanced.md
