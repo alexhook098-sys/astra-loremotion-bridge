@@ -366,3 +366,60 @@ Not confirmed:
 Do not download the 1.07 GB checkpoint merely to repeat setup work. First determine whether a metadata-only or ranged inspection is feasible and safe for this PyTorch pickle artifact. If full deserialization is required, perform one bounded checkpoint audit in a controlled environment, inventory keys/shapes only, and do not execute arbitrary pickle payloads from an untrusted source.
 
 Until that audit is completed, mark `hybrid_371.pth` as **public, author-described suboptimal training checkpoint; prompt-conditioned inference suitability unverified**. Do not use it as a validated ASTRA baseline.
+
+
+## 12. Candidate audit — Android MobileI2V Console and Drishya Tiny (30 Nov 2026)
+
+### 12.1 MobileI2VConsole (community Android/ONNX project)
+
+Repository: https://github.com/himadriHK/MobileI2VConsole
+Inspected revision: `c4d10f8a8bd6cf71ff7f7e6d27ea841c6af9297b`.
+
+The repository is a useful Android app/ONNX deployment experiment, but its current implementation is **not a validated prompt-controlled I2V engine**. Source inspection found several blocking defects:
+
+1. `EncodeTextPromptAsync` converts UTF-8 prompt bytes directly into token IDs and uses byte values as token IDs. It does not run the MobileI2V/Qwen tokenizer. This is not valid Qwen tokenization.
+2. `RunUnetDenoisingAsync` accepts `textEmbeddings` but does not pass them to the ONNX UNet session. The actual session input list contains only `latent` and `timestep`. The prompt therefore does not reach the denoiser in this implementation.
+3. The code takes a single image latent, repeats/tile-copies its channels to 128, then copies that same latent into all 17 temporal frame slots. This is not the official MobileI2V image/video latent preparation path and does not establish a valid temporally-noisy starting latent.
+4. Its documented testing inventory reports only 17 unit tests and explicitly no integration, E2E, UI, or full ONNX inference tests. No actual Snapdragon 660 / Redmi Note 7 benchmark was found in the inspected docs.
+5. The README advertises ~2 GB RAM recommended and ~2.5 GB model storage; model sizes listed include Qwen2 encoder ~900 MB and UNet ~540 MB. Those figures do not establish safe peak RAM on a 4 GB Android device.
+6. The source attempts NNAPI via `AppendExecutionProvider_Nnapi`, with fallback to CPU. This is not evidence that Adreno 512 receives useful GPU acceleration; NNAPI delegate coverage/performance must be measured on the target device.
+
+Decision: do not fork/adopt this project as a working ASTRA engine. It may be useful only as a UI, model-download, ONNX-session, and MediaCodec reference after independent fixes. Its public README claims are contradicted by the inspected inference implementation on prompt handoff/tokenization and temporal latent preparation.
+
+### 12.2 Drishya Tiny
+
+Repository: https://github.com/udgamlabs/drishya-tiny
+Inspected README on 30 Nov 2026.
+
+Positive technical points:
+- 211.92M-parameter VideoDiT generator trained from random initialization.
+- Explicit cross-attention to Flan-T5 text embeddings in each block.
+- I2V uses first-frame latent replacement and preserves the given first frame.
+- The repository reports an image-to-video evaluation and a 256×256, 17-frame, ~2-second output path.
+- CPU, CUDA, and Apple Silicon are listed as supported inference targets; ONNX/browser work is also present.
+
+Blocking constraints for ASTRA:
+- Full I2V inference system is reported at approximately 1.03B parameters once the frozen Wan2.2 VAE encoder/decoder and Flan-T5-Base encoder are included.
+- The published weights are licensed separately under **CC BY-NC 4.0** (non-commercial); this is not suitable as-is for ASTRA's intended commercial/product direction.
+- The default MP4 writer adds a visible AI-generated mark; the README says `mark=False` is for research use only.
+- No Android/ONNX Runtime/Adreno 512 deployment or 4GB peak-RAM result is established by the inspected README.
+- The repository reports its own benchmark/evaluation numbers, not a certified external leaderboard entry.
+
+Decision: retain Drishya Tiny as a useful architecture/training reference for explicit prompt conditioning and first-frame preservation, but reject its current weights for ASTRA product use due to the non-commercial license, and do not assume its full pipeline fits Redmi Note 7.
+
+### 12.3 Updated candidate decisions
+
+| Candidate | Prompt path | Image path | Mobile evidence | ASTRA decision |
+|---|---|---|---|---|
+| HUST MobileI2V selected source/checkpoint path | Selected blocks inspected do not consume text embeddings | Genuine I2V path in project | Mobile claims, target hardware unverified | Architecture reference only pending checkpoint/source reconciliation |
+| MobileI2VConsole | Broken in inspected app code: raw-byte pseudo-tokenizer; embeddings not passed to UNet | Current code tiles one image latent into every frame slot | Android app/ONNX attempt; no target-device benchmark; NNAPI/CPU fallback | Do not adopt as engine; limited app/runtime reference only |
+| Drishya Tiny | Explicit trained cross-attention in described generator | First-frame latent replacement | CPU/Apple Silicon claims; no Android/Adreno evidence | Research reference only; CC BY-NC 4.0 weights block commercial use |
+
+### 12.4 Next research gate
+
+Prioritize a model whose released inference code proves all three at once:
+1. prompt tokens are produced by the correct tokenizer and passed into trained conditioning layers;
+2. the source image is encoded and injected through a documented I2V mechanism;
+3. the full deployable model stack, including text encoder and VAE, has a permissive commercial license and a plausible low-memory runtime path.
+
+Do not use MobileI2VConsole's prompt or runtime claims as validation. Do not spend another Colab setup cycle on it. Continue static source/license/weight inspection first.
