@@ -355,7 +355,13 @@ public class ChatActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == PICK_ALICE_IMAGE) aliceGalleryPickerOpen = false;
+        if (requestCode == PICK_ALICE_IMAGE) {
+            aliceGalleryPickerOpen = false;
+            if (resultCode != RESULT_OK && aliceGalleryCardRow != null) {
+                Button choose = findButtonInGalleryRow(aliceGalleryCardRow);
+                if (choose != null) choose.setEnabled(true);
+            }
+        }
         if (requestCode == AliceBrowserPanel.FILE_CHOOSER_REQUEST && aliceBrowserPanel != null) {
             aliceBrowserPanel.handleActivityResult(requestCode, resultCode, data);
             return;
