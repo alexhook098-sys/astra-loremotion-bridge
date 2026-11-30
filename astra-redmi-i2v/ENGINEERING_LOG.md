@@ -241,3 +241,78 @@ No alternative is selected yet. The next comparison must prioritize:
 4. deployable operator set / runtime for Android Adreno;
 5. realistic peak RAM and storage budget for a 4 GB device;
 6. measured target-device latency, not extrapolated flagship-phone claims.
+
+
+## 12. MobileI2V `distillation` branch audit — 30 Nov 2026
+
+Upstream branch: `hustvl/MobileI2V:distillation`  
+Exact branch HEAD inspected: `884f40a9c58338ad36299b9a4ef625392c2bd994`  
+Branch commit parent: `c0047b7cd40b46c584a31e9ae76f06dfd11e98cb`  
+Inspected files include:
+- `diffusion/model/nets/mobiledit.py`
+- `configs/mobilei2v_config/MobileI2V_300M_img512_3.yaml`
+- `train_scripts/train_i2v_distill.sh`
+- `train_scripts/add_train_video.py`
+- `diffusion/model/addistill/loss.py`
+- `README.md`
+
+### 12.1 Does the distillation branch restore prompt conditioning?
+
+**No — not in the selected MobileDiT block stack at this branch HEAD.**
+
+The branch's `mobiledit.py` does contain a generic `SanaBlock` whose constructor creates `MultiHeadCrossAttention` and whose forward path calls it using `x`, `y`, and `mask`. However, the `Mobiledit` constructor does not build its 16-layer stack from this generic class.
+
+Instead, the active stack is assembled from:
+- 7 `SanaBlock_cross` blocks;
+- 1 `SanaBlock_vanila` block;
+- 7 more `SanaBlock_cross` blocks;
+- 1 more `SanaBlock_vanila` block.
+
+In the branch versions of both selected block classes:
+- cross-attention module construction is commented out;
+- the forward call to `self.cross_attn(x, y, mask)` is commented out.
+
+`Mobiledit.forward` still computes `y = self.y_embedder(...)`, normalizes/masks it, and passes it to each block. But the selected blocks' active calculations do not consume `y`. Their active paths use timestep and flow-score modulation, self-attention, and MLP operations.
+
+The branch config selects the same factory `Mobiledit_300M_P1_D16`, so the unused generic `SanaBlock` does not fix the selected model.
+
+### 12.2 What the distillation branch actually adds
+
+The branch adds a training pipeline, not a ready-to-run alternate inference model:
+- `train_scripts/train_i2v_distill.sh` launches `train_scripts/add_train_video.py`;
+- the training loop calls `train_diffusion.addistilling_losses(model, teacher_model, dmd_model, discriminator, ... y=y ...)`;
+- the GAN loss helper also passes `y` into the student/teacher backbone calls;
+- the branch adds discriminator and DMD-related training components and saves separate student, discriminator, and DMD checkpoints during training.
+
+This means the text embeddings are supplied to the distillation training calls, but the student MobileDiT's selected blocks still do not use them in their active forward path. Supplying `y` to the loss/training wrapper is not equivalent to a trained text-conditioning path in the denoiser.
+
+### 12.3 Branch configuration and checkpoint relationship
+
+The branch's `MobileI2V_300M_img512_3.yaml` selects:
+- `Mobiledit_300M_P1_D16`;
+- Qwen2-0.5B, caption channels 896, max length 300;
+- `attn_type: linear`, `ffn_type: glumbconv`, `mlp_ratio: 2.5`;
+- `load_from: ./model/hybrid_371.pth`;
+- `teacher_model_path: ./model/hybrid_371.pth`;
+- `dmd_model_path: ./model/hybrid_371.pth`.
+
+The branch README instructs the user to download the video VAE and Qwen2-0.5B, update model paths, and run the distillation training script. The repository tree at this branch HEAD does not include a released trained distillation checkpoint. Thus the branch is training code that initializes from the `hybrid_371.pth` base checkpoint; it does not provide evidence of a separately released, corrected prompt-conditioned model.
+
+The upstream README on `main` documents `hybrid_371.pth` as the inference checkpoint. The Hugging Face model repository exposes a file with that name (about 1.07 GB repository file listing), but the weights were not downloaded or parsed during this source audit, so checkpoint tensor keys and trained cross-attention weights remain unverified.
+
+### 12.4 Repository history caveat
+
+The GitHub compare API reports no common ancestor between the inspected `main` commit `0063740743d06a60796242e650d7df8ba0a1b920` and distillation HEAD `884f40a9c58338ad36299b9a4ef625392c2bd994`. Treat this as separate source snapshots and compare the actual relevant files, not as a normal linear branch diff. The finding above is based on direct inspection of the distillation branch files at its exact HEAD.
+
+### 12.5 Engineering conclusion
+
+The distillation branch does **not** resolve the prompt-conditioning disconnection in its selected MobileDiT stack. It contributes an adversarial / DMD-style distillation training route, but its student forward path still has no active text cross-attention in the selected blocks.
+
+Do not switch ASTRA to this branch expecting prompt-controlled motion. Do not uncomment cross-attention and reuse the checkpoint without proving that the relevant weights were trained. Keep MobileI2V as a useful mobile-architecture reference only; it is not currently a verified prompt-controllable baseline for ASTRA.
+
+### 12.6 Next investigation
+
+1. Audit the published `hybrid_371.pth` checkpoint's state-dict keys against the active model's modules (without downloading into Colab unless necessary).
+2. Inspect the paper/project's claimed conditioning mechanism and determine whether flow-score is the intended motion control while text is only used during training or through another checkpoint-specific path.
+3. Search for a genuinely prompt-conditioned I2V model with public weights and a realistic path to Android/Adreno deployment.
+4. Keep the Redmi Note 7 hardware feasibility as a separate gate; none of these source findings demonstrate that a 270M model will fit or run acceptably on Snapdragon 660.
