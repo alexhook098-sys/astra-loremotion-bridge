@@ -397,8 +397,8 @@ public final class AliceBrowserPanel extends LinearLayout {
                 webView.getLocationOnScreen(location);
                 float density = host.getResources().getDisplayMetrics().density;
                 float scale = webView.getScale();
-                float x = location[0] + hit.optDouble("x") * density * scale;
-                float y = location[1] + hit.optDouble("y") * density * scale;
+                float x = location[0] + (float) (hit.optDouble("x") * density * scale);
+                float y = location[1] + (float) (hit.optDouble("y") * density * scale);
                 boolean dispatched = AstraAccessibilityService.tap(x, y);
                 Log.i(TAG, "Trusted tap on Alice Photo control x=" + x + " y=" + y
                         + " dispatched=" + dispatched + " target=" + hit.optString("tag"));
