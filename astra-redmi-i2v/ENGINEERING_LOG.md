@@ -515,3 +515,78 @@ A failed chunk should be regenerated from the last accepted context, not force a
 ### 13.7 Decision
 
 Adopt **ASTRA CONTINUOUS I2V** as the proposed generation architecture and primary research direction. Do not yet select a model or claim that this will run on Snapdragon 660. Next candidate screening must explicitly include native video continuation / multi-frame context support, not only single-image I2V. Keep the existing MobileI2V findings unchanged; chunking does not repair its disconnected prompt path.
+
+
+## 14. Autoregressive I2V candidate audit — VideoMAR and TI2V-Zero (30 Nov 2026)
+
+### 14.1 Ming-VideoMAR / VideoMAR
+
+Repositories and references:
+- Official implementation: https://github.com/inclusionAI/Ming-VideoMAR
+- Model repository: https://huggingface.co/inclusionAI/Ming-VideoMAR
+- NeurIPS 2025 paper: https://arxiv.org/abs/2506.14168
+
+What is promising:
+- The model is explicitly image-to-video and autoregressive.
+- It composes video temporally frame-by-frame using continuous tokens and spatial masked generation.
+- The authors describe temporal KV caching and a progressive temperature strategy to reduce accumulation error.
+- Official inference example explicitly enables `--i2v` and `--cond_frame 1`.
+- This is a much closer conceptual match to ASTRA CONTINUOUS I2V than a generic single-image I2V model: its temporal generation is native to the architecture, rather than requiring ASTRA to fake continuation by repeatedly restarting a still-image generator.
+
+Hard blockers for Redmi Note 7:
+- Official Stage 2 inference example uses 480×768, 49 frames, 100 sampling steps, 64 iterations, Cosmos CV8x16x16 VAE, and Qwen2-VL-1.5B text model.
+- Stage 1 is listed as 25×256×256, but the README still requires the Qwen2-VL-1.5B text model and Cosmos VAE; low resolution alone does not establish a small complete runtime.
+- The Hugging Face model repository lists two checkpoint files, each approximately 22.3 GB (Stage 1 and Stage 2). These are far beyond the target phone's storage and memory budget in their published form.
+- The README says the training data reader is tailored to the authors' internal OSS filesystem and must be replaced for custom training; this is a reproducibility limitation, not a direct inference blocker.
+- No Android, ONNX Runtime, Adreno 512, Snapdragon 660, or 4 GB peak-RAM benchmark is established by the inspected official materials.
+- A permissive commercial license was not established from the inspected README/repository root; no root LICENSE or LICENSE.md was present at the inspected path. Treat licensing as unresolved and do not reuse weights/code commercially until verified.
+
+Decision:
+- **Reject the released Ming-VideoMAR checkpoints as a direct Redmi deployment candidate.**
+- **Keep VideoMAR's architecture as a high-value design reference** for temporal causality, temporal KV cache, frame-wise autoregression, and accumulation-error control.
+- A much smaller distilled/student variant could be worth investigating only if the authors provide one or ASTRA trains its own compact model with compatible rights. Do not assume quantization alone can turn the published 22.3 GB checkpoints into a viable 4 GB phone model.
+
+### 14.2 TI2V-Zero
+
+References:
+- Official implementation: https://github.com/merlresearch/TI2V-Zero
+- CVPR 2024 paper: https://arxiv.org/abs/2404.16306
+- MERL research page: https://www.merl.com/research/downloads/TI2V-Zero
+
+What it contributes:
+- A zero-shot method to condition a pretrained text-to-video diffusion model on a source image, without training new modules.
+- Uses a repeat-and-slide strategy, DDPM inversion for newly synthesized frames, and resampling to preserve visual detail.
+- Its autoregressive procedure can extend generation over longer videos and can use multiple images for infilling/prediction.
+- The paper explicitly describes frame-by-frame generation conditioned on a starting image and text.
+
+Blockers:
+- The official implementation downloads the pretrained ModelScope DAMO text-to-video synthesis model. TI2V-Zero is a conditioning method around that pretrained T2V backbone, not a compact standalone checkpoint.
+- The implementation repository is AGPL-3.0-or-later. The pretrained ModelScope checkpoint has its own separate model/license terms that must be checked independently.
+- The method requires repeated diffusion/inversion/resampling operations; no evidence was found for Android, Adreno 512, Snapdragon 660, or 4 GB peak memory.
+- The paper's example videos are 16 frames at 256×256, but that output shape is not evidence of a small backbone or mobile feasibility.
+
+Decision:
+- Do not select TI2V-Zero as the Redmi engine. Retain repeat-and-slide, inversion, and resampling as research concepts only if a much smaller compatible backbone is found.
+
+### 14.3 Candidate comparison update
+
+| Candidate | Native temporal continuation | Prompt conditioning evidence | Published deployment footprint | Redmi decision |
+|---|---|---|---|---|
+| Ming-VideoMAR | Yes, autoregressive frame-wise generation and temporal KV cache | I2V inference stack includes Qwen2-VL-1.5B; inspect implementation further before claiming exact prompt path semantics | Two published checkpoints ~22.3 GB each; Cosmos VAE + Qwen2-VL-1.5B; 49 frames / 480×768 / 100 steps in Stage 2 example | Architecture reference only; released weights unsuitable |
+| TI2V-Zero + ModelScope T2V | Yes, repeat-and-slide autoregressive frame synthesis | Text-conditioned pretrained T2V backbone + source-image conditioning | Full ModelScope T2V backbone; repeated diffusion/inversion; no mobile benchmark | Method reference only; backbone unsuitable absent a compact replacement |
+| MobileI2V | Project targets mobile I2V | Selected inspected block stack discards text embeddings | ~270M MobileDiT plus Qwen2-0.5B and video VAE | Not selected; prompt path disconnected in inspected source |
+| Drishya Tiny | First-frame-conditioned video generator; continuation not established as a streaming handoff API | Explicit trained cross-attention in described generator | Full stack ~1.03B parameters; CC BY-NC 4.0 weights | Research reference only; license/runtime blockers |
+
+### 14.4 Engineering direction after this scan
+
+No released candidate found in this scan satisfies all required constraints simultaneously:
+1. compact complete stack (generator + text encoder + image/video VAE);
+2. trained prompt-to-motion path;
+3. genuine source-image conditioning;
+4. native multi-frame continuation or a validated temporal handoff;
+5. permissive commercial rights;
+6. plausible Android/Adreno 512 execution and peak memory for a 4 GB device.
+
+The strongest new result is architectural, not a ready checkpoint: VideoMAR confirms that native temporal autoregression with a temporal KV cache is a viable research direction, but its public weights are vastly too large for the target. TI2V-Zero confirms another continuation strategy, but it inherits the cost of its pretrained T2V backbone.
+
+**Next action:** stop searching for a ready-made 1B+ model as if it can be squeezed onto this phone. Investigate a genuinely compact student architecture trained/distilled for 256×256 or lower, with (a) a small text encoder or cached text embeddings, (b) a compact image encoder, (c) a temporal autoregressive generator with explicit prompt cross-attention, and (d) native multi-frame context. Keep the full training/teacher process off-device; only the compact student inference stack would ship in ASTRA. First inspect whether VideoMAR exposes a separable compact generator and whether its model/license permits architectural adaptation; if not, use its published design principles rather than its weights.
