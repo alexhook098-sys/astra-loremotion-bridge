@@ -837,6 +837,16 @@ public class ChatActivity extends Activity {
         consumePendingVideoQueue("zsky_pending_videos", "zsky_video");
     }
 
+    private boolean hasVideoHistory(String type, String uri) {
+        if (history == null) return false;
+        for (int i = 0; i < history.length(); i++) {
+            JSONObject item = history.optJSONObject(i);
+            if (item != null && type.equals(item.optString("type"))
+                    && uri.equals(item.optString("uri", ""))) return true;
+        }
+        return false;
+    }
+
     private void consumePendingVideoQueue(String queueKey, String type) {
         if (isFinishing() || messages == null || history == null) return;
         JSONArray snapshot;
@@ -851,9 +861,12 @@ public class ChatActivity extends Activity {
             if (item == null) continue;
             String value = item.optString("uri", "");
             if (value.isEmpty()) continue;
-            boolean delivered = "flow_video".equals(type)
-                    ? addVideoMessage(Uri.parse(value), true)
-                    : addZSkyVideoMessage(Uri.parse(value), true);
+            boolean delivered = hasVideoHistory(type, value);
+            if (!delivered) {
+                delivered = "flow_video".equals(type)
+                        ? addVideoMessage(Uri.parse(value), true)
+                        : addZSkyVideoMessage(Uri.parse(value), true);
+            }
             if (delivered) removePendingVideo(queueKey, value);
         }
     }
