@@ -358,8 +358,9 @@ public class ChatActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == PICK_ALICE_IMAGE) {
+        if (requestCode == PICK_ALICE_IMAGE || requestCode == PICK_ALICE_FILES || requestCode == PICK_ALICE_CAMERA) {
             aliceGalleryPickerOpen = false;
+            if (requestCode == PICK_ALICE_CAMERA && resultCode != RESULT_OK) aliceCameraOutputUri = null;
             if (resultCode != RESULT_OK && aliceGalleryCardRow != null) {
                 Button choose = findButtonInGalleryRow(aliceGalleryCardRow);
                 if (choose != null) choose.setEnabled(true);
