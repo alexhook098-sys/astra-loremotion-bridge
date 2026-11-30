@@ -67,6 +67,9 @@ public class ChatActivity extends Activity {
     private ZSkyBrowserPanel zskyBrowserPanel;
     private AliceBrowserPanel aliceBrowserPanel;
     private FrameLayout overlayHost;
+    // One Gallery card and one Android picker per Alice upload task.
+    private LinearLayout aliceGalleryCardRow;
+    private boolean aliceGalleryPickerOpen = false;
     private Button installButton;
     private JSONArray history;
     private volatile boolean busy = false;
@@ -352,11 +355,19 @@ public class ChatActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == PICK_ALICE_IMAGE) {
+            aliceGalleryPickerOpen = false;
+            if (resultCode != RESULT_OK && aliceGalleryCardRow != null) {
+                Button choose = findButtonInGalleryRow(aliceGalleryCardRow);
+                if (choose != null) choose.setEnabled(true);
+            }
+        }
         if (requestCode == AliceBrowserPanel.FILE_CHOOSER_REQUEST && aliceBrowserPanel != null) {
             aliceBrowserPanel.handleActivityResult(requestCode, resultCode, data);
             return;
         }
         if (requestCode == PICK_ALICE_IMAGE && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            if (aliceGalleryCardRow != null) { aliceGalleryCardRow.setVisibility(View.GONE); aliceGalleryCardRow = null; }
             Uri selectedImage = data.getData();
             try {
                 getContentResolver().takePersistableUriPermission(
@@ -1111,7 +1122,28 @@ public class ChatActivity extends Activity {
             pick.setType("image/*");
             pick.addCategory(Intent.CATEGORY_OPENABLE);
         }
-        startActivityForResult(pick, PICK_ALICE_IMAGE);
+        try {
+            startActivityForResult(pick, PICK_ALICE_IMAGE);
+        } catch (Exception e) {
+            aliceGalleryPickerOpen = false;
+            if (aliceGalleryCardRow != null) {
+                Button choose = findButtonInGalleryRow(aliceGalleryCardRow);
+                if (choose != null) choose.setEnabled(true);
+            }
+            addMessage("Не удалось открыть выбор фото: " + e.getMessage(), false, true);
+        }
+    }
+
+    private Button findButtonInGalleryRow(LinearLayout row) {
+        if (row == null || row.getChildCount() == 0) return null;
+        View card = row.getChildAt(0);
+        if (!(card instanceof LinearLayout)) return null;
+        LinearLayout box = (LinearLayout) card;
+        for (int i = 0; i < box.getChildCount(); i++) {
+            View child = box.getChildAt(i);
+            if (child instanceof Button) return (Button) child;
+        }
+        return null;
     }
 
     private void promptAliceImage(Uri image) {
@@ -1179,6 +1211,8 @@ public class ChatActivity extends Activity {
     }
     public void requestAliceGalleryForPendingChooser() {
         runOnUiThread(() -> {
+            // Repeated WebView callbacks must not append duplicate Gallery cards.
+            if (aliceGalleryCardRow != null && aliceGalleryCardRow.getParent() != null) return;
             LinearLayout card = new LinearLayout(this);
             card.setOrientation(LinearLayout.VERTICAL);
             card.setPadding(dp(14), dp(12), dp(14), dp(12));
@@ -1190,11 +1224,17 @@ public class ChatActivity extends Activity {
             card.addView(hint, new LinearLayout.LayoutParams(-1, -2));
             Button choose = smallButton("▧  ВЫБРАТЬ ФОТО", CYAN);
             choose.setTextSize(13);
-            choose.setOnClickListener(v -> chooseAliceGalleryPhotoForPendingChooser());
+            choose.setOnClickListener(v -> {
+                if (aliceGalleryPickerOpen) return;
+                aliceGalleryPickerOpen = true;
+                choose.setEnabled(false);
+                chooseAliceGalleryPhotoForPendingChooser();
+            });
             card.addView(choose, new LinearLayout.LayoutParams(-1, dp(48)));
             LinearLayout row = new LinearLayout(this);
             row.setPadding(dp(2), dp(5), dp(2), dp(5));
             row.addView(card, new LinearLayout.LayoutParams(-1, -2));
+            aliceGalleryCardRow = row;
             messages.addView(row);
             messageScroll.post(() -> messageScroll.fullScroll(View.FOCUS_DOWN));
         });

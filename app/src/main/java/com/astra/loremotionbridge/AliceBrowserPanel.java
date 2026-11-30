@@ -229,9 +229,10 @@ public final class AliceBrowserPanel extends LinearLayout {
                 if (status != null) status.setText("Alice: страница загружена · наблюдатель активен");
                 Log.i(TAG, "Page finished: " + safeUrl(url));
                 if (!monitorStarted) captureBaselineAndStartMonitor(view);
-                if (queuedAutomationPrompt != null && automationUploadStarted) {
-                    Log.i(TAG, "Queued Alice auto task resumed after page load");
-                    main.postDelayed(() -> enterPromptBeforeImage(), 700L);
+                if (queuedAutomationPrompt != null && automationUploadStarted
+                        && queuedAutomationImage == null && pendingFileCallback == null) {
+                    Log.i(TAG, "Queued Alice photo-first task resumed after page load");
+                    main.postDelayed(() -> clickUploadControl(), 700L);
                 }
             }
         });
@@ -270,9 +271,9 @@ public final class AliceBrowserPanel extends LinearLayout {
         queuedAutomationImage = null;
         queuedAutomationPrompt = prompt.trim();
         automationUploadStarted = true;
-        progress("Готовлю Alice: ввожу промпт перед выбором фотографии…");
+        progress("Готовлю Alice: сначала загружаю фотографию…");
         if (!pageLoaded || webView == null) { progress("Жду загрузки Alice…"); return; }
-        enterPromptBeforeImage();
+        clickUploadControl();
     }
 
     private void enterPromptBeforeImage() {
@@ -386,23 +387,22 @@ public final class AliceBrowserPanel extends LinearLayout {
         webView.evaluateJavascript(js, raw -> {
             Log.i(TAG, "Alice Photo menu deep action: " + raw);
             if (raw != null && raw.contains("\\\"ok\\\":true")) {
-                progress("Нашла пункт «Фото» в меню Alice. Жду настоящий запрос файла…");
+                progress("Пункт «Фото» выбран. Жду настоящий запрос файла Alice…");
                 main.postDelayed(() -> {
-                    if (!destroyed && automationUploadStarted && queuedAutomationImage != null) {
-                        if (photoMenuRetryCount < 3) {
-                            photoMenuRetryCount++;
-                            main.postDelayed(() -> clickPhotoMenuOption(), 700L);
-                        } else {
-                            progress("Пункт «Фото» нажат, но Alice не запросила файл. Фото сохранено; генерацию не запускаю.");
-                        }
+                    if (!destroyed && automationUploadStarted && queuedAutomationImage != null
+                            && pendingFileCallback == null) {
+                        progress("Alice не запросила файл после одного нажатия «Фото». Фото сохранено; генерацию не запускаю.");
+                        queuedAutomationImage = null;
+                        queuedAutomationPrompt = null;
+                        automationUploadStarted = false;
                     }
-                }, 1800L);
-            } else if (automationUploadStarted && photoMenuRetryCount < 4) {
-                photoMenuRetryCount++;
-                main.postDelayed(() -> clickPhotoMenuOption(), 600L);
+                }, 10000L);
             } else {
-                progress("Не удалось найти пункт «Фото» в меню Alice. Фото сохранено в ASTRA.");
-                Log.w(TAG, "Deep Photo menu lookup failed: " + raw);
+                progress("Не удалось выбрать пункт «Фото» одним нажатием. Фото сохранено в ASTRA.");
+                Log.w(TAG, "Single Photo menu action failed: " + raw);
+                queuedAutomationImage = null;
+                queuedAutomationPrompt = null;
+                automationUploadStarted = false;
             }
         });
     }
@@ -497,15 +497,31 @@ public final class AliceBrowserPanel extends LinearLayout {
             return;
         }
         queuedAutomationImage = image;
-        progress("Фото выбрано в ASTRA Gallery. Передаю его в Alice…");
         photoMenuRetryCount = 0;
-        // Alice's upload tile opens its own Camera / Photo / Files sheet first.
-        // Select the Photo entry only after the user has chosen an image in ASTRA.
+        // Most important handoff: Alice has already opened its HTML file chooser
+        // before ASTRA displayed Gallery. Deliver the selected URI to that exact
+        // pending callback instead of clicking the website's Photo menu again.
+        if (pendingFileCallback != null) {
+            ValueCallback<Uri[]> callback = pendingFileCallback;
+            pendingFileCallback = null;
+            callback.onReceiveValue(new Uri[]{image});
+            queuedAutomationImage = null;
+            progress("Фото передано в ожидающий запрос Alice. Проверяю миниатюру…");
+            main.postDelayed(() -> verifyImageAndContinue(), 1800L);
+            Log.i(TAG, "ASTRA Gallery URI delivered to the already-pending Alice chooser");
+            return;
+        }
+        progress("Фото выбрано в ASTRA Gallery. Выбираю источник «Фото» в Alice один раз…");
+        // Only if Alice has not yet requested a file do we select Photo once.
         main.postDelayed(() -> clickPhotoMenuOption(), 250L);
         main.postDelayed(() -> {
-            if (!destroyed && automationUploadStarted && queuedAutomationImage != null) {
-                progress("Alice не запросила файл после выбора «Фото». Изображение сохранено; генерацию не запускаю.");
-                Log.w(TAG, "Photo menu click did not produce onShowFileChooser");
+            if (!destroyed && automationUploadStarted && queuedAutomationImage != null
+                    && pendingFileCallback == null) {
+                progress("Alice не запросила файл после одного нажатия «Фото». Фото сохранено; генерацию не запускаю.");
+                queuedAutomationImage = null;
+                queuedAutomationPrompt = null;
+                automationUploadStarted = false;
+                Log.w(TAG, "Single Photo menu click did not produce onShowFileChooser");
             }
         }, 10000L);
     }
