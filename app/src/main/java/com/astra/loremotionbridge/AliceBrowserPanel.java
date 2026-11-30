@@ -6,6 +6,7 @@ import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
+import android.util.Base64;
 import android.webkit.CookieManager;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -528,19 +529,67 @@ public final class AliceBrowserPanel extends LinearLayout {
             Log.i(TAG, "ASTRA Gallery URI delivered to the already-pending Alice chooser");
             return;
         }
-        progress("Фото выбрано в ASTRA Gallery. Выбираю источник «Фото» в Alice один раз…");
-        // Only if Alice has not yet requested a file do we select Photo once.
-        main.postDelayed(() -> clickPhotoMenuOption(), 250L);
-        main.postDelayed(() -> {
-            if (!destroyed && automationUploadStarted && queuedAutomationImage != null
-                    && pendingFileCallback == null) {
-                progress("Alice не запросила файл после одного нажатия «Фото». Фото сохранено; генерацию не запускаю.");
-                queuedAutomationImage = null;
-                queuedAutomationPrompt = null;
-                automationUploadStarted = false;
-                Log.w(TAG, "Single Photo menu click did not produce onShowFileChooser");
+        // Do not interact with Alice's Camera/Photo/Files sheet. Inject the image
+        // selected in ASTRA chat into Alice's real HTML file input instead.
+        injectSelectedImageIntoAlice(image);
+    }
+
+    private void injectSelectedImageIntoAlice(Uri image) {
+        if (destroyed || image == null || webView == null || !automationUploadStarted) return;
+        progress("Фото выбрано в чате ASTRA. Передаю файл напрямую в Alice…");
+        io.execute(() -> {
+            try (InputStream in = host.getContentResolver().openInputStream(image);
+                 java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+                if (in == null) throw new IllegalStateException("Не удалось открыть выбранное фото");
+                byte[] buffer = new byte[8192];
+                int count, total = 0;
+                while ((count = in.read(buffer)) != -1) {
+                    total += count;
+                    if (total > MAX_UPLOAD_BYTES) throw new IllegalStateException("Фото больше 20 МБ");
+                    out.write(buffer, 0, count);
+                }
+                String mime = host.getContentResolver().getType(image);
+                if (mime == null || !mime.startsWith("image/")) mime = "image/jpeg";
+                String name = "astra-upload." + (mime.contains("png") ? "png" : mime.contains("webp") ? "webp" : "jpg");
+                String b64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+                final String js = "(function(){try{"
+                        + "var inputs=[...document.querySelectorAll('input[type=file]')].filter(e=>!e.disabled);"
+                        + "if(!inputs.length)return JSON.stringify({ok:false,reason:'no-file-input'});"
+                        + "var input=inputs.find(e=>/image|\\*/i.test(e.accept||''))||inputs[0];"
+                        + "var bin=atob(" + JSONObject.quote(b64) + "),bytes=new Uint8Array(bin.length);"
+                        + "for(var i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);"
+                        + "var file=new File([bytes]," + JSONObject.quote(name) + ",{type:" + JSONObject.quote(mime) + "});"
+                        + "var transfer=new DataTransfer();transfer.items.add(file);input.files=transfer.files;"
+                        + "input.dispatchEvent(new Event('input',{bubbles:true}));"
+                        + "input.dispatchEvent(new Event('change',{bubbles:true}));"
+                        + "return JSON.stringify({ok:input.files&&input.files.length===1,name:file.name});"
+                        + "}catch(e){return JSON.stringify({ok:false,reason:String(e)})}})()";
+                main.post(() -> {
+                    if (destroyed || webView == null) return;
+                    webView.evaluateJavascript(js, raw -> {
+                        try {
+                            Object value = new org.json.JSONTokener(raw == null ? "null" : raw).nextValue();
+                            JSONObject result = value instanceof String ? new JSONObject((String)value) : new JSONObject();
+                            if (result.optBoolean("ok")) {
+                                queuedAutomationImage = null;
+                                progress("Фото прикреплено к Alice. Проверяю миниатюру…");
+                                main.postDelayed(() -> verifyImageAndContinue(), 1800L);
+                                Log.i(TAG, "In-chat image injected into Alice input: " + result.optString("name"));
+                            } else {
+                                progress("Alice не приняла файл через поле загрузки: " + result.optString("reason") + ". Генерацию не запускаю.");
+                                Log.w(TAG, "Direct Alice file input injection failed: " + raw);
+                            }
+                        } catch (Exception e) {
+                            progress("Не удалось подтвердить прикрепление фото к Alice. Генерацию не запускаю.");
+                            Log.e(TAG, "Could not parse direct upload result", e);
+                        }
+                    });
+                });
+            } catch (Exception e) {
+                main.post(() -> progress("Не удалось прочитать выбранное фото: " + e.getMessage()));
+                Log.e(TAG, "Could not read ASTRA Gallery image", e);
             }
-        }, 10000L);
+        });
     }
 
     public void provideFileToAlice(Uri image, String prompt) {
