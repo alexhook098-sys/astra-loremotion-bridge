@@ -207,3 +207,37 @@ Do not use the inspected MobileDiT checkpoint as a prompt-controllable I2V engin
 | Redmi Note 7 inference | Not tested |
 
 **Next action:** stop treating this exact selected MobileDiT implementation as a prompt-controllable baseline. Research candidate lightweight architectures / trained checkpoints with explicit text-to-video conditioning, then compare their mobile deployment requirements before implementation.
+
+
+## 11. External architecture scan — candidate triage (30 Nov 2026)
+
+This is a research shortlist, not a claim that any candidate runs on Redmi Note 7.
+
+### MobileI2V (HUST)
+- Closest match to the target class by stated size: approximately 270M parameters and explicitly designed for mobile I2V.
+- The upstream project reports two-step distilled sampling and mobile attention optimizations.
+- However, the inspected source snapshot's selected MobileDiT blocks do not consume text embeddings. The discrepancy between the project-level prompt/I2V claims and this source path must be resolved against the released checkpoint, distillation branch, and training implementation before reuse.
+- Keep as a reference for mobile attention, temporal compression, and deployment design, not as a validated prompt-controlled baseline.
+
+### SnapGen-V
+- Published mobile video-generation result reports a 0.6B model, four denoising steps, and evaluation on iPhone 16 Pro Max.
+- Useful reference for step distillation and mobile deployment methodology.
+- Not yet established as a compatible I2V model or as runnable on Snapdragon 660 / Android 10. Do not select as the ASTRA baseline without confirming task conditioning, source availability, runtime backend, and target hardware gap.
+
+### MOVD
+- Mobile-oriented diffusion inference framework focused on making pretrained video diffusion more efficient on smartphone-grade devices without retraining/pruning/compression.
+- Relevant for inference scheduling and memory/compute techniques, but its stated focus is text-to-video. It is not automatically an I2V replacement and target-device compatibility remains unknown.
+
+### Qualcomm MobileWan / Neodragon
+- Demonstrate that much larger video models can be deployed on modern Snapdragon-powered devices using recurrence, structured pruning, quantization, and distillation.
+- MobileWan describes a 5B-parameter DiT and 480×832, 81-frame output; Neodragon describes a multi-billion-parameter package.
+- These are evidence of advanced mobile-video deployment techniques on newer Snapdragon hardware, not evidence of feasibility on Snapdragon 660. Treat as architectural research only, not candidate checkpoints for Redmi Note 7.
+
+### Initial selection
+No alternative is selected yet. The next comparison must prioritize:
+1. genuine image-conditioned video generation;
+2. explicit, trained prompt-to-motion conditioning;
+3. publicly inspectable weights and inference code;
+4. deployable operator set / runtime for Android Adreno;
+5. realistic peak RAM and storage budget for a 4 GB device;
+6. measured target-device latency, not extrapolated flagship-phone claims.
