@@ -142,3 +142,68 @@ Interpretation: the tested runner produced identical outputs under those two pro
 | ASTRA production integration | Not implemented |
 
 **Next action:** complete the static conditioning trace and checkpoint-key audit from persistent source; do not rebuild the Colab environment merely to repeat source inspection.
+
+
+## 9. Static conditioning trace — confirmed at source level
+
+Source snapshot inspected: upstream commit `0063740743d06a60796242e650d7df8ba0a1b920`.
+
+### 9.1 FlowEuler does pass conditional and unconditional embeddings
+
+In `diffusion/flow_euler_sampler.py`:
+- `condition` and `uncondition` are stored by `FlowEuler.__init__`;
+- sampling concatenates `[uncondition, condition]` and adds the sequence dimension;
+- the latent batch is duplicated for classifier-free guidance;
+- the model is called with the prompt embeddings as its `y` argument;
+- the two model outputs are split and combined using CFG.
+
+Therefore the sampler-side handoff is present.
+
+### 9.2 MobileDiT embeds text, but the selected blocks discard it
+
+In `Mobiledit.forward`:
+- `y = self.y_embedder(y, self.training)` is executed;
+- optional `attention_y_norm` and mask processing are executed;
+- the resulting `y` is passed to every block in `self.blocks`.
+
+However, in the inspected selected block implementations:
+- `SanaBlock_cross.__init__` has its `MultiHeadCrossAttention` construction commented out;
+- `SanaBlock_cross.forward` has the call `self.cross_attn(x, y, mask)` commented out;
+- `SanaBlock_vanila.__init__` also has cross-attention construction commented out;
+- `SanaBlock_vanila.forward` also has the cross-attention call commented out.
+
+The active block computations use self-attention, timestep/flow-score modulation, and the MLP path. They do not read `y` in the active computation.
+
+The inspected model constructor creates 7 `SanaBlock_cross`, then 1 `SanaBlock_vanila`, then 7 `SanaBlock_cross`, then 1 `SanaBlock_vanila`: 16 blocks total. All selected blocks are therefore affected by the same disabled text cross-attention path.
+
+### 9.3 Consequence
+
+For this inspected source implementation, changing prompt embeddings cannot influence the denoiser output through the `y` path, because the embeddings are prepared and passed through but are not consumed by the active blocks. This source-level finding explains why the previous A/B experiment observed identical output for different prompts, assuming that experiment used this same implementation path.
+
+This is stronger than the earlier hypothesis that prompt control was merely unverified. The source-level text-conditioning path is disconnected in the selected MobileDiT blocks.
+
+### 9.4 What remains unverified
+
+- Whether the distributed `hybrid_371.pth` checkpoint was trained with a different source revision or architecture.
+- Whether the previous A/B runner used exactly this upstream source snapshot and the official checkpoint.
+- Whether any alternate branch/checkpoint adds a trained conditioning path.
+
+The checkpoint is not present in the current Colab session, so its parameter keys cannot currently be audited.
+
+### 9.5 Engineering decision
+
+Do not use the inspected MobileDiT checkpoint as a prompt-controllable I2V engine without further evidence. Do not repair this by merely uncommenting cross-attention: the checkpoint may not contain trained cross-attention parameters. The next model-design task is to identify a genuinely trained lightweight conditioning mechanism or plan teacher-guided training/distillation that connects text and image/motion conditioning.
+
+## 10. Updated status snapshot
+
+| Area | Status |
+|---|---|
+| FlowEuler passes conditional/unconditional text embeddings to model | Confirmed |
+| MobileDiT embeds and forwards text embeddings to blocks | Confirmed |
+| Selected 16-block MobileDiT stack consumes text embeddings | **No — active cross-attention path is commented out** |
+| Prompt control through this inspected implementation | **Disconnected at source level** |
+| `hybrid_371.pth` checkpoint keys audited | Not possible; file absent in current session |
+| Previous A/B test explanation | Consistent with source-level disconnection; runner provenance still not fully reconciled |
+| Redmi Note 7 inference | Not tested |
+
+**Next action:** stop treating this exact selected MobileDiT implementation as a prompt-controllable baseline. Research candidate lightweight architectures / trained checkpoints with explicit text-to-video conditioning, then compare their mobile deployment requirements before implementation.
