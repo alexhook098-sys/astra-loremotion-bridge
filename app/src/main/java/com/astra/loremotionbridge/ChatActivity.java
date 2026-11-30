@@ -49,6 +49,8 @@ public class ChatActivity extends Activity {
     private static final int PICK_MOTION_REFERENCE = 18769;
     private static final int PICK_STORY_MOTION_REFERENCE = 18770;
     private static final int PICK_ALICE_IMAGE = 18771;
+    private static final int PICK_ALICE_CAMERA = 18773;
+    private static final int PICK_ALICE_FILES = 18774;
     private static final int PICK_CINEMATIC_MOTION_REFERENCE = 18772;
 
     private final ExecutorService modelExecutor = Executors.newSingleThreadExecutor();
@@ -70,6 +72,7 @@ public class ChatActivity extends Activity {
     // One Gallery card and one Android picker per Alice upload task.
     private LinearLayout aliceGalleryCardRow;
     private boolean aliceGalleryPickerOpen = false;
+    private Uri aliceCameraOutputUri;
     private Button installButton;
     private JSONArray history;
     private volatile boolean busy = false;
@@ -366,9 +369,12 @@ public class ChatActivity extends Activity {
             aliceBrowserPanel.handleActivityResult(requestCode, resultCode, data);
             return;
         }
-        if (requestCode == PICK_ALICE_IMAGE && resultCode == RESULT_OK && data != null && data.getData() != null) {
+        if ((requestCode == PICK_ALICE_IMAGE || requestCode == PICK_ALICE_FILES || requestCode == PICK_ALICE_CAMERA)
+                && resultCode == RESULT_OK
+                && ((data != null && data.getData() != null) || (requestCode == PICK_ALICE_CAMERA && aliceCameraOutputUri != null))) {
             if (aliceGalleryCardRow != null) { aliceGalleryCardRow.setVisibility(View.GONE); aliceGalleryCardRow = null; }
-            Uri selectedImage = data.getData();
+            Uri selectedImage = requestCode == PICK_ALICE_CAMERA ? aliceCameraOutputUri : data.getData();
+            aliceCameraOutputUri = null;
             try {
                 getContentResolver().takePersistableUriPermission(
                         selectedImage, Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -1111,26 +1117,49 @@ public class ChatActivity extends Activity {
                 .show();
     }
 
-    private void chooseAliceGalleryPhotoForPendingChooser() {
-        Intent pick;
-        if (Build.VERSION.SDK_INT >= 33) {
-            pick = new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES);
-            pick.setType("image/*");
-            pick.putExtra(android.provider.MediaStore.EXTRA_PICK_IMAGES_MAX, 1);
-        } else {
-            pick = new Intent(Intent.ACTION_GET_CONTENT);
-            pick.setType("image/*");
-            pick.addCategory(Intent.CATEGORY_OPENABLE);
-        }
+    private void chooseAliceGalleryPhotoForPendingChooser(int source) {
         try {
-            startActivityForResult(pick, PICK_ALICE_IMAGE);
+            Intent pick;
+            int request;
+            if (source == 0) {
+                if (Build.VERSION.SDK_INT >= 33) {
+                    pick = new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES);
+                    pick.setType("image/*");
+                    pick.putExtra(android.provider.MediaStore.EXTRA_PICK_IMAGES_MAX, 1);
+                } else {
+                    pick = new Intent(Intent.ACTION_GET_CONTENT);
+                    pick.setType("image/*");
+                    pick.addCategory(Intent.CATEGORY_OPENABLE);
+                }
+                request = PICK_ALICE_IMAGE;
+            } else if (source == 1) {
+                pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                pick.setType("image/*");
+                pick.addCategory(Intent.CATEGORY_OPENABLE);
+                pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                request = PICK_ALICE_FILES;
+            } else {
+                File dir = new File(getCacheDir(), "uploads");
+                if (!dir.exists() && !dir.mkdirs()) throw new IllegalStateException("Не удалось создать папку камеры");
+                File photo = new File(dir, "alice-camera-" + System.currentTimeMillis() + ".jpg");
+                aliceCameraOutputUri = androidx.core.content.FileProvider.getUriForFile(
+                        this, getPackageName() + ".fileprovider", photo);
+                pick = new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
+                pick.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, aliceCameraOutputUri);
+                pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                request = PICK_ALICE_CAMERA;
+            }
+            startActivityForResult(pick, request);
         } catch (Exception e) {
             aliceGalleryPickerOpen = false;
+            aliceCameraOutputUri = null;
             if (aliceGalleryCardRow != null) {
-                Button choose = findButtonInGalleryRow(aliceGalleryCardRow);
-                if (choose != null) choose.setEnabled(true);
+                for (int i=0;i<aliceGalleryCardRow.getChildCount();i++) {
+                    View child=aliceGalleryCardRow.getChildAt(i);
+                    if(child instanceof Button) child.setEnabled(true);
+                }
             }
-            addMessage("Не удалось открыть выбор фото: " + e.getMessage(), false, true);
+            addMessage("Не удалось открыть выбранный источник: " + e.getMessage(), false, true);
         }
     }
 
@@ -1211,26 +1240,34 @@ public class ChatActivity extends Activity {
     }
     public void requestAliceGalleryForPendingChooser() {
         runOnUiThread(() -> {
-            // Repeated WebView callbacks must not append duplicate Gallery cards.
             if (aliceGalleryCardRow != null && aliceGalleryCardRow.getParent() != null) return;
             LinearLayout card = new LinearLayout(this);
             card.setOrientation(LinearLayout.VERTICAL);
             card.setPadding(dp(14), dp(12), dp(14), dp(12));
             card.setBackground(round(Color.rgb(25, 31, 57), LILAC, 18));
-            TextView heading = label("✦  ASTRA GALLERY", 14, LILAC, true);
+            TextView heading = label("✦  ASTRA · ВЫБЕРИ ИСТОЧНИК ФОТО", 14, LILAC, true);
             card.addView(heading, new LinearLayout.LayoutParams(-1, -2));
-            TextView hint = label("Alice ждёт фотографию. Выбери её здесь — системное меню Alice больше не понадобится.", 13, WHITE, false);
+            TextView hint = label("Выбор прямо в чате. Alice не нужно нажимать — ASTRA передаст файл сама.", 13, WHITE, false);
             hint.setPadding(0, dp(6), 0, dp(10));
             card.addView(hint, new LinearLayout.LayoutParams(-1, -2));
-            Button choose = smallButton("▧  ВЫБРАТЬ ФОТО", CYAN);
-            choose.setTextSize(13);
-            choose.setOnClickListener(v -> {
-                if (aliceGalleryPickerOpen) return;
-                aliceGalleryPickerOpen = true;
-                choose.setEnabled(false);
-                chooseAliceGalleryPhotoForPendingChooser();
-            });
-            card.addView(choose, new LinearLayout.LayoutParams(-1, dp(48)));
+            LinearLayout actions = new LinearLayout(this);
+            actions.setOrientation(LinearLayout.HORIZONTAL);
+            String[] names = {"▧  ФОТО", "⌁  ФАЙЛЫ", "◎  КАМЕРА"};
+            for (int i=0;i<3;i++) {
+                final int source=i;
+                Button action=smallButton(names[i], CYAN);
+                action.setTextSize(11);
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(48),1f);
+                if(i>0) lp.setMargins(dp(5),0,0,0);
+                action.setOnClickListener(v -> {
+                    if(aliceGalleryPickerOpen) return;
+                    aliceGalleryPickerOpen=true;
+                    for(int j=0;j<actions.getChildCount();j++) actions.getChildAt(j).setEnabled(false);
+                    chooseAliceGalleryPhotoForPendingChooser(source);
+                });
+                actions.addView(action,lp);
+            }
+            card.addView(actions,new LinearLayout.LayoutParams(-1,-2));
             LinearLayout row = new LinearLayout(this);
             row.setPadding(dp(2), dp(5), dp(2), dp(5));
             row.addView(card, new LinearLayout.LayoutParams(-1, -2));
