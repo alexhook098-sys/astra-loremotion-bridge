@@ -358,7 +358,17 @@ public class AstraAccessibilityService extends AccessibilityService {
 
     private static String esc(Object o) {
         if (o == null) return "";
-        return String.valueOf(o).replace("\","\\\").replace("\"","\\"").replace("\n","\\n").replace("\r","\\r");
+        String value = String.valueOf(o);
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            if (ch == 92) out.append((char)92).append((char)92);
+            else if (ch == 34) out.append((char)92).append((char)34);
+            else if (ch == 10) out.append((char)92).append('n');
+            else if (ch == 13) out.append((char)92).append('r');
+            else out.append(ch);
+        }
+        return out.toString();
     }
 
     public static String findInfo(String query) {
