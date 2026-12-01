@@ -1217,20 +1217,32 @@ public class ChatActivity extends Activity {
             card.setOrientation(LinearLayout.VERTICAL);
             card.setPadding(dp(14), dp(12), dp(14), dp(12));
             card.setBackground(round(Color.rgb(25, 31, 57), LILAC, 18));
-            TextView heading = label("✦  ASTRA GALLERY", 14, LILAC, true);
+            TextView heading = label("✦  ALICE · ВЫБОР ФОТО", 14, LILAC, true);
             card.addView(heading, new LinearLayout.LayoutParams(-1, -2));
-            TextView hint = label("Alice ждёт фотографию. Выбери её здесь — системное меню Alice больше не понадобится.", 13, WHITE, false);
-            hint.setPadding(0, dp(6), 0, dp(10));
+            TextView hint = label("Alice ждёт изображение. Нажми «Фото» прямо здесь — откроется галерея телефона.", 13, WHITE, false);
+            hint.setPadding(0, dp(6), 0, dp(12));
             card.addView(hint, new LinearLayout.LayoutParams(-1, -2));
-            Button choose = smallButton("▧  ВЫБРАТЬ ФОТО", CYAN);
-            choose.setTextSize(13);
-            choose.setOnClickListener(v -> {
+
+            // In-chat equivalent of Alice's native Photo tile. The user does not
+            // need to interact with the provider's upload sheet or leave the chat.
+            LinearLayout photoTile = new LinearLayout(this);
+            photoTile.setOrientation(LinearLayout.VERTICAL);
+            photoTile.setGravity(Gravity.CENTER);
+            photoTile.setPadding(dp(12), dp(14), dp(12), dp(14));
+            photoTile.setBackground(round(Color.rgb(43, 45, 51), CYAN, 18));
+            TextView photoIcon = label("▧", 30, WHITE, true);
+            photoIcon.setGravity(Gravity.CENTER);
+            photoTile.addView(photoIcon, new LinearLayout.LayoutParams(-1, dp(38)));
+            TextView photoText = label("ФОТО", 17, WHITE, true);
+            photoText.setGravity(Gravity.CENTER);
+            photoTile.addView(photoText, new LinearLayout.LayoutParams(-1, dp(30)));
+            photoTile.setOnClickListener(v -> {
                 if (aliceGalleryPickerOpen) return;
                 aliceGalleryPickerOpen = true;
-                choose.setEnabled(false);
+                photoTile.setEnabled(false);
                 chooseAliceGalleryPhotoForPendingChooser();
             });
-            card.addView(choose, new LinearLayout.LayoutParams(-1, dp(48)));
+            card.addView(photoTile, new LinearLayout.LayoutParams(-1, dp(112)));
             LinearLayout row = new LinearLayout(this);
             row.setPadding(dp(2), dp(5), dp(2), dp(5));
             row.addView(card, new LinearLayout.LayoutParams(-1, -2));
