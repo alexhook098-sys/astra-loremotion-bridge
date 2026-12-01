@@ -66,6 +66,10 @@ public final class AliceBrowserPanel extends LinearLayout {
     private String queuedAutomationPrompt;
     private boolean automationUploadStarted;
     private boolean revealedForPhotoTap;
+    // Serialize upload startup and prompt continuation across asynchronous picker callbacks.
+    private boolean uploadControlRequested;
+    private boolean photoMenuTapStarted;
+    private boolean promptContinuationStarted;
 
     private final Runnable monitor = new Runnable() {
         @Override public void run() {
@@ -244,8 +248,9 @@ public final class AliceBrowserPanel extends LinearLayout {
                 Log.i(TAG, "Page finished: " + safeUrl(url));
                 if (!monitorStarted) captureBaselineAndStartMonitor(view);
                 if (queuedAutomationPrompt != null && automationUploadStarted
-                        && queuedAutomationImage == null && pendingFileCallback == null) {
-                    Log.i(TAG, "Queued Alice photo-first task resumed after page load");
+                        && !uploadControlRequested) {
+                    Log.i(TAG, "Queued Alice task resumed once after page load; imageQueued="
+                            + (queuedAutomationImage != null) + " pendingChooser=" + (pendingFileCallback != null));
                     main.postDelayed(() -> clickUploadControl(), 700L);
                 }
             }
@@ -285,6 +290,9 @@ public final class AliceBrowserPanel extends LinearLayout {
         queuedAutomationImage = null;
         queuedAutomationPrompt = prompt.trim();
         automationUploadStarted = true;
+        uploadControlRequested = false;
+        photoMenuTapStarted = false;
+        promptContinuationStarted = false;
         progress("Готовлю Alice: сначала загружаю фотографию…");
         if (!pageLoaded || webView == null) { progress("Жду загрузки Alice…"); return; }
         clickUploadControl();
@@ -315,6 +323,9 @@ public final class AliceBrowserPanel extends LinearLayout {
         queuedAutomationImage = image;
         queuedAutomationPrompt = prompt.trim();
         automationUploadStarted = true;
+        uploadControlRequested = false;
+        photoMenuTapStarted = false;
+        promptContinuationStarted = false;
         progress("Подготавливаю загрузку изображения…");
         if (!pageLoaded || webView == null) {
             progress("Жду загрузки Alice…");
@@ -324,7 +335,9 @@ public final class AliceBrowserPanel extends LinearLayout {
     }
 
     private void clickUploadControl() {
-        if (destroyed || webView == null || queuedAutomationPrompt == null || !automationUploadStarted) return;
+        if (destroyed || webView == null || queuedAutomationPrompt == null || !automationUploadStarted
+                || uploadControlRequested) return;
+        uploadControlRequested = true;
         progress("Нажимаю загрузку фотографии Alice…");
         // Bypass Alice's Camera / Photo / Files sheet. Trigger the page's file input
         // directly so WebChromeClient.onShowFileChooser can supply ASTRA's existing URI.
@@ -353,11 +366,15 @@ public final class AliceBrowserPanel extends LinearLayout {
                 // Alice's visible upload tile may open its own Photo/Files sheet before
                 // the actual HTML file input is requested. Keep the selected URI alive:
                 // onShowFileChooser below will consume it without opening Android's picker.
-                progress("Alice открыла меню загрузки. Показываю выбор фото в чате…");
-                // Keep Alice hidden. Let the user choose the image from ASTRA chat;
-                // only after selection do we activate Alice's Photo menu item.
-                if (host instanceof ChatActivity) {
-                    ((ChatActivity) host).requestAliceGalleryForPendingChooser();
+                if (queuedAutomationImage != null) {
+                    progress("Фото уже выбрано в ASTRA. Продолжаю через меню Alice без второго выбора…");
+                    clickPhotoMenuOption();
+                } else {
+                    progress("Alice открыла меню загрузки. Показываю выбор фото в чате…");
+                    // Keep the selected URI queued until Alice's real Photo item requests it.
+                    if (host instanceof ChatActivity) {
+                        ((ChatActivity) host).requestAliceGalleryForPendingChooser();
+                    }
                 }
                 // Allow time for the Photo Picker and the user's selection on slower phones.
                 main.postDelayed(() -> {
@@ -384,7 +401,9 @@ public final class AliceBrowserPanel extends LinearLayout {
      * may not grant the browser user activation required for file selection.
      */
     private void clickPhotoMenuOption() {
-        if (destroyed || webView == null || !automationUploadStarted || queuedAutomationImage == null) return;
+        if (destroyed || webView == null || !automationUploadStarted || queuedAutomationImage == null
+                || photoMenuTapStarted) return;
+        photoMenuTapStarted = true;
         if (getVisibility() != View.VISIBLE) {
             revealedForPhotoTap = true;
             setVisibility(View.VISIBLE);
@@ -489,7 +508,9 @@ public final class AliceBrowserPanel extends LinearLayout {
     }
 
     private void verifyImageAndContinue() {
-        if (destroyed || webView == null || queuedAutomationPrompt == null || !automationUploadStarted) return;
+        if (destroyed || webView == null || queuedAutomationPrompt == null || !automationUploadStarted
+                || promptContinuationStarted) return;
+        promptContinuationStarted = true;
         // Reaching this method means Alice's real WebChromeClient file-chooser callback
         // received the selected content URI. Do not require input.files or a blob URL:
         // Alice may clear the input after uploading and render its preview from a remote URL.
