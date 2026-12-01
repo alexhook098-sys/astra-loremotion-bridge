@@ -16,7 +16,8 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 
 public final class MainActivity extends Activity {
-    private static final int PICK_IMAGE = 4101;\n    private static final int RUN_NNAPI_PROBE = 4102;
+    private static final int PICK_IMAGE = 4101;
+    private static final int RUN_NNAPI_PROBE = 4102;
     private static final String PREFS = "astra_diagnostic";
     private static final String LAST_REPORT = "last_report";
     private TextView imageLabel;
@@ -74,7 +75,18 @@ public final class MainActivity extends Activity {
         diagnosticButton = new Button(this);
         diagnosticButton.setText("ПРОВЕРИТЬ УСТРОЙСТВО");
         diagnosticButton.setOnClickListener(v -> runDiagnostic());
-        content.addView(diagnosticButton, matchWrap());\n\n        Button nnapi = new Button(this);\n        nnapi.setText("ПРОВЕРИТЬ NNAPI (ОТДЕЛЬНЫЙ ПРОЦЕСС)");\n        nnapi.setOnClickListener(v -> {\n            try { startActivityForResult(new Intent(this, NnapiProbeActivity.class), RUN_NNAPI_PROBE); }\n            catch (Throwable error) { diagnosticOutput.setText("Не удалось запустить NNAPI probe: " + error); }\n        });\n        content.addView(nnapi, matchWrap());
+        content.addView(diagnosticButton, matchWrap());
+
+        Button nnapi = new Button(this);
+        nnapi.setText("ПРОВЕРИТЬ NNAPI (ОТДЕЛЬНЫЙ ПРОЦЕСС)");
+        nnapi.setOnClickListener(v -> {
+            try {
+                startActivityForResult(new Intent(this, NnapiProbeActivity.class), RUN_NNAPI_PROBE);
+            } catch (Throwable error) {
+                diagnosticOutput.setText("Не удалось запустить NNAPI probe: " + error);
+            }
+        });
+        content.addView(nnapi, matchWrap());
 
         Button share = new Button(this);
         share.setText("ОТПРАВИТЬ ОТЧЁТ");
@@ -85,8 +97,8 @@ public final class MainActivity extends Activity {
         diagnosticOutput.setTextIsSelectable(true);
         content.addView(diagnosticOutput, matchWrap());
 
-        TextView note = text("Режим v2 проверяет только безопасные сведения Android и памяти. "
-                + "Нативные графические и нейросетевые тесты временно отключены, "
+        TextView note = text("Режим проверяет безопасные сведения Android и памяти; NNAPI запускается отдельно. "
+                + "Графические тесты пока отключены, "
                 + "чтобы приложение не закрывалось из-за сбоя системного драйвера.", 13, Color.LTGRAY);
         content.addView(note, matchWrap());
 
