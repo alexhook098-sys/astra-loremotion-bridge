@@ -25,6 +25,7 @@ on:
       - fix/alice-photo-menu-native-handoff
       - fix/alice-photo-native-touch
       - fix/alice-single-sequence-automation # Alice composer send-arrow targeting
+      - experiment/alice-invisible-705 # minimal invisible mode on verified ASTRA 705
       - fix/alice-direct-chat-file-injection
 
 jobs:
