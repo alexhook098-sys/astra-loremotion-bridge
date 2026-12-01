@@ -760,3 +760,39 @@ Reference documentation:
 - Android NNAPI device discovery: https://source.android.com/docs/core/interaction/neural-networks/device-discovery
 - TensorFlow Lite GPU delegate operations and fallback: https://android.googlesource.com/platform/external/tensorflow/+/upstream-master/tensorflow/lite/g3doc/performance/gpu.md
 - TensorFlow Lite GPU advanced/backend requirements: https://android.googlesource.com/platform/external/tensorflow/+/refs/heads/master/tensorflow/lite/g3doc/performance/gpu_advanced.md
+
+
+## 17. TFLite operator profiling plan — 1 Dec 2026
+
+### Device evidence (Redmi Note 7 / Android 10 / Adreno 512)
+- MobileNet V1 1.0 224 quantized, TFLite 2.14.0.
+- CPU average: 77.173 ms; GPU delegate average: 26.571 ms; measured ratio: 2.90x.
+- Full output comparison: 1001 UINT8 elements; max absolute difference 14; mean absolute difference 0.03097; 12 elements changed.
+- CPU Top-5 indices: [557, 795, 783, 447, 47]; GPU Top-5: [795, 557, 783, 447, 589]. First four classes overlap, order differs; fifth differs.
+- GPU delegate attached and inference returned. This does not disclose how many original graph ops were delegated.
+
+### Supported profiling route
+TensorFlow Lite's official `benchmark_model` tool supports:
+- `--enable_op_profiling=true` for per-operator timing;
+- `--use_gpu=true` for GPU delegate;
+- `--op_profiling_output_mode=csv` and `--op_profiling_output_file=...` for structured export;
+- `--print_preinvoke_state=true` / `--print_postinvoke_state=true` for interpreter tensor/runtime state;
+- `--report_peak_memory_footprint=true` for sampled peak memory (with measurement overhead).
+
+Official Android build instructions use Bazel target `tensorflow/lite/tools/benchmark:benchmark_model` with `--config=android_arm64`. The documented workflow pushes the binary and model to `/data/local/tmp`, then runs it with GPU and profiling flags. The official tool can show operator-level timing and delegate partitions; a delegate partition is not the same as a count of every internal GPU kernel.
+
+### Next controlled experiment
+1. Obtain/build a benchmark_model binary compatible with the runtime version used for the test (prefer TFLite 2.14.0 to match the app; record exact source revision and binary hash).
+2. Run CPU baseline and GPU delegate separately on the same MobileNet model and deterministic input settings.
+3. Enable operator profiling; export CSV; retain stdout/stderr and exact command line.
+4. Run GPU backend default, then force OpenCL and OpenGL separately if supported; do not infer backend from SoC alone.
+5. Record delegated partition nodes, CPU fallback ops, per-op timing, total latency, memory and errors. If the profiler only reports opaque delegate nodes, mark internal GPU op coverage as unavailable rather than estimating it.
+6. Compare the profiler tool's timing with the in-app foreground benchmark; tool/process scheduling may differ.
+
+### Evidence and caveats
+- Official TFLite benchmark README documents per-op profiling and Android ARM64 build/run instructions.
+- The in-app Java Interpreter API used in the current probe does not expose the delegated node execution plan. Do not fabricate an operator count from Java timings or delegate creation success.
+- The official nightly Android benchmark APK is not assumed to match TFLite 2.14.0; use only after verifying version/compatibility, or build a pinned 2.14.0 binary.
+
+### Decision
+The 2.90x GPU speedup is device-measured and repeatable in this run, but it is a MobileNet benchmark result, not proof that the planned I2V graph will achieve the same speedup. Backend selection for ASTRA remains open until an operator-coverage experiment on relevant convolution/attention operations is complete.
