@@ -434,31 +434,46 @@ public final class AliceBrowserPanel extends LinearLayout {
     }
 
     private void verifyImageAndContinue() {
-        if (destroyed || webView == null || queuedAutomationPrompt == null) return;
-        progress("Проверяю, приняла ли Alice изображение…");
-        String js = "(function(){var vis=e=>!!(e&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden');"
+        verifyImageAndContinue(0);
+    }
+
+    private void verifyImageAndContinue(final int attempt) {
+        if (destroyed || webView == null || queuedAutomationPrompt == null || !automationUploadStarted) return;
+        progress(attempt == 0 ? "Проверяю предпросмотр фотографии в Alice…" : "Повторно проверяю миниатюру Alice…");
+        String js = "(function(){"
+                + "var vis=e=>!!(e&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&getComputedStyle(e).display!=='none');"
                 + "var fields=[...document.querySelectorAll('textarea,input:not([type=file]),[contenteditable=true],[role=textbox]')].filter(vis);"
                 + "var field=fields.find(e=>/например|что сделать|описание/i.test((e.getAttribute('placeholder')||e.getAttribute('aria-label')||'')))||fields.find(e=>e.matches('[contenteditable=true],[role=textbox]'))||fields.find(e=>e.tagName==='TEXTAREA')||fields[0];"
                 + "var files=[...document.querySelectorAll('input[type=file]')].reduce((n,e)=>n+(e.files?e.files.length:0),0);"
-                + "var preview=false;for(var p=field,i=0;p&&i<6;p=p.parentElement,i++){if([...p.querySelectorAll('img')].some(im=>/^(blob:|data:image\\/)/i.test(im.currentSrc||im.src||''))){preview=true;break;}}"
-                + "return JSON.stringify({files:files,preview:preview});})()";
+                + "var preview=false,previewCount=0;for(var p=field,i=0;p&&i<16;p=p.parentElement,i++){"
+                + "var imgs=[...p.querySelectorAll('img')].filter(im=>vis(im)&&((im.naturalWidth||im.width||0)>48)&&((im.naturalHeight||im.height||0)>48));"
+                + "if(imgs.some(im=>/^(blob:|data:image\\/)/i.test(im.currentSrc||im.src||'')||(im.currentSrc||im.src||'').length>0)){preview=true;previewCount=imgs.length;break;}"
+                + "var bg=[...p.querySelectorAll('*')].some(e=>vis(e)&&/url\\(/i.test(getComputedStyle(e).backgroundImage||''));if(bg){preview=true;break;}}"
+                + "return JSON.stringify({files:files,preview:preview,previewCount:previewCount,fields:fields.length});})()";
         webView.evaluateJavascript(js, raw -> {
             try {
                 Object parsed = new org.json.JSONTokener(raw).nextValue();
                 JSONObject state = parsed instanceof String ? new JSONObject((String)parsed) : new JSONObject();
                 if (state.optInt("files",0)>0 || state.optBoolean("preview")) {
-                    progress("Картина принята. Ввожу промпт…");
+                    progress("Фото принято Alice. Проверка пройдена.");
                     enterPromptAndStart();
+                } else if (attempt < 3 && !destroyed && automationUploadStarted) {
+                    Log.i(TAG, "Alice preview not visible yet; retry " + (attempt + 1) + ": " + raw);
+                    main.postDelayed(() -> verifyImageAndContinue(attempt + 1), 900L);
                 } else {
-                    progress("Alice не подтвердила картину. Остановилась до запуска.");
+                    progress("Alice пока не показала подтверждение фото. Задание оставлено без запуска.");
+                    Log.w(TAG, "Upload not verified after retries: " + raw);
                     queuedAutomationPrompt = null;
                     automationUploadStarted = false;
-                    Log.w(TAG, "Upload not verified: " + raw);
                 }
             } catch (Exception e) {
-                progress("Не удалось проверить загрузку; генерацию не запускаю");
-                queuedAutomationPrompt = null;
-                automationUploadStarted = false;
+                if (attempt < 3 && !destroyed && automationUploadStarted) {
+                    main.postDelayed(() -> verifyImageAndContinue(attempt + 1), 900L);
+                } else {
+                    progress("Не удалось проверить предпросмотр Alice; генерацию не запускаю.");
+                    queuedAutomationPrompt = null;
+                    automationUploadStarted = false;
+                }
                 Log.w(TAG, "Upload verification failed: " + raw, e);
             }
         });
