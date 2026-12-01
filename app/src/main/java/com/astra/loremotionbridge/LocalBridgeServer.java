@@ -444,6 +444,12 @@ public class LocalBridgeServer {
             if ("/health".equals(p)) return running
                     ? "{\"ok\":true,\"service\":\"astra-browser-bridge\",\"port\":18765,\"running\":true}"
                     : "{\"ok\":false,\"service\":\"astra-browser-bridge\",\"port\":18765,\"running\":false,\"error\":\"" + esc(lastError) + "\"}";
+            if ("/app/find".equals(p)) return AppControlController.find(
+                    m.getOrDefault("package", ""), m.getOrDefault("query", ""));
+            if ("/app/type".equals(p)) return AppControlController.type(
+                    m.getOrDefault("package", ""), m.getOrDefault("field", ""), m.getOrDefault("value", ""));
+            if ("/app/click".equals(p)) return AppControlController.click(
+                    m.getOrDefault("package", ""), m.getOrDefault("query", ""));
             if ("/app/windows".equals(p)) return AppControlController.windows();
             if ("/app/dump".equals(p)) return AppControlController.dump(m.getOrDefault("package", ""));
             if ("/dump".equals(p)) return AstraAccessibilityService.dump();
