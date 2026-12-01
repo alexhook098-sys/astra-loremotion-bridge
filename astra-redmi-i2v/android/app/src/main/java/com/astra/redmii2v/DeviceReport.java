@@ -8,17 +8,33 @@ import android.os.Process;
 import java.io.BufferedReader;
 import java.io.FileReader;
 import java.io.IOException;
+import java.lang.reflect.Field;
 
 final class DeviceReport {
+    private static String readSocModelCompat() {
+        // Build.SOC_MODEL is not present on all Android releases / vendor builds.
+        // Resolve it reflectively so Android 10 cannot fail with NoSuchFieldError.
+        try {
+            Field field = Build.class.getField("SOC_MODEL");
+            Object value = field.get(null);
+            if (value instanceof String && !((String) value).isEmpty()) {
+                return (String) value;
+            }
+        } catch (ReflectiveOperationException | LinkageError ignored) {
+            // Older Android versions and vendor frameworks may not expose SOC_MODEL.
+        }
+        return "UNAVAILABLE (not exposed by this Android build)";
+    }
+
     static String collect(Context context) {
         StringBuilder s = new StringBuilder();
-        s.append("ASTRA DEVICE DIAGNOSTIC v1\n\n");
+        s.append("ASTRA DEVICE DIAGNOSTIC v2.1\n\n");
         s.append("MODEL: ").append(Build.MODEL).append("\n");
         s.append("DEVICE: ").append(Build.DEVICE).append("\n");
         s.append("MANUFACTURER: ").append(Build.MANUFACTURER).append("\n");
         s.append("BOARD: ").append(Build.BOARD).append("\n");
         s.append("HARDWARE: ").append(Build.HARDWARE).append("\n");
-        s.append("SOC: ").append(Build.SOC_MODEL).append("\n");
+        s.append("SOC: ").append(readSocModelCompat()).append("\n");
         s.append("ANDROID: ").append(Build.VERSION.RELEASE)
                 .append(" (API ").append(Build.VERSION.SDK_INT).append(")\n");
         s.append("SUPPORTED_ABIS: ");
