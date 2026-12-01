@@ -3,7 +3,6 @@ package com.astra.redmii2v;
 import android.app.Activity;
 import android.os.Bundle;
 import android.graphics.Color;
-import android.util.Base64;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import org.tensorflow.lite.Interpreter;
@@ -16,7 +15,8 @@ import java.nio.ByteOrder;
 import java.util.Locale;
 
 public final class GpuProbeActivity extends Activity {
-    private static final int REPEATS = 12;
+    private static final int WARMUPS = 5;
+    private static final int REPEATS = 15;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -27,51 +27,48 @@ public final class GpuProbeActivity extends Activity {
         TextView output = new TextView(this);
         output.setTextColor(Color.WHITE);
         output.setTextSize(15);
-        output.setText("TFLite GPU: выполняю тестовую модель в отдельном процессе…");
+        output.setText("TFLite GPU: запускаю MobileNet benchmark…");
         layout.addView(output);
         setContentView(layout);
-
         new Thread(() -> {
             String report = runInferenceProbe();
             runOnUiThread(() -> {
                 output.setText(report + "\nМожно вернуться назад в ASTRA.");
                 setResult(RESULT_OK, getIntent().putExtra("gpu_report", report));
             });
-        }, "astra-tflite-gpu-inference").start();
+        }, "astra-tflite-mobilenet-benchmark").start();
     }
 
     private String runInferenceProbe() {
         StringBuilder out = new StringBuilder();
         GpuDelegate delegate = null;
-        Interpreter cpu = null;
-        Interpreter gpu = null;
+        Interpreter cpu = null, gpu = null;
         try {
-            out.append("=== TFLITE GPU REAL INFERENCE PROBE ===\n");
+            out.append("=== TFLITE GPU MOBILENET BENCHMARK ===\n");
             out.append("RUNTIME: TensorFlow Lite 2.14.0\n");
             byte[] model = readModel();
-            out.append("MODEL: official TFLite Micro hello_world_float\n");
+            out.append("MODEL: MobileNet V1 1.0 224 quantized\n");
             out.append("MODEL_BYTES: ").append(model.length).append("\n");
+            ByteBuffer modelBuffer = ByteBuffer.allocateDirect(model.length).order(ByteOrder.nativeOrder());
+            modelBuffer.put(model).rewind();
 
-            ByteBuffer modelBuffer = ByteBuffer.allocateDirect(model.length);
-            modelBuffer.order(ByteOrder.nativeOrder());
-            modelBuffer.put(model);
-            modelBuffer.rewind();
-
-            Interpreter.Options cpuOptions = new Interpreter.Options().setNumThreads(2);
-            cpu = new Interpreter(modelBuffer.asReadOnlyBuffer(), cpuOptions);
-            int[] inputShape = cpu.getInputTensor(0).shape();
+            cpu = new Interpreter(modelBuffer.asReadOnlyBuffer(),
+                    new Interpreter.Options().setNumThreads(2));
             int inputBytes = cpu.getInputTensor(0).numBytes();
             int outputBytes = cpu.getOutputTensor(0).numBytes();
-            out.append("INPUT_SHAPE: ").append(shape(inputShape)).append("\n");
+            out.append("INPUT_SHAPE: ").append(shape(cpu.getInputTensor(0).shape())).append("\n");
             out.append("INPUT_TYPE: ").append(cpu.getInputTensor(0).dataType()).append("\n");
+            out.append("OUTPUT_SHAPE: ").append(shape(cpu.getOutputTensor(0).shape())).append("\n");
+            out.append("OUTPUT_TYPE: ").append(cpu.getOutputTensor(0).dataType()).append("\n");
+            out.append("INPUT_BYTES: ").append(inputBytes).append("\n");
             out.append("OUTPUT_BYTES: ").append(outputBytes).append("\n");
 
             ByteBuffer input = makeInput(inputBytes);
             ByteBuffer cpuOutput = ByteBuffer.allocateDirect(outputBytes).order(ByteOrder.nativeOrder());
             cpu.run(input.duplicate().order(ByteOrder.nativeOrder()), cpuOutput);
-            float[] cpuValues = readFloats(cpuOutput);
+            byte[] cpuValues = readBytes(cpuOutput);
             out.append("CPU_INFERENCE: SUCCESS\n");
-            out.append("CPU_OUTPUT: ").append(values(cpuValues)).append("\n");
+            out.append("CPU_OUTPUT_SAMPLE: ").append(values(cpuValues)).append("\n");
 
             CompatibilityList compatibility = new CompatibilityList();
             boolean supported = compatibility.isDelegateSupportedOnThisDevice();
@@ -82,20 +79,18 @@ public final class GpuProbeActivity extends Activity {
             }
 
             delegate = new GpuDelegate(compatibility.getBestOptionsForThisDevice());
-            Interpreter.Options gpuOptions = new Interpreter.Options().addDelegate(delegate).setNumThreads(2);
-            gpu = new Interpreter(modelBuffer.asReadOnlyBuffer(), gpuOptions);
+            gpu = new Interpreter(modelBuffer.asReadOnlyBuffer(),
+                    new Interpreter.Options().addDelegate(delegate).setNumThreads(2));
             out.append("GPU_INTERPRETER_CREATE: SUCCESS\n");
-
             ByteBuffer gpuOutput = ByteBuffer.allocateDirect(outputBytes).order(ByteOrder.nativeOrder());
             gpu.run(input.duplicate().order(ByteOrder.nativeOrder()), gpuOutput);
-            float[] gpuValues = readFloats(gpuOutput);
+            byte[] gpuValues = readBytes(gpuOutput);
             out.append("GPU_FIRST_INFERENCE: SUCCESS\n");
-            out.append("GPU_OUTPUT: ").append(values(gpuValues)).append("\n");
+            out.append("GPU_OUTPUT_SAMPLE: ").append(values(gpuValues)).append("\n");
+            int maxDiff = maxDiff(cpuValues, gpuValues);
+            out.append("CPU_GPU_MAX_ABS_DIFF_UINT8: ").append(maxDiff).append("\n");
 
-            double maxDiff = maxDiff(cpuValues, gpuValues);
-            out.append("CPU_GPU_MAX_ABS_DIFF: ").append(String.format(Locale.US, "%.8f", maxDiff)).append("\n");
-
-            for (int i = 0; i < 3; i++) {
+            for (int i = 0; i < WARMUPS; i++) {
                 cpuOutput.clear();
                 cpu.run(input.duplicate().order(ByteOrder.nativeOrder()), cpuOutput);
             }
@@ -106,7 +101,7 @@ public final class GpuProbeActivity extends Activity {
             }
             long cpuNs = (System.nanoTime() - cpuStart) / REPEATS;
 
-            for (int i = 0; i < 3; i++) {
+            for (int i = 0; i < WARMUPS; i++) {
                 gpuOutput.clear();
                 gpu.run(input.duplicate().order(ByteOrder.nativeOrder()), gpuOutput);
             }
@@ -117,11 +112,11 @@ public final class GpuProbeActivity extends Activity {
             }
             long gpuNs = (System.nanoTime() - gpuStart) / REPEATS;
 
-            out.append("CPU_AVG_MS: ").append(String.format(Locale.US, "%.4f", cpuNs / 1e6)).append("\n");
-            out.append("GPU_AVG_MS: ").append(String.format(Locale.US, "%.4f", gpuNs / 1e6)).append("\n");
-            out.append("REPEATS: ").append(REPEATS).append(" after 3 warmups\n");
-            out.append("GPU_EXECUTION_STATUS: INTERPRETER_ACCEPTED_GPU_DELEGATE\n");
-            out.append("NOTE: compare outputs and timings; this tiny model may be too small for GPU speedup.\n");
+            out.append("CPU_AVG_MS: ").append(String.format(Locale.US, "%.3f", cpuNs / 1e6)).append("\n");
+            out.append("GPU_AVG_MS: ").append(String.format(Locale.US, "%.3f", gpuNs / 1e6)).append("\n");
+            out.append("WARMUPS: ").append(WARMUPS).append("\nREPEATS: ").append(REPEATS).append("\n");
+            out.append("GPU_EXECUTION_STATUS: GPU_DELEGATE_ATTACHED_AND_INFERENCE_RETURNED\n");
+            out.append("NOTE: TFLite may partition unsupported ops to CPU; timing alone does not prove full graph GPU coverage.\n");
         } catch (Throwable error) {
             out.append("GPU_INFERENCE_ERROR: ").append(error.getClass().getName())
                     .append(": ").append(String.valueOf(error.getMessage())).append("\n");
@@ -135,28 +130,27 @@ public final class GpuProbeActivity extends Activity {
     }
 
     private byte[] readModel() throws Exception {
-        InputStream stream = getAssets().open("hello_world_float.tflite.b64");
+        InputStream stream = getAssets().open("mobilenet_v1_1.0_224_quant.tflite");
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        byte[] chunk = new byte[2048];
+        byte[] chunk = new byte[8192];
         int n;
         while ((n = stream.read(chunk)) > 0) bytes.write(chunk, 0, n);
         stream.close();
-        return Base64.decode(bytes.toByteArray(), Base64.DEFAULT);
+        return bytes.toByteArray();
     }
 
     private ByteBuffer makeInput(int bytes) {
         ByteBuffer input = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder());
-        int count = bytes / 4;
-        for (int i = 0; i < count; i++) input.putFloat((float)Math.sin((i + 1) * 0.25));
+        for (int i = 0; i < bytes; i++) input.put((byte)((i * 31 + 17) & 0xff));
         input.rewind();
         return input;
     }
 
-    private float[] readFloats(ByteBuffer source) {
-        ByteBuffer b = source.duplicate().order(ByteOrder.nativeOrder());
+    private byte[] readBytes(ByteBuffer source) {
+        ByteBuffer b = source.duplicate();
         b.rewind();
-        float[] values = new float[b.remaining() / 4];
-        for (int i = 0; i < values.length; i++) values[i] = b.getFloat();
+        byte[] values = new byte[b.remaining()];
+        b.get(values);
         return values;
     }
 
@@ -166,21 +160,20 @@ public final class GpuProbeActivity extends Activity {
         return b.append("]").toString();
     }
 
-    private String values(float[] values) {
+    private String values(byte[] data) {
         StringBuilder b = new StringBuilder("[");
-        for (int i = 0; i < Math.min(values.length, 8); i++) {
+        for (int i = 0; i < Math.min(data.length, 8); i++) {
             if (i > 0) b.append(", ");
-            b.append(String.format(Locale.US, "%.6f", values[i]));
+            b.append(data[i] & 0xff);
         }
         return b.append("]").toString();
     }
 
-    private double maxDiff(float[] a, float[] b) {
-        if (a.length != b.length) return Double.POSITIVE_INFINITY;
-        double max = 0;
+    private int maxDiff(byte[] a, byte[] b) {
+        if (a.length != b.length) return Integer.MAX_VALUE;
+        int max = 0;
         for (int i = 0; i < a.length; i++) {
-            if (Float.isNaN(a[i]) || Float.isNaN(b[i])) return Double.POSITIVE_INFINITY;
-            max = Math.max(max, Math.abs((double)a[i] - b[i]));
+            max = Math.max(max, Math.abs((a[i] & 0xff) - (b[i] & 0xff)));
         }
         return max;
     }
