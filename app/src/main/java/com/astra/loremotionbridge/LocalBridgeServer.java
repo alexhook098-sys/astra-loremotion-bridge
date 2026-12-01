@@ -283,19 +283,23 @@ public class LocalBridgeServer {
                 return;
             }
 
-            boolean binary =
-                    "/control/screen.png".equals(target.split("\\?", 2)[0]);
+            String requestPath = target.split("\\?", 2)[0];
+            boolean screenBinary = "/control/screen.png".equals(requestPath);
+            boolean appResultBinary = "/app/result-image.png".equals(requestPath);
+            boolean binary = screenBinary || appResultBinary;
 
             byte[] body;
             String contentType;
 
             if (binary) {
-                body = AstraControl.screenPng();
+                body = screenBinary ? AstraControl.screenPng() : AstraAccessibilityService.appResultImagePng();
                 contentType = "image/png";
 
                 if (body == null) {
-                    body = "{\"ok\":false,\"error\":\"screen frame unavailable\",\"hint\":\"Call /control/screen-status first\"}"
-                            .getBytes(StandardCharsets.UTF_8);
+                    String error = screenBinary
+                            ? "{\\"ok\\":false,\\"error\\":\\"screen frame unavailable\\",\\"hint\\":\\"Call /control/screen-status first\\"}"
+                            : AstraAccessibilityService.appResultImageStatus();
+                    body = error.getBytes(StandardCharsets.UTF_8);
                     contentType = "application/json; charset=utf-8";
                 }
             } else {
@@ -447,6 +451,7 @@ public class LocalBridgeServer {
             if ("/app/launch-and-type".equals(p)) return AppControlController.launchAndType(
                     m.getOrDefault("package", ""), m.getOrDefault("field", ""), m.getOrDefault("value", ""));
             if ("/app/action-status".equals(p)) return AppControlController.actionStatus();
+            if ("/app/result-image-status".equals(p)) return AstraAccessibilityService.appResultImageStatus();
             if ("/app/find".equals(p)) return AppControlController.find(
                     m.getOrDefault("package", ""), m.getOrDefault("query", ""));
             if ("/app/type".equals(p)) return AppControlController.type(
