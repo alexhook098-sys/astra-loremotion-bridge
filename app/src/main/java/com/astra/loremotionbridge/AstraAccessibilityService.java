@@ -19,6 +19,7 @@ public class AstraAccessibilityService extends AccessibilityService {
     private static volatile String lastQueuedActionResult = "{\"ok\":false,\"status\":\"idle\"}";
     private static final class PendingType {
         final String packageName, field, value;
+        volatile int stage = 0;
         PendingType(String p, String f, String v) { packageName=p; field=f; value=v; }
     }
 
@@ -46,20 +47,7 @@ public class AstraAccessibilityService extends AccessibilityService {
                             EVENT_SNAPSHOTS.put(pkg, tree.toString());
                             SNAPSHOT_TIMES.put(pkg, System.currentTimeMillis());
                         }
-                        PendingType pending = pendingType;
-                        if (pending != null && pending.packageName.equals(pkg)) {
-                            AccessibilityNodeInfo edit = findInPackage(root, pending.field, true);
-                            if (edit != null) {
-                                Bundle args = new Bundle();
-                                args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, pending.value);
-                                boolean typed = edit.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
-                                lastQueuedActionResult = "{\"ok\":true,\"status\":\"completed\",\"typed\":" + typed
-                                        + ",\"package\":\"" + esc(pkg) + "\",\"field\":\"" + esc(pending.field)
-                                        + "\",\"text\":\"" + esc(edit.getText()) + "\"}";
-                                edit.recycle();
-                                pendingType = null;
-                            }
-                        }
+                        processPendingAction(root, pkg);
                         root.recycle();
                         window.recycle();
                         break;
@@ -172,13 +160,79 @@ public class AstraAccessibilityService extends AccessibilityService {
         lastQueuedActionResult = "{\"ok\":true,\"status\":\"queued\",\"package\":\"" + esc(packageName.trim()) + "\"}";
         try {
             android.content.Intent launch = instance.getPackageManager().getLaunchIntentForPackage(packageName.trim());
-            if (launch == null) { pendingType = null; return "{\"ok\":false,\"error\":\"launch intent not found\"}"; }
+            if (launch == null) {
+                launch = new android.content.Intent(android.content.Intent.ACTION_MAIN);
+                launch.addCategory(android.content.Intent.CATEGORY_LAUNCHER);
+                launch.setPackage(packageName.trim());
+            }
             launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
             instance.startActivity(launch);
             return lastQueuedActionResult;
         } catch (Exception e) {
             pendingType = null;
             return "{\"ok\":false,\"error\":\"" + esc(e.getMessage()) + "\"}";
+        }
+    }
+
+    private void tapFeedCreateButton() {
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        Path path = new Path();
+        path.moveTo(dm.widthPixels * 0.50f, dm.heightPixels * 0.915f);
+        GestureDescription gesture = new GestureDescription.Builder()
+                .addStroke(new GestureDescription.StrokeDescription(path, 0, 90)).build();
+        dispatchGesture(gesture, null, null);
+    }
+
+    private void processPendingAction(AccessibilityNodeInfo root, String pkg) {
+        PendingType pending = pendingType;
+        if (pending == null || !pending.packageName.equals(pkg)) return;
+        try {
+            if (pending.stage == 0) {
+                tapFeedCreateButton();
+                pending.stage = 1;
+                lastQueuedActionResult = "{\\"ok\\":true,\\"status\\":\\"opening_create_menu\\"}";
+                return;
+            }
+            if (pending.stage == 1) {
+                AccessibilityNodeInfo mode = findInPackage(root, "Изображение", false);
+                if (mode != null) {
+                    boolean clicked = clickNode(mode);
+                    mode.recycle();
+                    if (clicked) {
+                        pending.stage = 2;
+                        lastQueuedActionResult = "{\\"ok\\":true,\\"status\\":\\"selecting_image_mode\\"}";
+                    }
+                }
+                return;
+            }
+            if (pending.stage == 2) {
+                AccessibilityNodeInfo edit = findInPackage(root, pending.field, true);
+                if (edit != null) {
+                    Bundle args = new Bundle();
+                    args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, pending.value);
+                    boolean typed = edit.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+                    String actual = String.valueOf(edit.getText());
+                    edit.recycle();
+                    if (typed) {
+                        pending.stage = 3;
+                        lastQueuedActionResult = "{\\"ok\\":true,\\"status\\":\\"prompt_entered_waiting_submit\\",\\"text\\":\\"" + esc(actual) + "\\"}";
+                    }
+                }
+                return;
+            }
+            if (pending.stage == 3) {
+                AccessibilityNodeInfo submit = findInPackage(root, "Создать", false);
+                if (submit != null) {
+                    boolean clicked = clickNode(submit);
+                    submit.recycle();
+                    if (clicked) {
+                        lastQueuedActionResult = "{\\"ok\\":true,\\"status\\":\\"generation_submitted\\",\\"package\\":\\"" + esc(pkg) + "\\"}";
+                        pendingType = null;
+                    }
+                }
+            }
+        } catch (Exception e) {
+            lastQueuedActionResult = "{\\"ok\\":false,\\"status\\":\\"action_error\\",\\"error\\":\\"" + esc(e.getMessage()) + "\\"}";
         }
     }
 
