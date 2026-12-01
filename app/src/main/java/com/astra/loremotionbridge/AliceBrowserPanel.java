@@ -378,16 +378,18 @@ public final class AliceBrowserPanel extends LinearLayout {
         String js = "(function(){"
                 + "var roots=[document],seen=new Set(),hits=[];"
                 + "while(roots.length){var root=roots.shift();if(!root||seen.has(root))continue;seen.add(root);"
+                + "var doc=root.nodeType===9?root:root.ownerDocument,win=doc&&doc.defaultView?doc.defaultView:window;"
+                + "var frames=root.querySelectorAll('iframe');for(var j=0;j<frames.length;j++){try{if(frames[j].contentDocument)roots.push(frames[j].contentDocument)}catch(ignore){}}"
                 + "var all=root.querySelectorAll('*');for(var i=0;i<all.length;i++){var e=all[i];"
                 + "if(e.shadowRoot)roots.push(e.shadowRoot);"
-                + "var frames=root.querySelectorAll('iframe');for(var j=0;j<frames.length;j++){try{if(frames[j].contentDocument)roots.push(frames[j].contentDocument)}catch(ignore){}}"
-                + "var rect=e.getBoundingClientRect(),st=getComputedStyle(e);"
+                + "var rect=e.getBoundingClientRect(),st=win.getComputedStyle(e);"
                 + "if(!rect.width||!rect.height||st.display==='none'||st.visibility==='hidden')continue;"
                 + "var label=(e.innerText||e.getAttribute('aria-label')||e.textContent||'').replace(/\\s+/g,' ').trim().toLowerCase();"
                 + "if(label==='фото'||label==='photo'){var target=e,score=0;"
                 + "for(var k=0;k<6&&target;k++,target=target.parentElement){var role=(target.getAttribute('role')||'').toLowerCase();"
-                + "if(target.tagName==='BUTTON'||role==='button'||role==='menuitem'||target.hasAttribute('onclick')||target.hasAttribute('tabindex')||getComputedStyle(target).cursor==='pointer'){score=10-k;break;}}"
-                + "target=target||e;hits.push({e:target,score:score,area:rect.width*rect.height});}}}"
+                + "var tw=target.ownerDocument.defaultView;"
+                + "if(target.tagName==='BUTTON'||role==='button'||role==='menuitem'||target.hasAttribute('onclick')||target.hasAttribute('tabindex')||(tw&&tw.getComputedStyle(target).cursor==='pointer')){score=10-k;break;}}"
+                + "target=target||e;var tr=target.getBoundingClientRect();hits.push({e:target,score:score,area:tr.width*tr.height});}}}"
                 + "if(!hits.length)return JSON.stringify({ok:false,reason:'photo-option-not-found',roots:seen.size});"
                 + "hits.sort((a,b)=>b.score-a.score||b.area-a.area);var target=hits[0].e;"
                 + "try{target.click();return JSON.stringify({ok:true,tag:target.tagName,role:target.getAttribute('role'),text:(target.innerText||target.textContent||'').trim().slice(0,80),roots:seen.size});}"
@@ -411,11 +413,11 @@ public final class AliceBrowserPanel extends LinearLayout {
                 progress("Пункт «Фото» нажат. Жду штатный запрос файла Alice…");
                 main.postDelayed(() -> triggerAliceFileInputFallback("after_photo_menu"), 1100L);
             } else {
-                progress("Не нашла пункт «Фото» в меню Alice. Проверяю штатное поле загрузки…");
+                progress("Пункт «Фото» не найден в меню. Проверяю штатное поле загрузки Alice…");
                 main.postDelayed(() -> triggerAliceFileInputFallback("photo_menu_not_found"), 350L);
             }
-            // Success is confirmed only when WebChromeClient receives Alice's actual
-            // file-chooser request and returns the selected content URI.
+            // Do not report success merely because DOM.click() returned. The selected
+            // URI must be consumed by onShowFileChooser or the pending callback above.
             main.postDelayed(() -> {
                 if (!destroyed && automationUploadStarted && queuedAutomationImage != null
                         && pendingFileCallback == null) {
@@ -435,10 +437,9 @@ public final class AliceBrowserPanel extends LinearLayout {
         String js = "(function(){"
                 + "var roots=[document],seen=new Set(),inputs=[];"
                 + "while(roots.length){var root=roots.shift();if(!root||seen.has(root))continue;seen.add(root);"
-                + "var found=root.querySelectorAll('input[type=file]:not(:disabled)');"
-                + "for(var i=0;i<found.length;i++)inputs.push(found[i]);"
-                + "var all=root.querySelectorAll('*');for(var j=0;j<all.length;j++){if(all[j].shadowRoot)roots.push(all[j].shadowRoot)}"
-                + "var frames=root.querySelectorAll('iframe');for(var k=0;k<frames.length;k++){try{if(frames[k].contentDocument)roots.push(frames[k].contentDocument)}catch(ignore){}}}"
+                + "var frames=root.querySelectorAll('iframe');for(var k=0;k<frames.length;k++){try{if(frames[k].contentDocument)roots.push(frames[k].contentDocument)}catch(ignore){}}"
+                + "var found=root.querySelectorAll('input[type=file]:not(:disabled)');for(var i=0;i<found.length;i++)inputs.push(found[i]);"
+                + "var all=root.querySelectorAll('*');for(var j=0;j<all.length;j++){if(all[j].shadowRoot)roots.push(all[j].shadowRoot)}}"
                 + "var input=inputs.find(e=>/image|\\*/i.test(e.accept||''))||inputs[0];"
                 + "if(!input)return JSON.stringify({ok:false,reason:'file-input-not-found',roots:seen.size});"
                 + "try{input.click();return JSON.stringify({ok:true,accept:input.accept||'',count:inputs.length});}"
@@ -448,9 +449,9 @@ public final class AliceBrowserPanel extends LinearLayout {
             Log.i(TAG, "Alice native chooser fallback (" + source + "): " + raw);
             if (raw == null || raw.contains("file-input-not-found")
                     || raw.contains("file-input-click-failed")) {
-                progress("Alice пока не вызвала окно передачи файла. Фото осталось в ASTRA.");
+                progress("Не удалось вызвать штатное поле файла Alice. Фото осталось в ASTRA.");
             } else {
-                progress("Вызвала штатное поле файла Alice. Ожидаю системный запрос загрузки…");
+                progress("Вызвала штатное поле файла Alice. Ожидаю запрос загрузки…");
             }
         });
     }
@@ -544,15 +545,37 @@ public final class AliceBrowserPanel extends LinearLayout {
             progress("Не удалось принять фото из ASTRA Gallery: задание Alice уже остановлено.");
             return;
         }
-        // Keep the original content URI until Alice's own HTML file input asks WebView
-        // for a file. Do not synthesize File/DataTransfer: Alice must own the upload flow.
         queuedAutomationImage = image;
-        Log.i(TAG, "ASTRA Gallery URI queued for Alice native file chooser: mime="
+        Log.i(TAG, "ASTRA Gallery URI queued for Alice: mime="
                 + host.getContentResolver().getType(image));
-        progress("Фото выбрано. Нажимаю пункт «Фото» в меню Alice…");
         main.post(() -> {
             if (destroyed || webView == null || !automationUploadStarted
                     || queuedAutomationImage == null) return;
+
+            // Case 1: Alice already called WebChromeClient.onShowFileChooser before
+            // the Gallery card appeared. Complete that exact pending callback.
+            if (pendingFileCallback != null) {
+                ValueCallback<Uri[]> callback = pendingFileCallback;
+                pendingFileCallback = null;
+                try {
+                    callback.onReceiveValue(new Uri[]{queuedAutomationImage});
+                    queuedAutomationImage = null;
+                    Log.i(TAG, "Selected ASTRA Gallery URI delivered to Alice's pending file chooser");
+                    progress("Alice получила фото через штатный запрос файла. Проверяю предпросмотр…");
+                    main.postDelayed(() -> verifyImageAndContinue(), 1800L);
+                } catch (Exception e) {
+                    Log.e(TAG, "Pending Alice file chooser rejected ASTRA Gallery URI", e);
+                    queuedAutomationImage = null;
+                    queuedAutomationPrompt = null;
+                    automationUploadStarted = false;
+                    progress("Alice не смогла принять выбранное фото: " + e.getClass().getSimpleName());
+                }
+                return;
+            }
+
+            // Case 2: Alice displayed its own Camera / Photo / Files sheet first.
+            // Click its Photo item, then let WebChromeClient receive the real file request.
+            progress("Фото выбрано. Нажимаю пункт «Фото» в меню Alice…");
             clickPhotoMenuOption();
         });
     }
