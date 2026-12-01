@@ -263,7 +263,7 @@ public class ChatActivity extends Activity {
         // Alice gets its own attached, measured WebView layer behind the chat.
         // Unlike GONE/INVISIBLE, alpha=0 preserves layout and WebView interaction.
         aliceWorkerHost = new FrameLayout(this);
-        aliceWorkerHost.setAlpha(0f);
+        aliceWorkerHost.setAlpha(1f);
         aliceWorkerHost.setClickable(false);
         aliceWorkerHost.setFocusable(false);
         frame.addView(aliceWorkerHost, new FrameLayout.LayoutParams(-1, -1));
