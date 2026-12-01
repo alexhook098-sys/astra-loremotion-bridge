@@ -1261,6 +1261,7 @@ public class ChatActivity extends Activity {
             overlayHost.addView(aliceBrowserPanel, new FrameLayout.LayoutParams(-1, -1));
         }
         aliceBrowserPanel.setVisibility(View.VISIBLE);
+        aliceBrowserPanel.setAlpha(1f);
         aliceBrowserPanel.bringToFront();
         aliceBrowserPanel.onHostResume();
         android.util.Log.i("ASTRA-ALICE", "Manual Alice panel shown; WebView retained in ChatActivity");
