@@ -416,8 +416,9 @@ public final class AliceBrowserPanel extends LinearLayout {
                             : parsed instanceof JSONObject ? (JSONObject) parsed : null;
                 } catch (Exception e) { Log.w(TAG, "Alice Photo target parse failed: " + raw, e); }
                 if (found == null || !found.optBoolean("ok", false)) {
-                    Log.w(TAG, "Alice Photo DOM target not found: " + raw);
-                    progress("Не удалось найти элемент «Фото» внутри страницы Alice. Никакое нажатие не симулировалось.");
+                    Log.w(TAG, "Alice Photo DOM target not found; checking whether the photo is already attached: " + raw);
+                    progress("Пункт меню Alice не найден. Проверяю, не прикрепилось ли фото уже…");
+                    main.postDelayed(() -> continueIfPhotoAlreadyAttached(), 900L);
                     return;
                 }
                 int width=webView.getWidth(), height=webView.getHeight();
@@ -457,6 +458,34 @@ public final class AliceBrowserPanel extends LinearLayout {
                 },75L);
             });
         },180L);
+    }
+
+    /**
+     * Alice may open Android's native Photo Picker from its own sheet. In that flow
+     * the Photo item is outside the WebView DOM, but the selected image can already
+     * appear in Alice's composer when control returns to ASTRA. Confirm that state
+     * before continuing; never infer success from the picker closing alone.
+     */
+    private void continueIfPhotoAlreadyAttached() {
+        if (destroyed || webView == null || queuedAutomationPrompt == null || !automationUploadStarted) return;
+        String js = "(function(){"
+                + "var vis=e=>!!(e&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&getComputedStyle(e).display!=='none');"
+                + "var fields=[...document.querySelectorAll('textarea,input:not([type=file]),[contenteditable=true],[role=textbox]')].filter(vis);"
+                + "for(var f of fields){var p=f;for(var i=0;i<9&&p;i++,p=p.parentElement){"
+                + "var imgs=[...p.querySelectorAll('img,video,canvas')].filter(e=>{var r=e.getBoundingClientRect();return vis(e)&&r.width>36&&r.height>36&&(e.currentSrc||e.src||e.tagName==='CANVAS'||e.tagName==='VIDEO')});"
+                + "if(imgs.length)return JSON.stringify({ok:true,images:imgs.length,field:f.tagName,placeholder:f.getAttribute('placeholder')||''});}}"
+                + "return JSON.stringify({ok:false,fields:fields.length});})()";
+        webView.evaluateJavascript(js, raw -> {
+            Log.i(TAG, "Alice attached-photo probe: " + raw);
+            boolean attached = raw != null && raw.contains("\\\"ok\\\":true");
+            if (attached) {
+                progress("Фото уже прикреплено в Alice. Продолжаю с промптом…");
+                main.postDelayed(() -> verifyImageAndContinue(), 350L);
+            } else {
+                progress("Фото пока не подтверждено в поле Alice. Оставила задание активным — ничего не отправляю вслепую.");
+                Log.w(TAG, "No composer image preview confirmed; automation remains pending");
+            }
+        });
     }
 
     private void verifyImageAndContinue() {
