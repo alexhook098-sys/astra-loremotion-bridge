@@ -62,7 +62,6 @@ public final class AliceBrowserPanel extends LinearLayout {
     private Uri queuedAutomationImage;
     private String queuedAutomationPrompt;
     private boolean automationUploadStarted;
-    private int photoMenuRetryCount;
 
     private final Runnable monitor = new Runnable() {
         @Override public void run() {
@@ -164,13 +163,23 @@ public final class AliceBrowserPanel extends LinearLayout {
                 if (pendingFileCallback != null) {
                     try { pendingFileCallback.onReceiveValue(null); } catch (Exception ignored) {}
                 }
-                if (queuedAutomationImage != null) {
+                if (queuedAutomationImage != null && automationUploadStarted
+                        && queuedAutomationPrompt != null) {
                     Uri image = queuedAutomationImage;
-                    queuedAutomationImage = null;
-                    callback.onReceiveValue(new Uri[]{image});
-                    Log.i(TAG, "Automation image supplied directly to Alice file chooser");
-                    progress("Изображение передано; проверяю миниатюру…");
-                    main.postDelayed(() -> verifyImageAndContinue(), 1800L);
+                    try {
+                        callback.onReceiveValue(new Uri[]{image});
+                        queuedAutomationImage = null;
+                        Log.i(TAG, "ASTRA Gallery content URI delivered through Alice's native WebView file chooser");
+                        progress("Alice запросила файл и получила выбранное фото. Проверяю предпросмотр…");
+                        main.postDelayed(() -> verifyImageAndContinue(), 1800L);
+                    } catch (Exception e) {
+                        Log.e(TAG, "Alice file chooser rejected selected content URI", e);
+                        queuedAutomationImage = null;
+                        queuedAutomationPrompt = null;
+                        automationUploadStarted = false;
+                        try { callback.onReceiveValue(null); } catch (Exception ignored) {}
+                        progress("Не удалось передать фото в штатный загрузчик Alice: " + e.getClass().getSimpleName());
+                    }
                     return true;
                 }
                 if (automationUploadStarted && queuedAutomationPrompt != null
@@ -367,65 +376,82 @@ public final class AliceBrowserPanel extends LinearLayout {
     private void clickPhotoMenuOption() {
         if (destroyed || webView == null || !automationUploadStarted || queuedAutomationImage == null) return;
         String js = "(function(){"
-                + "var roots=[document], seen=new Set(), hits=[];"
+                + "var roots=[document],seen=new Set(),hits=[];"
                 + "while(roots.length){var root=roots.shift();if(!root||seen.has(root))continue;seen.add(root);"
+                + "var doc=root.nodeType===9?root:root.ownerDocument,win=doc&&doc.defaultView?doc.defaultView:window;"
+                + "var frames=root.querySelectorAll('iframe');for(var j=0;j<frames.length;j++){try{if(frames[j].contentDocument)roots.push(frames[j].contentDocument)}catch(ignore){}}"
                 + "var all=root.querySelectorAll('*');for(var i=0;i<all.length;i++){var e=all[i];"
                 + "if(e.shadowRoot)roots.push(e.shadowRoot);"
-                + "var st=getComputedStyle(e),r=e.getBoundingClientRect();"
-                + "if(!r.width||!r.height||st.display==='none'||st.visibility==='hidden')continue;"
+                + "var rect=e.getBoundingClientRect(),st=win.getComputedStyle(e);"
+                + "if(!rect.width||!rect.height||st.display==='none'||st.visibility==='hidden')continue;"
                 + "var label=(e.innerText||e.getAttribute('aria-label')||e.textContent||'').replace(/\\s+/g,' ').trim().toLowerCase();"
-                + "if(label==='фото'||label==='photo'){"
-                + "var t=e,score=0;for(var k=0;k<6&&t;k++,t=t.parentElement){"
-                + "var role=(t.getAttribute('role')||'').toLowerCase();"
-                + "if(t.tagName==='BUTTON'||role==='button'||role==='menuitem'||t.hasAttribute('onclick')||t.hasAttribute('tabindex')||getComputedStyle(t).cursor==='pointer'){e=t;score=10-k;break;}}"
-                + "hits.push({e:e,score:score,area:r.width*r.height});}}}"
+                + "if(label==='фото'||label==='photo'){var target=e,score=0;"
+                + "for(var k=0;k<6&&target;k++,target=target.parentElement){var role=(target.getAttribute('role')||'').toLowerCase();"
+                + "var tw=target.ownerDocument.defaultView;"
+                + "if(target.tagName==='BUTTON'||role==='button'||role==='menuitem'||target.hasAttribute('onclick')||target.hasAttribute('tabindex')||(tw&&tw.getComputedStyle(target).cursor==='pointer')){score=10-k;break;}}"
+                + "target=target||e;var tr=target.getBoundingClientRect();hits.push({e:target,score:score,area:tr.width*tr.height});}}}"
                 + "if(!hits.length)return JSON.stringify({ok:false,reason:'photo-option-not-found',roots:seen.size});"
                 + "hits.sort((a,b)=>b.score-a.score||b.area-a.area);var target=hits[0].e;"
                 + "try{target.click();return JSON.stringify({ok:true,tag:target.tagName,role:target.getAttribute('role'),text:(target.innerText||target.textContent||'').trim().slice(0,80),roots:seen.size});}"
-                + "catch(err){return JSON.stringify({ok:false,reason:String(err),roots:seen.size});}"
+                + "catch(err){return JSON.stringify({ok:false,reason:'photo-click-failed',detail:String(err),roots:seen.size});}"
                 + "})()";
         webView.evaluateJavascript(js, raw -> {
-            Log.i(TAG, "Alice Photo menu deep action: " + raw);
-            if (raw != null && raw.contains("\\\"ok\\\":true")) {
-                progress("Пункт «Фото» выбран. Проверяю настоящий запрос файла Alice…");
-                // Some Alice upload-sheet versions acknowledge the Photo menu click but
-                // do not activate their hidden file input. If WebChromeClient has not
-                // received onShowFileChooser, trigger the page's image input once as a
-                // controlled fallback. onShowFileChooser consumes queuedAutomationImage.
-                main.postDelayed(() -> {
-                    if (destroyed || !automationUploadStarted || queuedAutomationImage == null
-                            || pendingFileCallback != null || webView == null) return;
-                    String fallback = "(function(){"
-                            + "var xs=[...document.querySelectorAll('input[type=file]')].filter(e=>!e.disabled);"
-                            + "if(!xs.length)return 'ASTRA_NO_FILE_INPUT';"
-                            + "var f=xs.find(e=>/image|\\\\*/i.test(e.accept||''))||xs[0];"
-                            + "try{f.click();return 'ASTRA_FILE_INPUT_FALLBACK:'+String(f.accept||'');}"
-                            + "catch(err){return 'ASTRA_FILE_INPUT_FALLBACK_ERROR:'+String(err)}"
-                            + "})()";
-                    webView.evaluateJavascript(fallback, result -> {
-                        Log.i(TAG, "Alice file-input fallback: " + result);
-                        if (result != null && result.contains("ASTRA_FILE_INPUT_FALLBACK:")) {
-                            progress("Запрос файла Alice повторно вызван через поле изображения…");
-                        } else {
-                            progress("Alice не открыла запрос файла; исходное фото пока сохранено в ASTRA.");
-                        }
-                    });
-                }, 850L);
-                main.postDelayed(() -> {
-                    if (!destroyed && automationUploadStarted && queuedAutomationImage != null
-                            && pendingFileCallback == null) {
-                        progress("Alice не запросила файл после двух проверенных способов. Фото сохранено; генерацию не запускаю.");
-                        queuedAutomationImage = null;
-                        queuedAutomationPrompt = null;
-                        automationUploadStarted = false;
-                    }
-                }, 15000L);
+            boolean clicked = false;
+            String detail = raw == null ? "empty_result" : raw;
+            try {
+                Object parsed = new org.json.JSONTokener(raw).nextValue();
+                JSONObject result = parsed instanceof String
+                        ? new JSONObject((String) parsed)
+                        : parsed instanceof JSONObject ? (JSONObject) parsed : new JSONObject();
+                clicked = result.optBoolean("ok", false);
+                detail = result.toString();
+            } catch (Exception e) {
+                Log.w(TAG, "Could not parse Alice Photo menu result: " + raw, e);
+            }
+            Log.i(TAG, "Alice Photo menu action: clicked=" + clicked + " result=" + detail);
+            if (clicked) {
+                progress("Пункт «Фото» нажат. Жду штатный запрос файла Alice…");
+                main.postDelayed(() -> triggerAliceFileInputFallback("after_photo_menu"), 1100L);
             } else {
-                progress("Не удалось выбрать пункт «Фото» одним нажатием. Фото сохранено в ASTRA.");
-                Log.w(TAG, "Single Photo menu action failed: " + raw);
-                queuedAutomationImage = null;
-                queuedAutomationPrompt = null;
-                automationUploadStarted = false;
+                progress("Пункт «Фото» не найден в меню. Проверяю штатное поле загрузки Alice…");
+                main.postDelayed(() -> triggerAliceFileInputFallback("photo_menu_not_found"), 350L);
+            }
+            // Do not report success merely because DOM.click() returned. The selected
+            // URI must be consumed by onShowFileChooser or the pending callback above.
+            main.postDelayed(() -> {
+                if (!destroyed && automationUploadStarted && queuedAutomationImage != null
+                        && pendingFileCallback == null) {
+                    progress("Alice не запросила файл после выбора «Фото». Снимок сохранён в ASTRA; генерацию не запускаю.");
+                    Log.w(TAG, "Alice file chooser was not requested after Photo menu action");
+                    queuedAutomationImage = null;
+                    queuedAutomationPrompt = null;
+                    automationUploadStarted = false;
+                }
+            }, 18000L);
+        });
+    }
+
+    private void triggerAliceFileInputFallback(String source) {
+        if (destroyed || webView == null || !automationUploadStarted
+                || queuedAutomationImage == null || pendingFileCallback != null) return;
+        String js = "(function(){"
+                + "var roots=[document],seen=new Set(),inputs=[];"
+                + "while(roots.length){var root=roots.shift();if(!root||seen.has(root))continue;seen.add(root);"
+                + "var frames=root.querySelectorAll('iframe');for(var k=0;k<frames.length;k++){try{if(frames[k].contentDocument)roots.push(frames[k].contentDocument)}catch(ignore){}}"
+                + "var found=root.querySelectorAll('input[type=file]:not(:disabled)');for(var i=0;i<found.length;i++)inputs.push(found[i]);"
+                + "var all=root.querySelectorAll('*');for(var j=0;j<all.length;j++){if(all[j].shadowRoot)roots.push(all[j].shadowRoot)}}"
+                + "var input=inputs.find(e=>/image|\\*/i.test(e.accept||''))||inputs[0];"
+                + "if(!input)return JSON.stringify({ok:false,reason:'file-input-not-found',roots:seen.size});"
+                + "try{input.click();return JSON.stringify({ok:true,accept:input.accept||'',count:inputs.length});}"
+                + "catch(e){return JSON.stringify({ok:false,reason:'file-input-click-failed',detail:String(e)});}"
+                + "})()";
+        webView.evaluateJavascript(js, raw -> {
+            Log.i(TAG, "Alice native chooser fallback (" + source + "): " + raw);
+            if (raw == null || raw.contains("file-input-not-found")
+                    || raw.contains("file-input-click-failed")) {
+                progress("Не удалось вызвать штатное поле файла Alice. Фото осталось в ASTRA.");
+            } else {
+                progress("Вызвала штатное поле файла Alice. Ожидаю запрос загрузки…");
             }
         });
     }
@@ -520,33 +546,38 @@ public final class AliceBrowserPanel extends LinearLayout {
             return;
         }
         queuedAutomationImage = image;
-        photoMenuRetryCount = 0;
-        // Most important handoff: Alice has already opened its HTML file chooser
-        // before ASTRA displayed Gallery. Deliver the selected URI to that exact
-        // pending callback instead of clicking the website's Photo menu again.
-        if (pendingFileCallback != null) {
-            ValueCallback<Uri[]> callback = pendingFileCallback;
-            pendingFileCallback = null;
-            callback.onReceiveValue(new Uri[]{image});
-            queuedAutomationImage = null;
-            progress("Фото передано в ожидающий запрос Alice. Проверяю миниатюру…");
-            main.postDelayed(() -> verifyImageAndContinue(), 1800L);
-            Log.i(TAG, "ASTRA Gallery URI delivered to the already-pending Alice chooser");
-            return;
-        }
-        progress("Фото выбрано в ASTRA Gallery. Выбираю источник «Фото» в Alice один раз…");
-        // Only if Alice has not yet requested a file do we select Photo once.
-        main.postDelayed(() -> clickPhotoMenuOption(), 250L);
-        main.postDelayed(() -> {
-            if (!destroyed && automationUploadStarted && queuedAutomationImage != null
-                    && pendingFileCallback == null) {
-                progress("Alice не запросила файл после одного нажатия «Фото». Фото сохранено; генерацию не запускаю.");
-                queuedAutomationImage = null;
-                queuedAutomationPrompt = null;
-                automationUploadStarted = false;
-                Log.w(TAG, "Single Photo menu click did not produce onShowFileChooser");
+        Log.i(TAG, "ASTRA Gallery URI queued for Alice: mime="
+                + host.getContentResolver().getType(image));
+        main.post(() -> {
+            if (destroyed || webView == null || !automationUploadStarted
+                    || queuedAutomationImage == null) return;
+
+            // Case 1: Alice already called WebChromeClient.onShowFileChooser before
+            // the Gallery card appeared. Complete that exact pending callback.
+            if (pendingFileCallback != null) {
+                ValueCallback<Uri[]> callback = pendingFileCallback;
+                pendingFileCallback = null;
+                try {
+                    callback.onReceiveValue(new Uri[]{queuedAutomationImage});
+                    queuedAutomationImage = null;
+                    Log.i(TAG, "Selected ASTRA Gallery URI delivered to Alice's pending file chooser");
+                    progress("Alice получила фото через штатный запрос файла. Проверяю предпросмотр…");
+                    main.postDelayed(() -> verifyImageAndContinue(), 1800L);
+                } catch (Exception e) {
+                    Log.e(TAG, "Pending Alice file chooser rejected ASTRA Gallery URI", e);
+                    queuedAutomationImage = null;
+                    queuedAutomationPrompt = null;
+                    automationUploadStarted = false;
+                    progress("Alice не смогла принять выбранное фото: " + e.getClass().getSimpleName());
+                }
+                return;
             }
-        }, 10000L);
+
+            // Case 2: Alice displayed its own Camera / Photo / Files sheet first.
+            // Click its Photo item, then let WebChromeClient receive the real file request.
+            progress("Фото выбрано. Нажимаю пункт «Фото» в меню Alice…");
+            clickPhotoMenuOption();
+        });
     }
 
     public void provideFileToAlice(Uri image, String prompt) {
