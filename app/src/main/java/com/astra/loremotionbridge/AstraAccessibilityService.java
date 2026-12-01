@@ -165,6 +165,72 @@ public class AstraAccessibilityService extends AccessibilityService {
                 esc(packageName) + "\",\"hint\":\"Open the target app, wait for its UI to load, then return to ASTRA and retry.\"}";
     }
 
+    // Generic package-scoped actions. Cached snapshots are intentionally read-only.
+    private static AccessibilityNodeInfo findInPackage(AccessibilityNodeInfo n, String q, boolean editableOnly) {
+        if (n == null) return null;
+        String query = q == null ? "" : q.trim().toLowerCase();
+        String text = n.getText() == null ? "" : n.getText().toString().toLowerCase();
+        String desc = n.getContentDescription() == null ? "" : n.getContentDescription().toString().toLowerCase();
+        String hint = n.getHintText() == null ? "" : n.getHintText().toString().toLowerCase();
+        String id = n.getViewIdResourceName() == null ? "" : n.getViewIdResourceName().toLowerCase();
+        boolean matches = query.isEmpty() || text.contains(query) || desc.contains(query) || hint.contains(query) || id.contains(query);
+        if (matches && (!editableOnly || n.isEditable())) return AccessibilityNodeInfo.obtain(n);
+        for (int i = 0; i < n.getChildCount(); i++) {
+            AccessibilityNodeInfo child = n.getChild(i);
+            AccessibilityNodeInfo hit = child == null ? null : findInPackage(child, query, editableOnly);
+            if (child != null) child.recycle();
+            if (hit != null) return hit;
+        }
+        return null;
+    }
+
+    public static String findInfoForPackage(String packageName, String query) {
+        AccessibilityNodeInfo root = rootForPackage(packageName);
+        if (root == null) return "{\"ok\":false,\"error\":\"target app has no live window\",\"readOnlySnapshotAvailable\":"
+                + (EVENT_SNAPSHOTS.containsKey(packageName) ? "true" : "false") + "}";
+        AccessibilityNodeInfo node = findInPackage(root, query, false);
+        root.recycle();
+        if (node == null) return "{\"ok\":true,\"found\":false}";
+        Rect b = new Rect(); node.getBoundsInScreen(b);
+        String result = "{\"ok\":true,\"found\":true,\"text\":\"" + esc(node.getText())
+                + "\",\"description\":\"" + esc(node.getContentDescription())
+                + "\",\"hint\":\"" + esc(node.getHintText())
+                + "\",\"id\":\"" + esc(node.getViewIdResourceName())
+                + "\",\"class\":\"" + esc(node.getClassName())
+                + "\",\"editable\":" + node.isEditable() + ",\"clickable\":" + node.isClickable()
+                + ",\"bounds\":\"" + esc(b.toShortString()) + "\"}";
+        node.recycle();
+        return result;
+    }
+
+    public static String typeInfoForPackage(String packageName, String field, String value) {
+        AccessibilityNodeInfo root = rootForPackage(packageName);
+        if (root == null) return "{\"ok\":false,\"error\":\"target app has no live window\"}";
+        AccessibilityNodeInfo node = findInPackage(root, field, true);
+        root.recycle();
+        if (node == null) return "{\"ok\":true,\"found\":false,\"typed\":false}";
+        Bundle args = new Bundle();
+        args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value == null ? "" : value);
+        boolean typed = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+        String result = "{\"ok\":true,\"found\":true,\"typed\":" + typed
+                + ",\"class\":\"" + esc(node.getClassName()) + "\",\"text\":\"" + esc(node.getText()) + "\"}";
+        node.recycle();
+        return result;
+    }
+
+    public static String clickInfoForPackage(String packageName, String query) {
+        AccessibilityNodeInfo root = rootForPackage(packageName);
+        if (root == null) return "{\"ok\":false,\"error\":\"target app has no live window\"}";
+        AccessibilityNodeInfo node = findInPackage(root, query, false);
+        root.recycle();
+        if (node == null) return "{\"ok\":true,\"found\":false,\"clicked\":false}";
+        boolean clicked = clickNode(node);
+        String result = "{\"ok\":true,\"found\":true,\"clicked\":" + clicked
+                + ",\"text\":\"" + esc(node.getText()) + "\",\"class\":\"" + esc(node.getClassName()) + "\"}";
+        node.recycle();
+        return result;
+    }
+
     public static String dump() {
         AccessibilityNodeInfo r = root();
         if (r == null) return "{\"error\":\"accessibility service is not connected or no active window\"}";
