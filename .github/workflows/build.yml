@@ -24,7 +24,7 @@ on:
       - fix/alice-gallery-filechooser-686
       - fix/alice-photo-menu-native-handoff
       - fix/alice-photo-native-touch
-      - fix/alice-single-sequence-automation # retry after transient dependency download failure
+      - fix/alice-single-sequence-automation # hidden Alice preview and rendering fix
       - fix/alice-direct-chat-file-injection
 
 jobs:
