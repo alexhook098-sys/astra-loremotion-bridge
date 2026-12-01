@@ -58,11 +58,33 @@ public class AstraAccessibilityService extends AccessibilityService {
         super.onDestroy();
     }
 
-    private static void appendSnapshot(AccessibilityNodeInfo node, StringBuilder out,
+    private static void appendSnapshot(AccessibilityNodeInfo n, StringBuilder out,
                                        int depth, int[] count) {
-        if (node == null || depth > SNAPSHOT_MAX_DEPTH || count[0] >= SNAPSHOT_MAX_NODES) return;
+        if (n == null || depth > SNAPSHOT_MAX_DEPTH || count[0] >= SNAPSHOT_MAX_NODES) {
+            out.append("null");
+            return;
+        }
         count[0]++;
-        append(node, out, depth);
+        indent(out, depth);
+        out.append("{\"class\":\"").append(esc(n.getClassName()))
+           .append("\",\"text\":\"").append(esc(n.getText()))
+           .append("\",\"desc\":\"").append(esc(n.getContentDescription()))
+           .append("\",\"hint\":\"").append(esc(n.getHintText()))
+           .append("\",\"id\":\"").append(esc(n.getViewIdResourceName()))
+           .append("\",\"editable\":").append(n.isEditable())
+           .append(",\"clickable\":").append(n.isClickable())
+           .append(",\"bounds\":\"");
+        Rect bounds = new Rect();
+        n.getBoundsInScreen(bounds);
+        out.append(esc(bounds.toShortString())).append("\",\"children\":[");
+        int childCount = n.getChildCount();
+        for (int i = 0; i < childCount && count[0] < SNAPSHOT_MAX_NODES; i++) {
+            if (i > 0) out.append(",");
+            AccessibilityNodeInfo child = n.getChild(i);
+            appendSnapshot(child, out, depth + 1, count);
+            if (child != null) child.recycle();
+        }
+        out.append("]}");
     }
     @Override public void onInterrupt() {
         // Temporary interruption does not mean that the service is disconnected.
@@ -112,12 +134,25 @@ public class AstraAccessibilityService extends AccessibilityService {
     }
 
     public static String dumpForPackage(String packageName) {
+        if (packageName == null || packageName.trim().isEmpty())
+            return "{\"ok\":false,\"error\":\"package is required\"}";
         AccessibilityNodeInfo r = rootForPackage(packageName);
-        if (r == null) return "{\"ok\":false,\"error\":\"no accessible window for requested package\",\"package\":\"" + esc(packageName) + "\"}";
-        StringBuilder out = new StringBuilder();
-        append(r, out, 0);
-        r.recycle();
-        return out.toString();
+        if (r != null) {
+            StringBuilder out = new StringBuilder();
+            append(r, out, 0);
+            r.recycle();
+            return "{\"ok\":true,\"source\":\"live_window\",\"package\":\"" +
+                    esc(packageName) + "\",\"tree\":" + out + "}";
+        }
+        String cached = EVENT_SNAPSHOTS.get(packageName);
+        if (cached != null) {
+            Long capturedAt = SNAPSHOT_TIMES.get(packageName);
+            return "{\"ok\":true,\"source\":\"event_snapshot\",\"cached\":true,\"capturedAt\":" +
+                    (capturedAt == null ? 0 : capturedAt) + ",\"package\":\"" +
+                    esc(packageName) + "\",\"tree\":" + cached + "}";
+        }
+        return "{\"ok\":false,\"error\":\"no live window or event snapshot for requested package\",\"package\":\"" +
+                esc(packageName) + "\",\"hint\":\"Open the target app, wait for its UI to load, then return to ASTRA and retry.\"}";
     }
 
     public static String dump() {
