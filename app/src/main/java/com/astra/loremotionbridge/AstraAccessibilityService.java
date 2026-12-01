@@ -203,8 +203,12 @@ public class AstraAccessibilityService extends AccessibilityService {
     }
 
     private boolean tapFeedCreateButton(AccessibilityNodeInfo root) {
-        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
-        AccessibilityNodeInfo button = findBottomCenterAction(root, dm.widthPixels, dm.heightPixels);
+        Rect rootBounds = new Rect();
+        root.getBoundsInScreen(rootBounds);
+        int screenW = rootBounds.width();
+        int screenH = rootBounds.height();
+        if (screenW <= 0 || screenH <= 0) return false;
+        AccessibilityNodeInfo button = findBottomCenterAction(root, screenW, screenH);
         if (button == null) return false;
         boolean clicked = clickNode(button);
         button.recycle();
