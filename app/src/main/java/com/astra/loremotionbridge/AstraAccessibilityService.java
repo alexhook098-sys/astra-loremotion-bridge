@@ -15,6 +15,12 @@ public class AstraAccessibilityService extends AccessibilityService {
             new java.util.concurrent.ConcurrentHashMap<>();
     private static final int SNAPSHOT_MAX_NODES = 1200;
     private static final int SNAPSHOT_MAX_DEPTH = 24;
+    private static volatile PendingType pendingType;
+    private static volatile String lastQueuedActionResult = "{\\"ok\\":false,\\"status\\":\\"idle\\"}";
+    private static final class PendingType {
+        final String packageName, field, value;
+        PendingType(String p, String f, String v) { packageName=p; field=f; value=v; }
+    }
 
     @Override public void onServiceConnected() {
         super.onServiceConnected();
@@ -39,6 +45,20 @@ public class AstraAccessibilityService extends AccessibilityService {
                         if (tree.length() > 0) {
                             EVENT_SNAPSHOTS.put(pkg, tree.toString());
                             SNAPSHOT_TIMES.put(pkg, System.currentTimeMillis());
+                        }
+                        PendingType pending = pendingType;
+                        if (pending != null && pending.packageName.equals(pkg)) {
+                            AccessibilityNodeInfo edit = findInPackage(root, pending.field, true);
+                            if (edit != null) {
+                                Bundle args = new Bundle();
+                                args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, pending.value);
+                                boolean typed = edit.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+                                lastQueuedActionResult = "{\\"ok\\":true,\\"status\\":\\"completed\\",\\"typed\\":" + typed
+                                        + ",\\"package\\":\\"" + esc(pkg) + "\\",\\"field\\":\\"" + esc(pending.field)
+                                        + "\\",\\"text\\":\\"" + esc(edit.getText()) + "\\"}";
+                                edit.recycle();
+                                pendingType = null;
+                            }
                         }
                         root.recycle();
                         window.recycle();
@@ -142,6 +162,27 @@ public class AstraAccessibilityService extends AccessibilityService {
         }
         return match;
     }
+
+    // Queue a text action, then launch the target app. The action runs only when a live
+    // accessibility event from that package supplies a real editable node.
+    public static String launchAndType(String packageName, String field, String value) {
+        if (instance == null) return "{\\"ok\\":false,\\"error\\":\\"accessibility service is not connected\\"}";
+        if (packageName == null || packageName.trim().isEmpty()) return "{\\"ok\\":false,\\"error\\":\\"package is required\\"}";
+        pendingType = new PendingType(packageName.trim(), field == null ? "" : field, value == null ? "" : value);
+        lastQueuedActionResult = "{\\"ok\\":true,\\"status\\":\\"queued\\",\\"package\\":\\"" + esc(packageName.trim()) + "\\"}";
+        try {
+            android.content.Intent launch = instance.getPackageManager().getLaunchIntentForPackage(packageName.trim());
+            if (launch == null) { pendingType = null; return "{\\"ok\\":false,\\"error\\":\\"launch intent not found\\"}"; }
+            launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            instance.startActivity(launch);
+            return lastQueuedActionResult;
+        } catch (Exception e) {
+            pendingType = null;
+            return "{\\"ok\\":false,\\"error\\":\\"" + esc(e.getMessage()) + "\\"}";
+        }
+    }
+
+    public static String queuedActionStatus() { return lastQueuedActionResult; }
 
     public static String dumpForPackage(String packageName) {
         if (packageName == null || packageName.trim().isEmpty())
