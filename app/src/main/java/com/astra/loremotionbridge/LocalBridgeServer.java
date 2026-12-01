@@ -444,6 +444,9 @@ public class LocalBridgeServer {
             if ("/health".equals(p)) return running
                     ? "{\"ok\":true,\"service\":\"astra-browser-bridge\",\"port\":18765,\"running\":true}"
                     : "{\"ok\":false,\"service\":\"astra-browser-bridge\",\"port\":18765,\"running\":false,\"error\":\"" + esc(lastError) + "\"}";
+            if ("/app/launch-and-type".equals(p)) return AppControlController.launchAndType(
+                    m.getOrDefault("package", ""), m.getOrDefault("field", ""), m.getOrDefault("value", ""));
+            if ("/app/action-status".equals(p)) return AppControlController.actionStatus();
             if ("/app/find".equals(p)) return AppControlController.find(
                     m.getOrDefault("package", ""), m.getOrDefault("query", ""));
             if ("/app/type".equals(p)) return AppControlController.type(
