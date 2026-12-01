@@ -17,6 +17,24 @@ public final class AppControlController {
                 + "\",\"tree\":" + tree + "}";
     }
 
+    public static String find(String packageName, String query) {
+        if (packageName == null || packageName.trim().isEmpty())
+            return "{\"ok\":false,\"error\":\"package is required\"}";
+        return AstraAccessibilityService.findInfoForPackage(packageName.trim(), query);
+    }
+
+    public static String type(String packageName, String field, String value) {
+        if (packageName == null || packageName.trim().isEmpty())
+            return "{\"ok\":false,\"error\":\"package is required\"}";
+        return AstraAccessibilityService.typeInfoForPackage(packageName.trim(), field, value);
+    }
+
+    public static String click(String packageName, String query) {
+        if (packageName == null || packageName.trim().isEmpty())
+            return "{\"ok\":false,\"error\":\"package is required\"}";
+        return AstraAccessibilityService.clickInfoForPackage(packageName.trim(), query);
+    }
+
     public static String windows() {
         return AstraAccessibilityService.windows();
     }
