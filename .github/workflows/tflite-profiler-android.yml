@@ -33,9 +33,9 @@ jobs:
       - name: Install pinned Android NDK
         run: |
           yes | sdkmanager --licenses >/dev/null
-          sdkmanager "platform-tools" "platforms;android-33" "ndk;25.2.9519653"
+          sdkmanager "platform-tools" "platforms;android-33" "ndk;19.2.5345600"
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/25.2.9519653" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/19.2.5345600" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_API_LEVEL=21" >> "$GITHUB_ENV"
 
       - name: Install Bazelisk
