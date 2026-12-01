@@ -560,6 +560,7 @@ public final class AliceBrowserPanel extends LinearLayout {
             }
             final String base64 = Base64.encodeToString(bytes, Base64.NO_WRAP);
             final String contentType = mime;
+            final int uploadByteCount = bytes.length;
             main.post(() -> {
                 if (destroyed || webView == null || !automationUploadStarted) return;
                 webView.addJavascriptInterface(new AliceChatUploadBridge(base64, contentType), "ASTRAChatUpload");
@@ -584,7 +585,7 @@ public final class AliceBrowserPanel extends LinearLayout {
                         + ".catch(e=>window.ASTRAChatUpload.onResult(JSON.stringify({ok:false,reason:String(e)})));";
                 progress("Передаю изображение непосредственно в поле загрузки Alice…");
                 webView.evaluateJavascript(js, null);
-                Log.i(TAG, "Direct chat-to-Alice file injection started; bytes=" + bytes.length + " mime=" + contentType);
+                Log.i(TAG, "Direct chat-to-Alice file injection started; bytes=" + uploadByteCount + " mime=" + contentType);
             });
         });
     }
