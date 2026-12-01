@@ -297,7 +297,7 @@ public class LocalBridgeServer {
 
                 if (body == null) {
                     String error = screenBinary
-                            ? "{\\"ok\\":false,\\"error\\":\\"screen frame unavailable\\",\\"hint\\":\\"Call /control/screen-status first\\"}"
+                            ? "{\"ok\":false,\"error\":\"screen frame unavailable\",\"hint\":\"Call /control/screen-status first\"}"
                             : AstraAccessibilityService.appResultImageStatus();
                     body = error.getBytes(StandardCharsets.UTF_8);
                     contentType = "application/json; charset=utf-8";
