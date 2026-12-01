@@ -1,4 +1,4 @@
-name: ASTRA REDMI I2V Android CI
+name: ASTRA REDMI I2V Android CI - CNN Benchmark
 
 on:
   workflow_dispatch:
