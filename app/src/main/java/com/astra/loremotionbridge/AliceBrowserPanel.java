@@ -70,6 +70,7 @@ public final class AliceBrowserPanel extends LinearLayout {
     private boolean uploadControlRequested;
     private boolean photoMenuTapStarted;
     private boolean promptContinuationStarted;
+    private int imagePreviewCheckAttempts;
 
     private final Runnable monitor = new Runnable() {
         @Override public void run() {
@@ -293,6 +294,7 @@ public final class AliceBrowserPanel extends LinearLayout {
         uploadControlRequested = false;
         photoMenuTapStarted = false;
         promptContinuationStarted = false;
+        imagePreviewCheckAttempts = 0;
         progress("Готовлю Alice: сначала загружаю фотографию…");
         if (!pageLoaded || webView == null) { progress("Жду загрузки Alice…"); return; }
         clickUploadControl();
@@ -326,6 +328,7 @@ public final class AliceBrowserPanel extends LinearLayout {
         uploadControlRequested = false;
         photoMenuTapStarted = false;
         promptContinuationStarted = false;
+        imagePreviewCheckAttempts = 0;
         progress("Подготавливаю загрузку изображения…");
         if (!pageLoaded || webView == null) {
             progress("Жду загрузки Alice…");
@@ -487,35 +490,55 @@ public final class AliceBrowserPanel extends LinearLayout {
      */
     private void continueIfPhotoAlreadyAttached() {
         if (destroyed || webView == null || queuedAutomationPrompt == null || !automationUploadStarted) return;
-        String js = "(function(){"
-                + "var vis=e=>!!(e&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&getComputedStyle(e).display!=='none');"
-                + "var fields=[...document.querySelectorAll('textarea,input:not([type=file]),[contenteditable=true],[role=textbox]')].filter(vis);"
-                + "for(var f of fields){var p=f;for(var i=0;i<9&&p;i++,p=p.parentElement){"
-                + "var imgs=[...p.querySelectorAll('img,video,canvas')].filter(e=>{var r=e.getBoundingClientRect();return vis(e)&&r.width>36&&r.height>36&&(e.currentSrc||e.src||e.tagName==='CANVAS'||e.tagName==='VIDEO')});"
-                + "if(imgs.length)return JSON.stringify({ok:true,images:imgs.length,field:f.tagName,placeholder:f.getAttribute('placeholder')||''});}}"
-                + "return JSON.stringify({ok:false,fields:fields.length});})()";
-        webView.evaluateJavascript(js, raw -> {
-            Log.i(TAG, "Alice attached-photo probe: " + raw);
-            boolean attached = raw != null && raw.contains("\\\"ok\\\":true");
-            if (attached) {
-                progress("Фото уже прикреплено в Alice. Продолжаю с промптом…");
-                main.postDelayed(() -> verifyImageAndContinue(), 350L);
-            } else {
-                progress("Фото пока не подтверждено в поле Alice. Оставила задание активным — ничего не отправляю вслепую.");
-                Log.w(TAG, "No composer image preview confirmed; automation remains pending");
-            }
-        });
+        verifyImageAndContinue();
     }
 
+    // A file chooser callback is not proof that Alice rendered the selected image.
+    // Confirm a real image preview inside the composer itself, never a gallery tile
+    // elsewhere on the page.
     private void verifyImageAndContinue() {
         if (destroyed || webView == null || queuedAutomationPrompt == null || !automationUploadStarted
                 || promptContinuationStarted) return;
-        promptContinuationStarted = true;
-        // Reaching this method means Alice's real WebChromeClient file-chooser callback
-        // received the selected content URI. Do not require input.files or a blob URL:
-        // Alice may clear the input after uploading and render its preview from a remote URL.
-        progress("Alice приняла выбранный файл. Ввожу промпт…");
-        main.postDelayed(() -> enterPromptAndStart(), 500L);
+        String js = "(function(){"
+                + "var vis=e=>!!(e&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&getComputedStyle(e).display!=='none');"
+                + "var fields=[...document.querySelectorAll('textarea,input:not([type=file]),[contenteditable=true],[role=textbox]')].filter(vis);"
+                + "for(var f of fields){var p=f;for(var i=0;i<8&&p;i++,p=p.parentElement){"
+                + "var t=(p.innerText||'').toLowerCase();if(!t.includes('что сделать'))continue;"
+                + "var imgs=[...p.querySelectorAll('img,video,canvas')].filter(e=>{var r=e.getBoundingClientRect();"
+                + "return vis(e)&&r.width>48&&r.height>48&&(e.currentSrc||e.src||e.tagName==='CANVAS'||e.tagName==='VIDEO')"
+                + "&& !/avatar|logo|icon|emoji/i.test((e.alt||'')+' '+(e.className||''));});"
+                + "if(imgs.length)return JSON.stringify({ok:true,count:imgs.length,field:f.tagName,composerText:t.slice(0,220)});"
+                + "return JSON.stringify({ok:false,reason:'no-image-preview-in-composer',field:f.tagName,composerText:t.slice(0,220)});}}"
+                + "return JSON.stringify({ok:false,reason:'composer-not-found',fields:fields.length});})()";
+        webView.evaluateJavascript(js, raw -> {
+            Log.i(TAG, "Alice strict composer image preview: " + raw);
+            boolean attached = false;
+            try {
+                Object parsed = new org.json.JSONTokener(raw).nextValue();
+                JSONObject state = parsed instanceof String ? new JSONObject((String) parsed)
+                        : parsed instanceof JSONObject ? (JSONObject) parsed : null;
+                attached = state != null && state.optBoolean("ok", false);
+            } catch (Exception e) { Log.w(TAG, "Alice strict preview result parse failed", e); }
+            if (attached) {
+                progress("Фото действительно отображается в поле Alice. Ввожу промпт…");
+                promptContinuationStarted = true;
+                main.postDelayed(() -> enterPromptAndStart(), 500L);
+                return;
+            }
+            imagePreviewCheckAttempts++;
+            if (imagePreviewCheckAttempts < 8) {
+                progress("Alice ещё не показала предпросмотр фото. Жду подтверждения загрузки…");
+                main.postDelayed(() -> verifyImageAndContinue(), 900L);
+            } else {
+                progress("Alice не показала фото в поле создания. Промпт не отправляю; исходное фото сохранено в ASTRA.");
+                Log.w(TAG, "Strict Alice image preview verification failed; refusing prompt submission: " + raw);
+                queuedAutomationImage = null;
+                queuedAutomationPrompt = null;
+                automationUploadStarted = false;
+                promptContinuationStarted = false;
+                imagePreviewCheckAttempts = 0;
+            }
+        });
     }
 
     private void enterPromptAndStart() {
@@ -825,12 +848,12 @@ public final class AliceBrowserPanel extends LinearLayout {
             // The dedicated Alice worker host sits behind the chat at alpha=0.
             // Keep this panel VISIBLE and measured so WebView JS/timers/native events
             // continue to work; only hide the host's pixels from the user.
-            ((View) parent).setAlpha(0f);
+            ((View) parent).setAlpha(1f);
             setVisibility(View.VISIBLE);
         } else {
             setVisibility(View.GONE);
         }
-        Log.i(TAG, "Alice background worker hidden behind chat; WebView remains attached and measured");
+        Log.i(TAG, "Alice WebView retained fully rendered behind opaque chat layer; not visible to user");
     }
 
     public void onHostPause() {
