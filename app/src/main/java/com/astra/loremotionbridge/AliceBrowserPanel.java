@@ -176,10 +176,7 @@ public final class AliceBrowserPanel extends LinearLayout {
                         Log.i(TAG, "ASTRA Gallery content URI delivered through Alice's native WebView file chooser");
                         progress("Alice вызвала штатный файловый запрос и получила выбранный URI. Проверяю предпросмотр…");
                         main.postDelayed(() -> verifyImageAndContinue(), 1800L);
-                        if (revealedForPhotoTap) main.postDelayed(() -> {
-                            revealedForPhotoTap = false;
-                            if (!destroyed) minimizeAlice();
-                        }, 2400L);
+                        // Keep Alice visible until the prompt is entered and the composer arrow is tapped.
                     } catch (Exception e) {
                         Log.e(TAG, "Alice file chooser rejected selected content URI", e);
                         queuedAutomationImage = null;
@@ -533,14 +530,18 @@ public final class AliceBrowserPanel extends LinearLayout {
                 up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
                 boolean upHandled;
                 try { upHandled=webView.dispatchTouchEvent(up); } finally { up.recycle(); }
-                Log.i(TAG,"Alice composer arrow native touch: down="+downHandled+" up="+upHandled+" target="+target);
+                Log.i(TAG,"Alice composer arrow native touch: down="+downHandled+" up="+upHandled);
                 progress("Касание стрелки отправки выполнено. Проверяю запуск генерации…");
                 main.postDelayed(() -> {
-                    if (!destroyed && queuedAutomationPrompt != null) {
+                    if (!destroyed) {
                         queuedAutomationPrompt = null;
                         automationUploadStarted = false;
+                        if (revealedForPhotoTap) {
+                            revealedForPhotoTap = false;
+                            minimizeAlice();
+                        }
                     }
-                }, 2500L);
+                }, 1800L);
             },75L);
         });
     }
