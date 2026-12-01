@@ -17,6 +17,10 @@ public class AstraAccessibilityService extends AccessibilityService {
     private static final int SNAPSHOT_MAX_DEPTH = 24;
     private static volatile PendingType pendingType;
     private static volatile String lastQueuedActionResult = "{\"ok\":false,\"status\":\"idle\"}";
+    private static volatile byte[] lastAppResultPng;
+    private static volatile String appResultCaptureStatus = "{\"ok\":false,\"status\":\"no_result_captured\"}";
+    private static volatile long lastAppCaptureAttempt;
+
     private static final class PendingType {
         final String packageName, field, value;
         volatile int stage = 0;
@@ -47,6 +51,7 @@ public class AstraAccessibilityService extends AccessibilityService {
                             EVENT_SNAPSHOTS.put(pkg, tree.toString());
                             SNAPSHOT_TIMES.put(pkg, System.currentTimeMillis());
                         }
+                        if ("com.yandex.shedevrus".equals(pkg)) maybeCaptureResultImage(root);
                         processPendingAction(root, pkg);
                         root.recycle();
                         window.recycle();
@@ -213,6 +218,91 @@ public class AstraAccessibilityService extends AccessibilityService {
         boolean clicked = clickNode(button);
         button.recycle();
         return clicked;
+    }
+
+
+    // Capture the actual generated image from a live result screen. Android 11+ provides
+    // AccessibilityService.takeScreenshot without starting a separate MediaProjection flow.
+    private void maybeCaptureResultImage(AccessibilityNodeInfo root) {
+        long now = System.currentTimeMillis();
+        if (now - lastAppCaptureAttempt < 2500) return;
+        Rect imageBounds = findLargestViewPagerBounds(root);
+        if (imageBounds == null || imageBounds.width() < 120 || imageBounds.height() < 120) return;
+        lastAppCaptureAttempt = now;
+        appResultCaptureStatus = "{\"ok\":true,\"status\":\"capturing_result_image\"}";
+        final Rect target = new Rect(imageBounds);
+        new android.os.Handler(getMainLooper()).postDelayed(() -> {
+            if (android.os.Build.VERSION.SDK_INT < 30) {
+                appResultCaptureStatus = "{\"ok\":false,\"status\":\"accessibility_screenshot_requires_android_11\"}";
+                return;
+            }
+            try {
+                takeScreenshot(android.view.Display.DEFAULT_DISPLAY, getMainExecutor(),
+                        new AccessibilityService.TakeScreenshotCallback() {
+                    @Override public void onSuccess(AccessibilityService.ScreenshotResult result) {
+                        android.hardware.HardwareBuffer hardwareBuffer = null;
+                        android.graphics.Bitmap full = null;
+                        android.graphics.Bitmap software = null;
+                        android.graphics.Bitmap crop = null;
+                        try {
+                            hardwareBuffer = result.getHardwareBuffer();
+                            full = android.graphics.Bitmap.wrapHardwareBuffer(hardwareBuffer, result.getColorSpace());
+                            if (full == null) throw new IllegalStateException("screenshot bitmap unavailable");
+                            software = full.copy(android.graphics.Bitmap.Config.ARGB_8888, false);
+                            int left = Math.max(0, Math.min(target.left, software.getWidth() - 1));
+                            int top = Math.max(0, Math.min(target.top, software.getHeight() - 1));
+                            int right = Math.max(left + 1, Math.min(target.right, software.getWidth()));
+                            int bottom = Math.max(top + 1, Math.min(target.bottom, software.getHeight()));
+                            crop = android.graphics.Bitmap.createBitmap(software, left, top, right-left, bottom-top);
+                            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                            if (!crop.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out))
+                                throw new IllegalStateException("PNG compression failed");
+                            lastAppResultPng = out.toByteArray();
+                            appResultCaptureStatus = "{\"ok\":true,\"status\":\"image_captured\",\"width\":" +
+                                    crop.getWidth() + ",\"height\":" + crop.getHeight() +
+                                    ",\"bytes\":" + lastAppResultPng.length + "}";
+                        } catch (Exception e) {
+                            appResultCaptureStatus = "{\"ok\":false,\"status\":\"capture_error\",\"error\":\"" + esc(e.getMessage()) + "\"}";
+                        } finally {
+                            if (crop != null && !crop.isRecycled()) crop.recycle();
+                            if (software != null && !software.isRecycled()) software.recycle();
+                            if (full != null && !full.isRecycled()) full.recycle();
+                            if (hardwareBuffer != null) hardwareBuffer.close();
+                        }
+                    }
+                    @Override public void onFailure(int errorCode) {
+                        appResultCaptureStatus = "{\"ok\":false,\"status\":\"screenshot_failed\",\"errorCode\":" + errorCode + "}";
+                    }
+                });
+            } catch (Exception e) {
+                appResultCaptureStatus = "{\"ok\":false,\"status\":\"screenshot_error\",\"error\":\"" + esc(e.getMessage()) + "\"}";
+            }
+        }, 450);
+    }
+
+    private static Rect findLargestViewPagerBounds(AccessibilityNodeInfo node) {
+        if (node == null) return null;
+        Rect best = null;
+        CharSequence cls = node.getClassName();
+        if (cls != null && cls.toString().toLowerCase().contains("viewpager")) {
+            Rect b = new Rect();
+            node.getBoundsInScreen(b);
+            if (b.width() > 120 && b.height() > 120) best = b;
+        }
+        for (int i = 0; i < node.getChildCount(); i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            Rect candidate = child == null ? null : findLargestViewPagerBounds(child);
+            if (child != null) child.recycle();
+            if (candidate != null && (best == null || candidate.width() * candidate.height() > best.width() * best.height()))
+                best = candidate;
+        }
+        return best;
+    }
+
+    public static String appResultImageStatus() { return appResultCaptureStatus; }
+    public static byte[] appResultImagePng() {
+        byte[] data = lastAppResultPng;
+        return data == null ? null : data.clone();
     }
 
     private void processPendingAction(AccessibilityNodeInfo root, String pkg) {
