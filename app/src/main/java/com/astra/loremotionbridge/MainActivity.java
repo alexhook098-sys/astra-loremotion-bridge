@@ -249,7 +249,7 @@ public class MainActivity extends Activity {
         layout.addView(testPromptInput, promptParams);
 
         Button queueTypeButton = new Button(this);
-        queueTypeButton.setText("ОТКРЫТЬ ПРИЛОЖЕНИЕ И ПОДГОТОВИТЬ ВВОД");
+        queueTypeButton.setText("ЗАПУСТИТЬ И СОЗДАТЬ ИЗОБРАЖЕНИЕ");
         queueTypeButton.setOnClickListener(v -> {
             String pkg = packageInput.getText().toString().trim();
             String prompt = testPromptInput.getText().toString();
@@ -270,7 +270,7 @@ public class MainActivity extends Activity {
         layout.addView(queueTypeButton);
 
         Button actionStatusButton = new Button(this);
-        actionStatusButton.setText("ПРОВЕРИТЬ РЕЗУЛЬТАТ ВВОДА");
+        actionStatusButton.setText("ПРОВЕРИТЬ СТАТУС СОЗДАНИЯ");
         actionStatusButton.setOnClickListener(v ->
                 requestAppEndpoint("/app/action-status", "Результат очереди ввода"));
         styleButton(actionStatusButton, CYAN, false);
