@@ -407,6 +407,7 @@ public final class AliceBrowserPanel extends LinearLayout {
         if (getVisibility() != View.VISIBLE) {
             revealedForPhotoTap = true;
             setVisibility(View.VISIBLE);
+            setAlpha(0f); // Keep the original #705 WebView geometry and native event path, but hide its pixels.
             bringToFront();
         }
         webView.setFocusable(true);
