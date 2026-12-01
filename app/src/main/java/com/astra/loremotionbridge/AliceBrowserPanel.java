@@ -535,64 +535,73 @@ public final class AliceBrowserPanel extends LinearLayout {
                 + "var setter=Object.getOwnPropertyDescriptor(proto,'value');if(setter&&setter.set)setter.set.call(field," + quoted + ");else field.value=" + quoted + ";}"
                 + "field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:" + quoted + "}));"
                 + "field.dispatchEvent(new Event('change',{bubbles:true}));"
-                + "var root=field, candidates=[];"
+                + "var root=field,candidates=[];"
                 + "for(var i=0;i<10&&root;i++,root=root.parentElement){"
                 + "var bs=[...root.querySelectorAll('button,[role=button]')].filter(e=>vis(e)&&!e.disabled&&e.getAttribute('aria-disabled')!=='true');"
                 + "for(var e of bs){var r=e.getBoundingClientRect(),txt=(e.innerText||e.getAttribute('aria-label')||'').trim().toLowerCase();"
                 + "if(r.width<24||r.height<24||/что сделать|оживить|изменить|прикрепить|добавить/i.test(txt))continue;"
-                + "var svg=e.querySelector('svg');var rightScore=r.right/innerWidth;var bottomScore=r.bottom/innerHeight;"
-                + "if(svg&&rightScore>.65&&bottomScore>.65)candidates.push({e:e,x:r.left+r.width/2,y:r.top+r.height/2,right:r.right,bottom:r.bottom,area:r.width*r.height});}}"
+                + "var svg=e.querySelector('svg');if(svg&&r.right/innerWidth>.65&&r.bottom/innerHeight>.65)candidates.push({e:e,right:r.right,bottom:r.bottom,area:r.width*r.height});}}"
                 + "if(!candidates.length)return JSON.stringify({ok:false,stage:'prompt-entered-arrow-not-found',fields:fields.length});"
                 + "candidates.sort((a,b)=>(b.bottom-a.bottom)||(b.right-a.right)||(a.area-b.area));"
-                + "var c=candidates[0];return JSON.stringify({ok:true,stage:'prompt-entered',x:c.x,y:c.y,vw:innerWidth,vh:innerHeight,button:c.e.outerHTML.slice(0,350)});"
+                + "var button=candidates[0].e;"
+                + "try{button.click();return JSON.stringify({ok:true,stage:'dom-click-dispatched',button:button.outerHTML.slice(0,350),fieldLength:(field.value||field.textContent||'').length});}"
+                + "catch(err){return JSON.stringify({ok:false,stage:'dom-click-error',error:String(err)});}"
                 + "})()";
         webView.evaluateJavascript(js, raw -> {
-            Log.i(TAG, "Alice prompt field and arrow target: " + raw);
-            JSONObject target = null;
+            Log.i(TAG, "Alice composer DOM submit: " + raw);
+            JSONObject result = null;
             try {
                 Object parsed = new org.json.JSONTokener(raw).nextValue();
-                target = parsed instanceof String ? new JSONObject((String) parsed)
+                result = parsed instanceof String ? new JSONObject((String) parsed)
                         : parsed instanceof JSONObject ? (JSONObject) parsed : null;
-            } catch (Exception e) { Log.w(TAG, "Alice composer target parse failed", e); }
-            if (target == null || !target.optBoolean("ok", false)) {
-                progress("Промпт не отправлен: " + (target == null ? raw : target.optString("stage")));
+            } catch (Exception e) { Log.w(TAG, "Alice composer submit parse failed", e); }
+            if (result == null || !result.optBoolean("ok", false)) {
+                progress("Промпт оставлен в Alice, отправка не подтверждена: "
+                        + (result == null ? raw : result.optString("stage")));
+                Log.w(TAG, "Alice submit not dispatched; keeping automation state");
                 return;
             }
-            int width=webView.getWidth(), height=webView.getHeight();
-            double vw=target.optDouble("vw",0), vh=target.optDouble("vh",0);
-            if(width<=0||height<=0||vw<=0||vh<=0) {
-                progress("Промпт введён, но размеры стрелки не определены. Не запускаю вслепую.");
-                return;
+            progress("Нажала настоящую кнопку отправки Alice. Проверяю, началась ли генерация…");
+            main.postDelayed(() -> verifyAliceGenerationStarted(), 1400L);
+        });
+    }
+
+    private void verifyAliceGenerationStarted() {
+        if (destroyed || webView == null || !automationUploadStarted) return;
+        String js = "(function(){"
+                + "var text=(document.body&&document.body.innerText||'').toLowerCase();"
+                + "var fields=[...document.querySelectorAll('textarea,input:not([type=file]),[contenteditable=true],[role=textbox]')];"
+                + "var composer=fields.find(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden');"
+                + "var value=composer?(composer.value||composer.textContent||'').trim():'';"
+                + "var busy=[...document.querySelectorAll('[aria-busy=true],[role=progressbar],button')].some(e=>{"
+                + "var r=e.getBoundingClientRect(),t=(e.innerText||e.getAttribute('aria-label')||'').toLowerCase();"
+                + "return r.width>0&&r.height>0&&(e.getAttribute('aria-busy')==='true'||e.getAttribute('role')==='progressbar'||/остановить|отменить|генерир|созда[её]тся|обработка/i.test(t));});"
+                + "var cue=/генерир|созда[её]тся|обработка|в очереди|подготовка видео/i.test(text);"
+                + "return JSON.stringify({composerCleared:!value,busy:busy,generationText:cue,composerLength:value.length});"
+                + "})()";
+        webView.evaluateJavascript(js, raw -> {
+            Log.i(TAG, "Alice generation verification: " + raw);
+            JSONObject state = null;
+            try {
+                Object parsed = new org.json.JSONTokener(raw).nextValue();
+                state = parsed instanceof String ? new JSONObject((String) parsed)
+                        : parsed instanceof JSONObject ? (JSONObject) parsed : null;
+            } catch (Exception e) { Log.w(TAG, "Alice generation verification parse failed", e); }
+            boolean started = state != null && (state.optBoolean("busy") || state.optBoolean("generationText")
+                    || state.optBoolean("composerCleared"));
+            if (started) {
+                progress("Alice приняла отправку: генерация, похоже, началась. Проверка завершена.");
+                queuedAutomationPrompt = null;
+                queuedAutomationImage = null;
+                automationUploadStarted = false;
+                if (revealedForPhotoTap) {
+                    revealedForPhotoTap = false;
+                    minimizeAlice();
+                }
+            } else {
+                progress("Кнопка нажата, но запуск генерации пока не подтверждён. Задание сохранено — проверь Alice.");
+                Log.w(TAG, "Alice generation not confirmed; automation state retained");
             }
-            float x=(float)(target.optDouble("x")*width/vw);
-            float y=(float)(target.optDouble("y")*height/vh);
-            x=Math.max(1f,Math.min(x,width-1f)); y=Math.max(1f,Math.min(y,height-1f));
-            progress("Промпт введён. Нажимаю стрелку отправки касанием Android…");
-            long downTime=SystemClock.uptimeMillis();
-            MotionEvent down=MotionEvent.obtain(downTime,downTime,MotionEvent.ACTION_DOWN,x,y,0);
-            down.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-            boolean downHandled;
-            try { downHandled=webView.dispatchTouchEvent(down); } finally { down.recycle(); }
-            final float tx=x,ty=y;
-            main.postDelayed(() -> {
-                if(destroyed||webView==null)return;
-                MotionEvent up=MotionEvent.obtain(downTime,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,tx,ty,0);
-                up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-                boolean upHandled;
-                try { upHandled=webView.dispatchTouchEvent(up); } finally { up.recycle(); }
-                Log.i(TAG,"Alice composer arrow native touch: down="+downHandled+" up="+upHandled);
-                progress("Касание стрелки отправки выполнено. Проверяю запуск генерации…");
-                main.postDelayed(() -> {
-                    if (!destroyed) {
-                        queuedAutomationPrompt = null;
-                        automationUploadStarted = false;
-                        if (revealedForPhotoTap) {
-                            revealedForPhotoTap = false;
-                            minimizeAlice();
-                        }
-                    }
-                }, 1800L);
-            },75L);
         });
     }
 
