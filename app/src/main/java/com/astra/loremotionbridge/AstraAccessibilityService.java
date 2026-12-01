@@ -174,13 +174,41 @@ public class AstraAccessibilityService extends AccessibilityService {
         }
     }
 
-    private void tapFeedCreateButton() {
+    private static AccessibilityNodeInfo findBottomCenterAction(AccessibilityNodeInfo node, int screenW, int screenH) {
+        if (node == null) return null;
+        AccessibilityNodeInfo best = null;
+        Rect bounds = new Rect();
+        node.getBoundsInScreen(bounds);
+        if (node.isClickable() && bounds.width() > 40 && bounds.height() > 30
+                && bounds.centerX() > screenW * 0.40f && bounds.centerX() < screenW * 0.60f
+                && bounds.centerY() > screenH * 0.85f && bounds.centerY() < screenH * 0.97f) {
+            best = AccessibilityNodeInfo.obtain(node);
+        }
+        for (int i = 0; i < node.getChildCount(); i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            AccessibilityNodeInfo candidate = child == null ? null : findBottomCenterAction(child, screenW, screenH);
+            if (child != null) child.recycle();
+            if (candidate != null) {
+                if (best == null) best = candidate;
+                else {
+                    Rect current = new Rect(); best.getBoundsInScreen(current);
+                    Rect next = new Rect(); candidate.getBoundsInScreen(next);
+                    if (Math.abs(next.centerX() - screenW * 0.5f) < Math.abs(current.centerX() - screenW * 0.5f)) {
+                        best.recycle(); best = candidate;
+                    } else candidate.recycle();
+                }
+            }
+        }
+        return best;
+    }
+
+    private boolean tapFeedCreateButton(AccessibilityNodeInfo root) {
         android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
-        Path path = new Path();
-        path.moveTo(dm.widthPixels * 0.50f, dm.heightPixels * 0.915f);
-        GestureDescription gesture = new GestureDescription.Builder()
-                .addStroke(new GestureDescription.StrokeDescription(path, 0, 90)).build();
-        dispatchGesture(gesture, null, null);
+        AccessibilityNodeInfo button = findBottomCenterAction(root, dm.widthPixels, dm.heightPixels);
+        if (button == null) return false;
+        boolean clicked = clickNode(button);
+        button.recycle();
+        return clicked;
     }
 
     private void processPendingAction(AccessibilityNodeInfo root, String pkg) {
@@ -188,9 +216,13 @@ public class AstraAccessibilityService extends AccessibilityService {
         if (pending == null || !pending.packageName.equals(pkg)) return;
         try {
             if (pending.stage == 0) {
-                tapFeedCreateButton();
-                pending.stage = 1;
-                lastQueuedActionResult = "{\"ok\":true,\"status\":\"opening_create_menu\"}";
+                boolean clicked = tapFeedCreateButton(root);
+                if (clicked) {
+                    pending.stage = 1;
+                    lastQueuedActionResult = "{\"ok\":true,\"status\":\"opening_create_menu\"}";
+                } else {
+                    lastQueuedActionResult = "{\"ok\":false,\"status\":\"plus_button_not_found\"}";
+                }
                 return;
             }
             if (pending.stage == 1) {
