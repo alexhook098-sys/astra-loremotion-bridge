@@ -40,9 +40,12 @@ jobs:
 
       - name: Install Bazelisk
         run: |
-          curl -fsSL https://github.com/bazelbuild/bazelisk/releases/download/v1.19.0/bazelisk-linux-amd64 -o /usr/local/bin/bazel
-          chmod +x /usr/local/bin/bazel
-          bazel --version
+          install_dir="$RUNNER_TEMP/bazelisk"
+          mkdir -p "$install_dir"
+          curl --retry 3 --retry-all-errors -fsSL https://github.com/bazelbuild/bazelisk/releases/download/v1.19.0/bazelisk-linux-amd64 -o "$install_dir/bazel"
+          chmod +x "$install_dir/bazel"
+          echo "$install_dir" >> "$GITHUB_PATH"
+          "$install_dir/bazel" --version
 
       - name: Checkout TensorFlow v2.14.0
         run: |
