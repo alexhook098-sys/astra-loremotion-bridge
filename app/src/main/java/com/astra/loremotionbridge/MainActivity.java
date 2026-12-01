@@ -17,10 +17,17 @@ import android.widget.ScrollView;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.EditText;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.io.ByteArrayOutputStream;
 
 public class MainActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private TextView statusText;
+    private EditText packageInput;
+    private TextView appResult;
 
     private static final int BG = Color.rgb(7, 11, 26);
     private static final int PANEL = Color.rgb(18, 25, 49);
@@ -172,6 +179,74 @@ public class MainActivity extends Activity {
         styleButton(start, CYAN, true);
         layout.addView(start);
 
+
+        TextView engineTitle = new TextView(this);
+        engineTitle.setText("03   /   UNIVERSAL APP ENGINE");
+        engineTitle.setTextSize(11);
+        engineTitle.setTextColor(CYAN);
+        engineTitle.setLetterSpacing(0.06f);
+        LinearLayout.LayoutParams engineTitleParams = matchWrap();
+        engineTitleParams.topMargin = dp(22);
+        engineTitleParams.bottomMargin = dp(10);
+        layout.addView(engineTitle, engineTitleParams);
+
+        TextView engineHint = new TextView(this);
+        engineHint.setText("Проверка интерфейса Android-приложений через Accessibility");
+        engineHint.setTextSize(12);
+        engineHint.setTextColor(MUTED);
+        layout.addView(engineHint, matchWrap());
+
+        packageInput = new EditText(this);
+        packageInput.setSingleLine(true);
+        packageInput.setText("com.yandex.shedevrus");
+        packageInput.setTextColor(WHITE);
+        packageInput.setHintTextColor(MUTED);
+        packageInput.setHint("package.name");
+        packageInput.setTextSize(13);
+        packageInput.setPadding(dp(12), dp(10), dp(12), dp(10));
+        packageInput.setBackground(panelBackground());
+        LinearLayout.LayoutParams inputParams = matchWrap();
+        inputParams.topMargin = dp(10);
+        inputParams.bottomMargin = dp(10);
+        layout.addView(packageInput, inputParams);
+
+        Button windowsButton = new Button(this);
+        windowsButton.setText("ПРОВЕРИТЬ ДОСТУПНЫЕ ОКНА");
+        windowsButton.setOnClickListener(v -> requestAppEndpoint("/app/windows", "Окна Android"));
+        styleButton(windowsButton, CYAN, false);
+        layout.addView(windowsButton);
+
+        Button dumpButton = new Button(this);
+        dumpButton.setText("ПОЛУЧИТЬ ДЕРЕВО ПРИЛОЖЕНИЯ");
+        dumpButton.setOnClickListener(v -> {
+            String pkg = packageInput.getText().toString().trim();
+            if (pkg.isEmpty()) {
+                appResult.setText("Укажи package приложения.");
+                return;
+            }
+            try {
+                requestAppEndpoint("/app/dump?package=" + URLEncoder.encode(pkg, "UTF-8"),
+                        "Дерево: " + pkg);
+            } catch (Exception e) {
+                appResult.setText("Ошибка подготовки запроса: " + e);
+            }
+        });
+        styleButton(dumpButton, PURPLE, false);
+        layout.addView(dumpButton);
+
+        appResult = new TextView(this);
+        appResult.setText("Ожидаю запрос. Сначала запусти мост кнопкой выше.\n"
+                + "Важно: дерево доступно, когда целевое приложение отображается Android.");
+        appResult.setTextSize(11);
+        appResult.setTextColor(WHITE);
+        appResult.setTextIsSelectable(true);
+        appResult.setPadding(dp(12), dp(12), dp(12), dp(12));
+        appResult.setBackground(panelBackground());
+        LinearLayout.LayoutParams resultParams = matchWrap();
+        resultParams.topMargin = dp(5);
+        resultParams.bottomMargin = dp(12);
+        layout.addView(appResult, resultParams);
+
         TextView footer = new TextView(this);
         footer.setText("ASTRA  •  LOCAL CONTROL NODE");
         footer.setTextSize(10);
@@ -184,6 +259,49 @@ public class MainActivity extends Activity {
 
         setContentView(scroll);
         statusPoll.run();
+    }
+
+
+    private GradientDrawable panelBackground() {
+        GradientDrawable d = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{Color.rgb(21, 32, 62), Color.rgb(13, 18, 39)});
+        d.setCornerRadius(dp(12));
+        d.setStroke(dp(1), Color.rgb(48, 90, 145));
+        return d;
+    }
+
+    private void requestAppEndpoint(String path, String label) {
+        if (appResult != null) appResult.setText(label + "\nЗапрашиваю локальный мост…");
+        new Thread(() -> {
+            HttpURLConnection connection = null;
+            String response;
+            try {
+                connection = (HttpURLConnection) new URL("http://127.0.0.1:18765" + path).openConnection();
+                connection.setRequestMethod("GET");
+                connection.setConnectTimeout(2500);
+                connection.setReadTimeout(10000);
+                int code = connection.getResponseCode();
+                java.io.InputStream stream = code >= 400
+                        ? connection.getErrorStream() : connection.getInputStream();
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] buffer = new byte[4096];
+                int n;
+                while (stream != null && (n = stream.read(buffer)) != -1) out.write(buffer, 0, n);
+                if (stream != null) stream.close();
+                response = "HTTP " + code + "\n" + out.toString("UTF-8");
+            } catch (Exception e) {
+                response = "Не удалось обратиться к мосту: " + e.getClass().getSimpleName()
+                        + " — " + String.valueOf(e.getMessage())
+                        + "\nПроверь, что нажата кнопка запуска ASTRA Browser.";
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+            final String result = response;
+            runOnUiThread(() -> {
+                if (appResult != null) appResult.setText(label + "\n" + result);
+            });
+        }, "ASTRA-App-Inspector").start();
     }
 
     private int dp(int value) {
