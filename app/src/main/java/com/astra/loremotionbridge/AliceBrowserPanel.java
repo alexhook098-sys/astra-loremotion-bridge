@@ -483,9 +483,13 @@ public final class AliceBrowserPanel extends LinearLayout {
         if (destroyed || webView == null || queuedAutomationPrompt == null) return;
         final String prompt = queuedAutomationPrompt;
         final String quoted = JSONObject.quote(prompt);
-        progress("Ищу поле промпта…");
+        // The Gallery handoff can temporarily hide/pause Alice. Resume its WebView
+        // before continuing the same composer task after returning to the chat.
+        webView.onResume();
+        webView.resumeTimers();
+        progress("Возвращаюсь к полю промпта Alice…");
         String js = "(function(){"
-                + "var vis=e=>!!(e&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden');"
+                + "var vis=e=>!!(e&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&getComputedStyle(e).display!=='none');"
                 + "var fields=[...document.querySelectorAll('textarea,input:not([type=file]),[contenteditable=true],[role=textbox]')].filter(vis);"
                 + "var field=fields.find(e=>/например|что сделать|описание/i.test((e.getAttribute('placeholder')||e.getAttribute('aria-label')||'')))"
                 + "||fields.find(e=>e.matches('[contenteditable=true],[role=textbox]'))||fields.find(e=>e.tagName==='TEXTAREA')||fields[0];"
@@ -496,18 +500,34 @@ public final class AliceBrowserPanel extends LinearLayout {
                 + "var setter=Object.getOwnPropertyDescriptor(proto,'value');if(setter&&setter.set)setter.set.call(field," + quoted + ");else field.value=" + quoted + ";}"
                 + "field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:" + quoted + "}));"
                 + "field.dispatchEvent(new Event('change',{bubbles:true}));"
-                + "var root=field;for(var i=0;i<8&&root;i++,root=root.parentElement){"
-                + "var bs=[...root.querySelectorAll('button,[role=button]')].filter(e=>vis(e)&&!e.disabled);"
-                + "var rect=e=>e.getBoundingClientRect();"
-                + "var arrows=bs.filter(e=>e.querySelector('svg')&&!/что сделать/i.test(e.innerText||'')).sort((a,b)=>{var x=rect(a),y=rect(b);return (y.bottom-x.bottom)||(y.right-x.right)});"
-                + "if(arrows.length){var target=arrows[0];target.click();return JSON.stringify({ok:true,stage:'prompt-entered-and-composer-arrow-clicked',button:target.outerHTML.slice(0,500)});}"
-                + "}"
-                + "return JSON.stringify({ok:false,stage:'prompt-entered-but-launch-button-not-found'});"
+                + "var composer=null,buttons=[];for(var p=field,i=0;p&&i<12;p=p.parentElement,i++){"
+                + "var found=[...p.querySelectorAll('button,[role=button]')].filter(e=>vis(e)&&!e.disabled&&e.getAttribute('aria-disabled')!=='true');"
+                + "if(found.length){composer=p;buttons=found;break;}}"
+                + "if(!composer)return JSON.stringify({ok:false,stage:'prompt-entered-no-composer-buttons'});"
+                + "var label=e=>[(e.getAttribute('aria-label')||''),(e.getAttribute('title')||''),(e.getAttribute('data-testid')||''),(e.innerText||'')].join(' ').toLowerCase();"
+                + "var send=buttons.filter(e=>/send|submit|generate|создать|отправить|сгенерировать|запустить/.test(label(e))&&!/оживить/.test(label(e)));"
+                + "var rect=e=>e.getBoundingClientRect(),target=null;"
+                + "if(send.length){send.sort((a,b)=>{var x=rect(a),y=rect(b);return (y.bottom-x.bottom)||(y.right-x.right)});target=send[0];}"
+                + "if(!target){var fr=rect(field);var candidates=buttons.filter(e=>{var r=rect(e),t=label(e);"
+                + "return !!e.querySelector('svg')&&!/оживить/.test(t)&&r.bottom>=fr.bottom-12&&r.right>=fr.right-24"
+                + "&&r.width>=28&&r.height>=28;});"
+                + "candidates.sort((a,b)=>{var x=rect(a),y=rect(b);return (y.bottom-x.bottom)||(y.right-x.right)});"
+                + "if(candidates.length)target=candidates[0];}"
+                + "if(!target)return JSON.stringify({ok:false,stage:'prompt-entered-but-composer-arrow-not-found',buttons:buttons.length});"
+                + "var chosen=label(target);if(/оживить/.test(chosen))return JSON.stringify({ok:false,stage:'refused-animate-label',button:chosen});"
+                + "return new Promise(resolve=>setTimeout(()=>{"
+                + "var current=field.isContentEditable?field.textContent:field.value;"
+                + "if(String(current||'').trim()!==String(" + quoted + ").trim()){resolve(JSON.stringify({ok:false,stage:'prompt-value-not-retained'}));return;}"
+                + "target.click();resolve(JSON.stringify({ok:true,stage:'prompt-entered-and-purple-composer-arrow-clicked',button:chosen.slice(0,120)}));"
+                + "},450));"
                 + "})()";
         webView.evaluateJavascript(js, raw -> {
-            Log.i(TAG, "Alice automation result: " + raw);
-            if (raw != null && raw.contains("composer-arrow-clicked")) progress("Нажала стрелку отправки. Ожидаю генерацию…");
-            else progress("Не удалось подтвердить нажатие стрелки: " + raw);
+            Log.i(TAG, "Alice prompt-and-arrow automation result: " + raw);
+            if (raw != null && raw.contains("purple-composer-arrow-clicked")) {
+                progress("Промпт введён. Нажата стрелка отправки справа внизу. Ожидаю генерацию…");
+            } else {
+                progress("Промпт подготовлен, но нажатие стрелки не подтверждено: " + raw);
+            }
             queuedAutomationPrompt = null;
             automationUploadStarted = false;
         });
