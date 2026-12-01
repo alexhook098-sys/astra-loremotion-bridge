@@ -14,6 +14,11 @@
             </intent-filter>
         </activity>
         <activity
+            android:name=".GpuProbeActivity"
+            android:process=":gpu_probe"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+        <activity
             android:name=".NnapiProbeActivity"
             android:process=":nnapi_probe"
             android:exported="false"
