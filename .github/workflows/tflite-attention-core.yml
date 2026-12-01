@@ -32,6 +32,9 @@ jobs:
       - name: Generate larger FP32 Softmax probes
         working-directory: astra-redmi-i2v/benchmarks/attention_core
         run: python build_softmax_scaling.py
+      - name: Generate broadcast MUL plus REDUCE_SUM attention alternative
+        working-directory: astra-redmi-i2v/benchmarks/attention_core
+        run: python build_attention_mul_reduce.py
       - name: Verify model file
         working-directory: astra-redmi-i2v/benchmarks/attention_core
         run: |
@@ -40,8 +43,9 @@ jobs:
           test -s attention_softmax_128_fp32.tflite
           test -s attention_softmax_256_fp32.tflite
           test -s attention_softmax_512_fp32.tflite
-          sha256sum attention_core_fp32.tflite attention_softmax*_fp32.tflite | tee SHA256SUMS.txt
-          ls -lh attention_core_fp32.tflite attention_softmax*_fp32.tflite
+          test -s attention_mul_reduce_fp32.tflite
+          sha256sum attention_core_fp32.tflite attention_softmax*_fp32.tflite attention_mul_reduce_fp32.tflite | tee SHA256SUMS.txt
+          ls -lh attention_core_fp32.tflite attention_softmax*_fp32.tflite attention_mul_reduce_fp32.tflite
       - name: Upload attention model
         uses: actions/upload-artifact@v4
         with:
@@ -57,6 +61,8 @@ jobs:
             astra-redmi-i2v/benchmarks/attention_core/attention_softmax_256_manifest.json
             astra-redmi-i2v/benchmarks/attention_core/attention_softmax_512_fp32.tflite
             astra-redmi-i2v/benchmarks/attention_core/attention_softmax_512_manifest.json
+            astra-redmi-i2v/benchmarks/attention_core/attention_mul_reduce_fp32.tflite
+            astra-redmi-i2v/benchmarks/attention_core/attention_mul_reduce_manifest.json
             astra-redmi-i2v/benchmarks/attention_core/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
