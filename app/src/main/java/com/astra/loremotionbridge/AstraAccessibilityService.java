@@ -58,13 +58,15 @@ public class AstraAccessibilityService extends AccessibilityService {
         super.onDestroy();
     }
 
-    private static void appendSnapshot(AccessibilityNodeInfo n, StringBuilder out,
-                                       int depth, int[] count) {
-        if (n == null || depth > SNAPSHOT_MAX_DEPTH || count[0] >= SNAPSHOT_MAX_NODES) {
-            out.append("null");
-            return;
-        }
+    private static boolean appendSnapshot(AccessibilityNodeInfo n, StringBuilder out,
+                                          int depth, int[] count) {
+        if (n == null || depth > SNAPSHOT_MAX_DEPTH || count[0] >= SNAPSHOT_MAX_NODES
+                || !n.isVisibleToUser()) return false;
         count[0]++;
+        Rect bounds = new Rect();
+        n.getBoundsInScreen(bounds);
+        boolean boundsValid = !bounds.isEmpty()
+                && bounds.right > bounds.left && bounds.bottom > bounds.top;
         indent(out, depth);
         out.append("{\"class\":\"").append(esc(n.getClassName()))
            .append("\",\"text\":\"").append(esc(n.getText()))
@@ -73,18 +75,26 @@ public class AstraAccessibilityService extends AccessibilityService {
            .append("\",\"id\":\"").append(esc(n.getViewIdResourceName()))
            .append("\",\"editable\":").append(n.isEditable())
            .append(",\"clickable\":").append(n.isClickable())
-           .append(",\"bounds\":\"");
-        Rect bounds = new Rect();
-        n.getBoundsInScreen(bounds);
-        out.append(esc(bounds.toShortString())).append("\",\"children\":[");
+           .append(",\"visible\":true,\"boundsValid\":").append(boundsValid)
+           .append(",\"bounds\":\"").append(esc(bounds.toShortString()))
+           .append("\",\"children\":[");
+        boolean first = true;
         int childCount = n.getChildCount();
         for (int i = 0; i < childCount && count[0] < SNAPSHOT_MAX_NODES; i++) {
-            if (i > 0) out.append(",");
             AccessibilityNodeInfo child = n.getChild(i);
-            appendSnapshot(child, out, depth + 1, count);
-            if (child != null) child.recycle();
+            if (child != null) {
+                StringBuilder childOut = new StringBuilder();
+                boolean added = appendSnapshot(child, childOut, depth + 1, count);
+                child.recycle();
+                if (added) {
+                    if (!first) out.append(",");
+                    out.append(childOut);
+                    first = false;
+                }
+            }
         }
         out.append("]}");
+        return true;
     }
     @Override public void onInterrupt() {
         // Temporary interruption does not mean that the service is disconnected.
