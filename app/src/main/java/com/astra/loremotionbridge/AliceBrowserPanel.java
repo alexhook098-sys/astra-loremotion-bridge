@@ -16,6 +16,9 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.InputDevice;
+import android.os.SystemClock;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -62,6 +65,7 @@ public final class AliceBrowserPanel extends LinearLayout {
     private Uri queuedAutomationImage;
     private String queuedAutomationPrompt;
     private boolean automationUploadStarted;
+    private boolean revealedForPhotoTap;
 
     private final Runnable monitor = new Runnable() {
         @Override public void run() {
@@ -170,8 +174,12 @@ public final class AliceBrowserPanel extends LinearLayout {
                         callback.onReceiveValue(new Uri[]{image});
                         queuedAutomationImage = null;
                         Log.i(TAG, "ASTRA Gallery content URI delivered through Alice's native WebView file chooser");
-                        progress("Alice запросила файл и получила выбранное фото. Проверяю предпросмотр…");
+                        progress("Alice вызвала штатный файловый запрос и получила выбранный URI. Проверяю предпросмотр…");
                         main.postDelayed(() -> verifyImageAndContinue(), 1800L);
+                        if (revealedForPhotoTap) main.postDelayed(() -> {
+                            revealedForPhotoTap = false;
+                            if (!destroyed) minimizeAlice();
+                        }, 2400L);
                     } catch (Exception e) {
                         Log.e(TAG, "Alice file chooser rejected selected content URI", e);
                         queuedAutomationImage = null;
@@ -373,87 +381,85 @@ public final class AliceBrowserPanel extends LinearLayout {
         });
     }
 
+    /**
+     * Reveal the persistent Alice WebView and dispatch an Android touchscreen gesture
+     * at the actual Photo menu item. A JavaScript HTMLElement.click() is synthetic and
+     * may not grant the browser user activation required for file selection.
+     */
     private void clickPhotoMenuOption() {
         if (destroyed || webView == null || !automationUploadStarted || queuedAutomationImage == null) return;
-        String js = "(function(){"
-                + "var roots=[document],seen=new Set(),hits=[];"
-                + "while(roots.length){var root=roots.shift();if(!root||seen.has(root))continue;seen.add(root);"
-                + "var doc=root.nodeType===9?root:root.ownerDocument,win=doc&&doc.defaultView?doc.defaultView:window;"
-                + "var frames=root.querySelectorAll('iframe');for(var j=0;j<frames.length;j++){try{if(frames[j].contentDocument)roots.push(frames[j].contentDocument)}catch(ignore){}}"
-                + "var all=root.querySelectorAll('*');for(var i=0;i<all.length;i++){var e=all[i];"
-                + "if(e.shadowRoot)roots.push(e.shadowRoot);"
-                + "var rect=e.getBoundingClientRect(),st=win.getComputedStyle(e);"
-                + "if(!rect.width||!rect.height||st.display==='none'||st.visibility==='hidden')continue;"
-                + "var label=(e.innerText||e.getAttribute('aria-label')||e.textContent||'').replace(/\\s+/g,' ').trim().toLowerCase();"
-                + "if(label==='фото'||label==='photo'){var target=e,score=0;"
-                + "for(var k=0;k<6&&target;k++,target=target.parentElement){var role=(target.getAttribute('role')||'').toLowerCase();"
-                + "var tw=target.ownerDocument.defaultView;"
-                + "if(target.tagName==='BUTTON'||role==='button'||role==='menuitem'||target.hasAttribute('onclick')||target.hasAttribute('tabindex')||(tw&&tw.getComputedStyle(target).cursor==='pointer')){score=10-k;break;}}"
-                + "target=target||e;var tr=target.getBoundingClientRect();hits.push({e:target,score:score,area:tr.width*tr.height});}}}"
-                + "if(!hits.length)return JSON.stringify({ok:false,reason:'photo-option-not-found',roots:seen.size});"
-                + "hits.sort((a,b)=>b.score-a.score||b.area-a.area);var target=hits[0].e;"
-                + "try{target.click();return JSON.stringify({ok:true,tag:target.tagName,role:target.getAttribute('role'),text:(target.innerText||target.textContent||'').trim().slice(0,80),roots:seen.size});}"
-                + "catch(err){return JSON.stringify({ok:false,reason:'photo-click-failed',detail:String(err),roots:seen.size});}"
-                + "})()";
-        webView.evaluateJavascript(js, raw -> {
-            boolean clicked = false;
-            String detail = raw == null ? "empty_result" : raw;
-            try {
-                Object parsed = new org.json.JSONTokener(raw).nextValue();
-                JSONObject result = parsed instanceof String
-                        ? new JSONObject((String) parsed)
-                        : parsed instanceof JSONObject ? (JSONObject) parsed : new JSONObject();
-                clicked = result.optBoolean("ok", false);
-                detail = result.toString();
-            } catch (Exception e) {
-                Log.w(TAG, "Could not parse Alice Photo menu result: " + raw, e);
-            }
-            Log.i(TAG, "Alice Photo menu action: clicked=" + clicked + " result=" + detail);
-            if (clicked) {
-                progress("Пункт «Фото» нажат. Жду штатный запрос файла Alice…");
-                main.postDelayed(() -> triggerAliceFileInputFallback("after_photo_menu"), 1100L);
-            } else {
-                progress("Пункт «Фото» не найден в меню. Проверяю штатное поле загрузки Alice…");
-                main.postDelayed(() -> triggerAliceFileInputFallback("photo_menu_not_found"), 350L);
-            }
-            // Do not report success merely because DOM.click() returned. The selected
-            // URI must be consumed by onShowFileChooser or the pending callback above.
-            main.postDelayed(() -> {
-                if (!destroyed && automationUploadStarted && queuedAutomationImage != null
-                        && pendingFileCallback == null) {
-                    progress("Alice не запросила файл после выбора «Фото». Снимок сохранён в ASTRA; генерацию не запускаю.");
-                    Log.w(TAG, "Alice file chooser was not requested after Photo menu action");
-                    queuedAutomationImage = null;
-                    queuedAutomationPrompt = null;
-                    automationUploadStarted = false;
+        if (getVisibility() != View.VISIBLE) {
+            revealedForPhotoTap = true;
+            setVisibility(View.VISIBLE);
+            bringToFront();
+        }
+        webView.setFocusable(true);
+        webView.setFocusableInTouchMode(true);
+        webView.requestFocus();
+        main.postDelayed(() -> {
+            if (destroyed || webView == null || !automationUploadStarted || queuedAutomationImage == null) return;
+            String js = "(function(){var roots=[document],seen=new Set(),hits=[];"
+                    + "while(roots.length){var root=roots.shift();if(!root||seen.has(root))continue;seen.add(root);"
+                    + "var all=root.querySelectorAll('*');for(var i=0;i<all.length;i++){var e=all[i];if(e.shadowRoot)roots.push(e.shadowRoot);"
+                    + "var label=(e.innerText||e.getAttribute('aria-label')||e.textContent||'').replace(/\\s+/g,' ').trim().toLowerCase();"
+                    + "if(label!=='фото'&&label!=='photo')continue;var t=e,score=0;"
+                    + "for(var k=0;k<6&&t;k++,t=t.parentElement){var role=(t.getAttribute('role')||'').toLowerCase();"
+                    + "var w=t.ownerDocument.defaultView,st=w?w.getComputedStyle(t):null;"
+                    + "if(t.tagName==='BUTTON'||role==='button'||role==='menuitem'||t.hasAttribute('onclick')||t.hasAttribute('tabindex')||(st&&st.cursor==='pointer')){score=100-k;break;}}"
+                    + "t=t||e;var r=t.getBoundingClientRect();if(r.width<=0||r.height<=0||r.bottom<=0||r.right<=0||r.top>=innerHeight||r.left>=innerWidth)continue;"
+                    + "hits.push({score:score,area:r.width*r.height,x:r.left+r.width/2,y:r.top+r.height/2,tag:t.tagName,role:t.getAttribute('role'),text:(t.innerText||t.textContent||'').trim().slice(0,80)});}}"
+                    + "if(!hits.length)return JSON.stringify({ok:false,reason:'photo_dom_target_not_found',roots:seen.size,w:innerWidth,h:innerHeight});"
+                    + "hits.sort((a,b)=>b.score-a.score||a.area-b.area);var h=hits[0];"
+                    + "return JSON.stringify({ok:true,x:h.x,y:h.y,vw:innerWidth,vh:innerHeight,tag:h.tag,role:h.role,text:h.text,score:h.score,hits:hits.length});})()";
+            webView.evaluateJavascript(js, raw -> {
+                JSONObject found = null;
+                try {
+                    Object parsed = new org.json.JSONTokener(raw).nextValue();
+                    found = parsed instanceof String ? new JSONObject((String) parsed)
+                            : parsed instanceof JSONObject ? (JSONObject) parsed : null;
+                } catch (Exception e) { Log.w(TAG, "Alice Photo target parse failed: " + raw, e); }
+                if (found == null || !found.optBoolean("ok", false)) {
+                    Log.w(TAG, "Alice Photo DOM target not found: " + raw);
+                    progress("Не удалось найти элемент «Фото» внутри страницы Alice. Никакое нажатие не симулировалось.");
+                    return;
                 }
-            }, 18000L);
-        });
-    }
-
-    private void triggerAliceFileInputFallback(String source) {
-        if (destroyed || webView == null || !automationUploadStarted
-                || queuedAutomationImage == null || pendingFileCallback != null) return;
-        String js = "(function(){"
-                + "var roots=[document],seen=new Set(),inputs=[];"
-                + "while(roots.length){var root=roots.shift();if(!root||seen.has(root))continue;seen.add(root);"
-                + "var frames=root.querySelectorAll('iframe');for(var k=0;k<frames.length;k++){try{if(frames[k].contentDocument)roots.push(frames[k].contentDocument)}catch(ignore){}}"
-                + "var found=root.querySelectorAll('input[type=file]:not(:disabled)');for(var i=0;i<found.length;i++)inputs.push(found[i]);"
-                + "var all=root.querySelectorAll('*');for(var j=0;j<all.length;j++){if(all[j].shadowRoot)roots.push(all[j].shadowRoot)}}"
-                + "var input=inputs.find(e=>/image|\\*/i.test(e.accept||''))||inputs[0];"
-                + "if(!input)return JSON.stringify({ok:false,reason:'file-input-not-found',roots:seen.size});"
-                + "try{input.click();return JSON.stringify({ok:true,accept:input.accept||'',count:inputs.length});}"
-                + "catch(e){return JSON.stringify({ok:false,reason:'file-input-click-failed',detail:String(e)});}"
-                + "})()";
-        webView.evaluateJavascript(js, raw -> {
-            Log.i(TAG, "Alice native chooser fallback (" + source + "): " + raw);
-            if (raw == null || raw.contains("file-input-not-found")
-                    || raw.contains("file-input-click-failed")) {
-                progress("Не удалось вызвать штатное поле файла Alice. Фото осталось в ASTRA.");
-            } else {
-                progress("Вызвала штатное поле файла Alice. Ожидаю запрос загрузки…");
-            }
-        });
+                int width=webView.getWidth(), height=webView.getHeight();
+                double vw=found.optDouble("vw",0), vh=found.optDouble("vh",0);
+                if(width<=0||height<=0||vw<=0||vh<=0){
+                    progress("WebView Alice не получил размеры для касания. Передача не подтверждена.");
+                    Log.w(TAG,"Invalid Alice WebView geometry: "+found+" view="+width+"x"+height);
+                    return;
+                }
+                float x=(float)(found.optDouble("x")*width/vw);
+                float y=(float)(found.optDouble("y")*height/vh);
+                x=Math.max(1f,Math.min(x,width-1f)); y=Math.max(1f,Math.min(y,height-1f));
+                Log.i(TAG,"Alice Photo target="+found+" view="+width+"x"+height+" touch="+x+","+y);
+                progress("Найден пункт «Фото». Отправляю касание Android в WebView…");
+                long downTime=SystemClock.uptimeMillis();
+                MotionEvent down=MotionEvent.obtain(downTime,downTime,MotionEvent.ACTION_DOWN,x,y,0);
+                down.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+                boolean downHandled;
+                try { downHandled=webView.dispatchTouchEvent(down); } finally { down.recycle(); }
+                final float tx=x, ty=y;
+                main.postDelayed(() -> {
+                    if(destroyed||webView==null)return;
+                    MotionEvent up=MotionEvent.obtain(downTime,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,tx,ty,0);
+                    up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+                    boolean upHandled;
+                    try { upHandled=webView.dispatchTouchEvent(up); } finally { up.recycle(); }
+                    Log.i(TAG,"Alice Photo touch sent: down="+downHandled+" up="+upHandled);
+                    progress("Касание отправлено. Жду настоящий вызов файлового окна Alice…");
+                    main.postDelayed(() -> {
+                        if(!destroyed&&automationUploadStarted&&queuedAutomationImage!=null&&pendingFileCallback==null){
+                            progress("Alice не вызвала onShowFileChooser после касания. Фото сохранено; генерация не запускается.");
+                            Log.w(TAG,"No native file chooser callback after Android MotionEvent tap");
+                            queuedAutomationImage=null; queuedAutomationPrompt=null; automationUploadStarted=false;
+                            if(revealedForPhotoTap){revealedForPhotoTap=false;minimizeAlice();}
+                        }
+                    },5000L);
+                },75L);
+            });
+        },180L);
     }
 
     private void verifyImageAndContinue() {
