@@ -117,3 +117,32 @@ Java_com_astra_redmii2v_MainActivity_nativeProbe(JNIEnv* env, jobject) {
     out << "\n=== NNAPI ===\n" << nnapiProbe();
     return env->NewStringUTF(out.str().c_str());
 }
+
+
+// NNAPI-only probe entry point. It intentionally avoids EGL and OpenCL.
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_astra_redmii2v_NnapiProbeActivity_nativeNnapiProbe(JNIEnv* env, jobject) {
+    std::ostringstream out;
+    out << "=== NNAPI DEVICE INVENTORY (isolated process) ===\\n";
+    uint32_t count = 0;
+    int rc = ANeuralNetworks_getDeviceCount(&count);
+    out << "NNAPI device query: " << rc << ", count=" << count << "\\n";
+    for (uint32_t i = 0; rc == ANEURALNETWORKS_NO_ERROR && i < count && i < 32; ++i) {
+        ANeuralNetworksDevice* device = nullptr;
+        int grc = ANeuralNetworks_getDevice(i, &device);
+        if (grc != ANEURALNETWORKS_NO_ERROR || !device) {
+            out << "  [" << i << "] getDevice error=" << grc << "\\n";
+            continue;
+        }
+        const char *name = nullptr, *version = nullptr;
+        int32_t type = -1;
+        int nrc = ANeuralNetworksDevice_getName(device, &name);
+        int vrc = ANeuralNetworksDevice_getVersion(device, &version);
+        int trc = ANeuralNetworksDevice_getType(device, &type);
+        out << "  [" << i << "] name=" << (nrc == 0 && name ? name : "?")
+            << " | version=" << (vrc == 0 && version ? version : "?")
+            << " | type=" << (trc == 0 ? type : -1) << "\\n";
+    }
+    out << "NOTE: enumeration only; no model execution or acceleration is proven.\\n";
+    return env->NewStringUTF(out.str().c_str());
+}
