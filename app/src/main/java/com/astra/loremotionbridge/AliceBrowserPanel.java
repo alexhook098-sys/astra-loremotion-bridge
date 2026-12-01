@@ -535,34 +535,60 @@ public final class AliceBrowserPanel extends LinearLayout {
                 + "var setter=Object.getOwnPropertyDescriptor(proto,'value');if(setter&&setter.set)setter.set.call(field," + quoted + ");else field.value=" + quoted + ";}"
                 + "field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:" + quoted + "}));"
                 + "field.dispatchEvent(new Event('change',{bubbles:true}));"
-                + "var root=field,candidates=[];"
-                + "for(var i=0;i<10&&root;i++,root=root.parentElement){"
-                + "var bs=[...root.querySelectorAll('button,[role=button]')].filter(e=>vis(e)&&!e.disabled&&e.getAttribute('aria-disabled')!=='true');"
-                + "for(var e of bs){var r=e.getBoundingClientRect(),txt=(e.innerText||e.getAttribute('aria-label')||'').trim().toLowerCase();"
-                + "if(r.width<24||r.height<24||/что сделать|оживить|изменить|прикрепить|добавить/i.test(txt))continue;"
-                + "var svg=e.querySelector('svg');if(svg&&r.right/innerWidth>.65&&r.bottom/innerHeight>.65)candidates.push({e:e,right:r.right,bottom:r.bottom,area:r.width*r.height});}}"
-                + "if(!candidates.length)return JSON.stringify({ok:false,stage:'prompt-entered-arrow-not-found',fields:fields.length});"
-                + "candidates.sort((a,b)=>(b.bottom-a.bottom)||(b.right-a.right)||(a.area-b.area));"
-                + "var button=candidates[0].e;"
-                + "try{button.click();return JSON.stringify({ok:true,stage:'dom-click-dispatched',button:button.outerHTML.slice(0,350),fieldLength:(field.value||field.textContent||'').length});}"
-                + "catch(err){return JSON.stringify({ok:false,stage:'dom-click-error',error:String(err)});}"
+                + "var panel=null,node=field;"
+                + "for(var i=0;i<12&&node;i++,node=node.parentElement){var t=(node.innerText||'').toLowerCase(),r=node.getBoundingClientRect();"
+                + "if(t.includes('что сделать')&&r.width>260&&r.height>180){panel=node;break;}}"
+                + "if(!panel)return JSON.stringify({ok:false,stage:'composer-panel-not-found'});"
+                + "var pr=panel.getBoundingClientRect();"
+                + "var buttons=[...panel.querySelectorAll('button,[role=button]')].filter(e=>{"
+                + "if(!vis(e)||e.disabled||e.getAttribute('aria-disabled')==='true')return false;"
+                + "var r=e.getBoundingClientRect();if(r.width<32||r.height<32||r.width>110||r.height>110)return false;"
+                + "var cx=r.left+r.width/2,cy=r.top+r.height/2;"
+                + "return cx>pr.left+pr.width*.78&&cy>pr.top+pr.height*.72"
+                + "&&r.right>pr.right-pr.width*.16&&r.bottom>pr.bottom-pr.height*.16;});"
+                + "if(!buttons.length)return JSON.stringify({ok:false,stage:'bottom-right-send-arrow-not-found',panel:{w:pr.width,h:pr.height}});"
+                + "buttons.sort((a,b)=>{var x=a.getBoundingClientRect(),y=b.getBoundingClientRect();return (y.right-x.right)+(y.bottom-x.bottom);});"
+                + "var button=buttons[0],br=button.getBoundingClientRect();"
+                + "return JSON.stringify({ok:true,stage:'bottom-right-send-arrow-found',button:button.outerHTML.slice(0,350),"
+                + "x:br.left+br.width/2,y:br.top+br.height/2,vw:innerWidth,vh:innerHeight,fieldLength:(field.value||field.textContent||'').length});"
                 + "})()";
         webView.evaluateJavascript(js, raw -> {
-            Log.i(TAG, "Alice composer DOM submit: " + raw);
-            JSONObject result = null;
+            Log.i(TAG, "Alice exact bottom-right send arrow: " + raw);
+            JSONObject target = null;
             try {
                 Object parsed = new org.json.JSONTokener(raw).nextValue();
-                result = parsed instanceof String ? new JSONObject((String) parsed)
+                target = parsed instanceof String ? new JSONObject((String) parsed)
                         : parsed instanceof JSONObject ? (JSONObject) parsed : null;
-            } catch (Exception e) { Log.w(TAG, "Alice composer submit parse failed", e); }
-            if (result == null || !result.optBoolean("ok", false)) {
-                progress("Промпт оставлен в Alice, отправка не подтверждена: "
-                        + (result == null ? raw : result.optString("stage")));
-                Log.w(TAG, "Alice submit not dispatched; keeping automation state");
+            } catch (Exception e) { Log.w(TAG, "Alice send arrow parse failed", e); }
+            if (target == null || !target.optBoolean("ok", false)) {
+                progress("Промпт введён. Не нашла именно нижнюю правую стрелку — ничего другого не нажимаю.");
+                Log.w(TAG, "Exact Alice send arrow not found; no other control clicked: " + raw);
                 return;
             }
-            progress("Нажала настоящую кнопку отправки Alice. Проверяю, началась ли генерация…");
-            main.postDelayed(() -> verifyAliceGenerationStarted(), 1400L);
+            int width=webView.getWidth(), height=webView.getHeight();
+            double vw=target.optDouble("vw",0), vh=target.optDouble("vh",0);
+            if(width<=0||height<=0||vw<=0||vh<=0) {
+                progress("Стрелка найдена, но координаты не подтверждены. Ничего не нажимаю.");
+                return;
+            }
+            float x=(float)(target.optDouble("x")*width/vw);
+            float y=(float)(target.optDouble("y")*height/vh);
+            x=Math.max(1f,Math.min(x,width-1f)); y=Math.max(1f,Math.min(y,height-1f));
+            progress("Нашла именно стрелку справа внизу. Нажимаю её…");
+            long downTime=SystemClock.uptimeMillis();
+            MotionEvent down=MotionEvent.obtain(downTime,downTime,MotionEvent.ACTION_DOWN,x,y,0);
+            down.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+            try { webView.dispatchTouchEvent(down); } finally { down.recycle(); }
+            final float tx=x,ty=y;
+            main.postDelayed(() -> {
+                if(destroyed||webView==null)return;
+                MotionEvent up=MotionEvent.obtain(downTime,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,tx,ty,0);
+                up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+                try { webView.dispatchTouchEvent(up); } finally { up.recycle(); }
+                Log.i(TAG,"Alice bottom-right send arrow native touch delivered");
+                progress("Нажала нижнюю правую стрелку. Проверяю запуск генерации…");
+                main.postDelayed(() -> verifyAliceGenerationStarted(), 1400L);
+            },75L);
         });
     }
 
