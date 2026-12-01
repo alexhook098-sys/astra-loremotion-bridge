@@ -24,8 +24,18 @@ jobs:
         run: |
           mkdir -p astra-redmi-i2v/android/app/src/main/assets
           wget -q https://storage.googleapis.com/download.tensorflow.org/models/mobilenet_v1_2018_08_02/mobilenet_v1_1.0_224_quant.tgz -O /tmp/mobilenet.tgz
-          tar -xzf /tmp/mobilenet.tgz -C /tmp
-          cp /tmp/mobilenet_v1_1.0_224_quant.tflite astra-redmi-i2v/android/app/src/main/assets/mobilenet_v1_1.0_224_quant.tflite
+          tar -tzf /tmp/mobilenet.tgz | grep 'mobilenet_v1_1.0_224_quant.tflite
+          sha256sum astra-redmi-i2v/android/app/src/main/assets/mobilenet_v1_1.0_224_quant.tflite
+      - name: Assemble debug APK
+        run: gradle -p astra-redmi-i2v/android assembleDebug
+      - name: Verify APK exists
+        run: test -s astra-redmi-i2v/android/app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: astra-redmi-i2v-debug
+          path: astra-redmi-i2v/android/app/build/outputs/apk/debug/app-debug.apk
+
+          tar -xOzf /tmp/mobilenet.tgz mobilenet_v1_1.0_224_quant.tflite > astra-redmi-i2v/android/app/src/main/assets/mobilenet_v1_1.0_224_quant.tflite
           sha256sum astra-redmi-i2v/android/app/src/main/assets/mobilenet_v1_1.0_224_quant.tflite
       - name: Assemble debug APK
         run: gradle -p astra-redmi-i2v/android assembleDebug
