@@ -41,6 +41,9 @@ jobs:
       - name: Generate QK MUL plus ADD compatibility probe
         working-directory: astra-redmi-i2v/benchmarks/attention_core
         run: python build_attention_qk_mul_add.py
+      - name: Generate packed-input QK compatibility probe
+        working-directory: astra-redmi-i2v/benchmarks/attention_core
+        run: python build_attention_qk_packed.py
       - name: Verify model file
         working-directory: astra-redmi-i2v/benchmarks/attention_core
         run: |
@@ -51,8 +54,9 @@ jobs:
           test -s attention_softmax_512_fp32.tflite
           test -s attention_mul_reduce_fp32.tflite
           test -s attention_qk_preexpanded_fp32.tflite
-          test -s attention_qk_mul_add_fp32.tflite
-          sha256sum attention_core_fp32.tflite attention_softmax*_fp32.tflite attention_mul_reduce_fp32.tflite attention_qk_preexpanded_fp32.tflite attention_qk_mul_add_fp32.tflite | tee SHA256SUMS.txt
+          test -s attention_qk_mul_add_fp32.tflite attention_qk_packed_fp32.tflite
+          test -s attention_qk_packed_fp32.tflite
+          sha256sum attention_core_fp32.tflite attention_softmax*_fp32.tflite attention_mul_reduce_fp32.tflite attention_qk_preexpanded_fp32.tflite attention_qk_mul_add_fp32.tflite attention_qk_packed_fp32.tflite | tee SHA256SUMS.txt
           ls -lh attention_core_fp32.tflite attention_softmax*_fp32.tflite attention_mul_reduce_fp32.tflite attention_qk_preexpanded_fp32.tflite attention_qk_mul_add_fp32.tflite
       - name: Upload attention model
         uses: actions/upload-artifact@v4
@@ -75,6 +79,8 @@ jobs:
             astra-redmi-i2v/benchmarks/attention_core/attention_qk_preexpanded_manifest.json
             astra-redmi-i2v/benchmarks/attention_core/attention_qk_mul_add_fp32.tflite
             astra-redmi-i2v/benchmarks/attention_core/attention_qk_mul_add_manifest.json
+            astra-redmi-i2v/benchmarks/attention_core/attention_qk_packed_fp32.tflite
+            astra-redmi-i2v/benchmarks/attention_core/attention_qk_packed_manifest.json
             astra-redmi-i2v/benchmarks/attention_core/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
