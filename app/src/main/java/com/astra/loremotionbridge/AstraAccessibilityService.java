@@ -35,6 +35,38 @@ public class AstraAccessibilityService extends AccessibilityService {
         return fallback;
     }
 
+    // Strict package-scoped root lookup for Universal App Engine.
+    // The legacy root() above is intentionally preserved for existing browser routes.
+    public static AccessibilityNodeInfo rootForPackage(String packageName) {
+        if (instance == null || packageName == null || packageName.trim().isEmpty()) return null;
+        java.util.List<android.view.accessibility.AccessibilityWindowInfo> windows = instance.getWindows();
+        AccessibilityNodeInfo match = null;
+        for (android.view.accessibility.AccessibilityWindowInfo w : windows) {
+            AccessibilityNodeInfo r = w.getRoot();
+            if (r == null) { w.recycle(); continue; }
+            String pkg = String.valueOf(r.getPackageName());
+            if (packageName.equals(pkg) && (w.isActive() || w.isFocused())) {
+                if (match != null) match.recycle();
+                match = r;
+                w.recycle();
+                break;
+            }
+            if (packageName.equals(pkg) && match == null) match = r;
+            else r.recycle();
+            w.recycle();
+        }
+        return match;
+    }
+
+    public static String dumpForPackage(String packageName) {
+        AccessibilityNodeInfo r = rootForPackage(packageName);
+        if (r == null) return "{\\"ok\\":false,\\"error\\":\\"no accessible window for requested package\\",\\"package\\":\\"" + esc(packageName) + "\\"}";
+        StringBuilder out = new StringBuilder();
+        append(r, out, 0);
+        r.recycle();
+        return out.toString();
+    }
+
     public static String dump() {
         AccessibilityNodeInfo r = root();
         if (r == null) return "{\"error\":\"accessibility service is not connected or no active window\"}";
