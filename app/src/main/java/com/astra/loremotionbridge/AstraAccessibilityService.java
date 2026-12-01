@@ -226,6 +226,8 @@ public class AstraAccessibilityService extends AccessibilityService {
     private void maybeCaptureResultImage(AccessibilityNodeInfo root) {
         long now = System.currentTimeMillis();
         if (now - lastAppCaptureAttempt < 2500) return;
+        if (!containsClass(root, "android.widget.GridView")
+                || !containsClass(root, "android.widget.EditText")) return;
         Rect imageBounds = findLargestViewPagerBounds(root);
         if (imageBounds == null || imageBounds.width() < 120 || imageBounds.height() < 120) return;
         lastAppCaptureAttempt = now;
@@ -278,6 +280,18 @@ public class AstraAccessibilityService extends AccessibilityService {
                 appResultCaptureStatus = "{\"ok\":false,\"status\":\"screenshot_error\",\"error\":\"" + esc(e.getMessage()) + "\"}";
             }
         }, 450);
+    }
+
+    private static boolean containsClass(AccessibilityNodeInfo node, String className) {
+        if (node == null) return false;
+        if (className.contentEquals(node.getClassName())) return true;
+        for (int i = 0; i < node.getChildCount(); i++) {
+            AccessibilityNodeInfo child = node.getChild(i);
+            boolean found = child != null && containsClass(child, className);
+            if (child != null) child.recycle();
+            if (found) return true;
+        }
+        return false;
     }
 
     private static Rect findLargestViewPagerBounds(AccessibilityNodeInfo node) {
