@@ -62,6 +62,7 @@ public class ChatActivity extends Activity {
     private TextView flowDownloadStatus;
     private LinearLayout chatPanel;
     private FrameLayout workerHost;
+    private FrameLayout aliceWorkerHost;
     private PerchanceBrowserPanel perchanceBrowserPanel;
     private FlowBrowserPanel flowBrowserPanel;
     private ZSkyBrowserPanel zskyBrowserPanel;
@@ -259,6 +260,13 @@ public class ChatActivity extends Activity {
         workerHost.setClickable(false);
         workerHost.setFocusable(false);
         frame.addView(workerHost, new FrameLayout.LayoutParams(-1, -1));
+        // Alice gets its own attached, measured WebView layer behind the chat.
+        // Unlike GONE/INVISIBLE, alpha=0 preserves layout and WebView interaction.
+        aliceWorkerHost = new FrameLayout(this);
+        aliceWorkerHost.setAlpha(1f);
+        aliceWorkerHost.setClickable(false);
+        aliceWorkerHost.setFocusable(false);
+        frame.addView(aliceWorkerHost, new FrameLayout.LayoutParams(-1, -1));
         frame.addView(screen, new FrameLayout.LayoutParams(-1, -1));
         overlayHost = frame;
         setContentView(frame);
@@ -1241,29 +1249,28 @@ public class ChatActivity extends Activity {
     }
 
     private void ensureAliceWorker() {
-        if (overlayHost == null || isFinishing()) return;
+        if (aliceWorkerHost == null || isFinishing()) return;
         if (aliceBrowserPanel == null) {
             aliceBrowserPanel = new AliceBrowserPanel(this, message ->
                     runOnUiThread(() -> addMessage("✦ Alice · " + message, false, true)));
-            overlayHost.addView(aliceBrowserPanel, new FrameLayout.LayoutParams(-1, -1));
+            aliceWorkerHost.addView(aliceBrowserPanel, new FrameLayout.LayoutParams(-1, -1));
         }
-        // Automation must never cover the chat. The attached WebView stays alive while GONE.
-        aliceBrowserPanel.setVisibility(View.GONE);
+        // Keep the WebView VISIBLE and measured inside a transparent host below chat.
+        // This is the same hidden-worker pattern used by Perchance, without revealing provider UI.
+        aliceBrowserPanel.setVisibility(View.VISIBLE);
+        aliceWorkerHost.setAlpha(0f);
         aliceBrowserPanel.onHostResume();
-        android.util.Log.i("ASTRA-ALICE", "Hidden Alice worker ready; chat remains foreground");
+        android.util.Log.i("ASTRA-ALICE", "Native hidden Alice worker ready; attached WebView remains measured behind chat");
     }
 
     private void openAliceMediaPanel() {
-        if (overlayHost == null || isFinishing()) return;
-        if (aliceBrowserPanel == null) {
-            aliceBrowserPanel = new AliceBrowserPanel(this, message ->
-                    runOnUiThread(() -> addMessage("✦ Alice · " + message, false, true)));
-            overlayHost.addView(aliceBrowserPanel, new FrameLayout.LayoutParams(-1, -1));
-        }
+        if (aliceWorkerHost == null || isFinishing()) return;
+        ensureAliceWorker();
+        aliceWorkerHost.setAlpha(1f);
+        aliceWorkerHost.bringToFront();
         aliceBrowserPanel.setVisibility(View.VISIBLE);
-        aliceBrowserPanel.bringToFront();
         aliceBrowserPanel.onHostResume();
-        android.util.Log.i("ASTRA-ALICE", "Manual Alice panel shown; WebView retained in ChatActivity");
+        android.util.Log.i("ASTRA-ALICE", "Manual Alice panel shown from persistent background worker");
     }
 
     private void openPerchanceStudio() {
