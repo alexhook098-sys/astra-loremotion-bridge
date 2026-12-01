@@ -9,8 +9,61 @@ import android.view.accessibility.AccessibilityNodeInfo;
 
 public class AstraAccessibilityService extends AccessibilityService {
     private static volatile AstraAccessibilityService instance;
-    @Override public void onServiceConnected() { super.onServiceConnected(); instance = this; }
-    @Override public void onAccessibilityEvent(android.view.accessibility.AccessibilityEvent event) {}
+    private static final java.util.concurrent.ConcurrentHashMap<String, String> EVENT_SNAPSHOTS =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.concurrent.ConcurrentHashMap<String, Long> SNAPSHOT_TIMES =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final int SNAPSHOT_MAX_NODES = 1200;
+    private static final int SNAPSHOT_MAX_DEPTH = 24;
+
+    @Override public void onServiceConnected() {
+        super.onServiceConnected();
+        instance = this;
+    }
+
+    @Override public void onAccessibilityEvent(android.view.accessibility.AccessibilityEvent event) {
+        if (event == null || instance == null) return;
+        CharSequence packageName = event.getPackageName();
+        if (packageName == null) return;
+        String pkg = packageName.toString();
+        if (pkg.isEmpty() || pkg.equals(getPackageName()) || pkg.equals("android")) return;
+        try {
+            java.util.List<android.view.accessibility.AccessibilityWindowInfo> windows = getWindows();
+            for (android.view.accessibility.AccessibilityWindowInfo window : windows) {
+                AccessibilityNodeInfo root = window.getRoot();
+                if (root != null) {
+                    if (pkg.equals(String.valueOf(root.getPackageName()))) {
+                        StringBuilder tree = new StringBuilder();
+                        int[] count = new int[]{0};
+                        appendSnapshot(root, tree, 0, count);
+                        if (tree.length() > 0) {
+                            EVENT_SNAPSHOTS.put(pkg, tree.toString());
+                            SNAPSHOT_TIMES.put(pkg, System.currentTimeMillis());
+                        }
+                        root.recycle();
+                        window.recycle();
+                        break;
+                    }
+                    root.recycle();
+                }
+                window.recycle();
+            }
+        } catch (Exception ignored) {
+            // Ignore transient window races; never interrupt the service.
+        }
+    }
+
+    @Override public void onDestroy() {
+        if (instance == this) instance = null;
+        super.onDestroy();
+    }
+
+    private static void appendSnapshot(AccessibilityNodeInfo node, StringBuilder out,
+                                       int depth, int[] count) {
+        if (node == null || depth > SNAPSHOT_MAX_DEPTH || count[0] >= SNAPSHOT_MAX_NODES) return;
+        count[0]++;
+        append(node, out, depth);
+    }
     @Override public void onInterrupt() {
         // Temporary interruption does not mean that the service is disconnected.
     }
