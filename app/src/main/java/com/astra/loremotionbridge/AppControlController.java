@@ -35,6 +35,14 @@ public final class AppControlController {
         return AstraAccessibilityService.clickInfoForPackage(packageName.trim(), query);
     }
 
+    public static String launchAndType(String packageName, String field, String value) {
+        return AstraAccessibilityService.launchAndType(packageName, field, value);
+    }
+
+    public static String actionStatus() {
+        return AstraAccessibilityService.queuedActionStatus();
+    }
+
     public static String windows() {
         return AstraAccessibilityService.windows();
     }
