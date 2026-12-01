@@ -6,28 +6,31 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
-import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 
 public final class MainActivity extends Activity {
     private static final int PICK_IMAGE = 4101;
+    private static final String PREFS = "astra_diagnostic";
+    private static final String LAST_REPORT = "last_report";
     private TextView imageLabel;
     private TextView runtimeStatus;
     private TextView diagnosticOutput;
+    private Button diagnosticButton;
     private EditText promptInput;
     private Uri selectedImage;
-
-    static { System.loadLibrary("astra_probe"); }
-    private native String nativeProbe();
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         buildUi();
+        String saved = getSharedPreferences(PREFS, MODE_PRIVATE).getString(LAST_REPORT, null);
+        if (saved != null) diagnosticOutput.setText(saved);
     }
 
     private void buildUi() {
@@ -68,23 +71,23 @@ public final class MainActivity extends Activity {
         generate.setEnabled(false);
         content.addView(generate, matchWrap());
 
-        Button diagnostic = new Button(this);
-        diagnostic.setText("ПРОВЕРИТЬ УСТРОЙСТВО");
-        diagnostic.setOnClickListener(v -> runDiagnostic());
-        content.addView(diagnostic, matchWrap());
+        diagnosticButton = new Button(this);
+        diagnosticButton.setText("ПРОВЕРИТЬ УСТРОЙСТВО");
+        diagnosticButton.setOnClickListener(v -> runDiagnostic());
+        content.addView(diagnosticButton, matchWrap());
 
         Button share = new Button(this);
         share.setText("ОТПРАВИТЬ ОТЧЁТ");
         share.setOnClickListener(v -> shareReport());
         content.addView(share, matchWrap());
 
-        diagnosticOutput = text("Диагностика ещё не запускалась.", 12, Color.WHITE);
+        diagnosticOutput = text("Безопасная диагностика v2 ещё не запускалась.", 12, Color.WHITE);
         diagnosticOutput.setTextIsSelectable(true);
         content.addView(diagnosticOutput, matchWrap());
 
-        TextView note = text("Диагностика читает характеристики Android, память и доступность "
-                + "графических/нейросетевых API. Она не меняет систему и не требует root. "
-                + "Обнаружение API ещё не доказывает ускорение модели.", 13, Color.LTGRAY);
+        TextView note = text("Режим v2 проверяет только безопасные сведения Android и памяти. "
+                + "Нативные графические и нейросетевые тесты временно отключены, "
+                + "чтобы приложение не закрывалось из-за сбоя системного драйвера.", 13, Color.LTGRAY);
         content.addView(note, matchWrap());
 
         ScrollView scroll = new ScrollView(this);
@@ -93,27 +96,53 @@ public final class MainActivity extends Activity {
     }
 
     private void runDiagnostic() {
-        diagnosticOutput.setText("Собираю отчёт...");
+        diagnosticButton.setEnabled(false);
+        diagnosticOutput.setText("Собираю безопасный отчёт Android...");
         new Thread(() -> {
-            String report = DeviceReport.collect(this) + "\n--- NATIVE BACKENDS ---\n" + nativeProbe();
-            runOnUiThread(() -> diagnosticOutput.setText(report));
-        }).start();
+            String report;
+            try {
+                report = "ASTRA REDMI I2V — SAFE DIAGNOSTIC v2\n"
+                        + "NATIVE_PROBES: DISABLED_FOR_STABILITY\n\n"
+                        + DeviceReport.collect(getApplicationContext());
+            } catch (Throwable error) {
+                StringWriter sw = new StringWriter();
+                error.printStackTrace(new PrintWriter(sw));
+                report = "ASTRA REDMI I2V — DIAGNOSTIC ERROR v2\n"
+                        + "JAVA_DIAGNOSTIC_FAILED\n" + sw;
+            }
+            final String result = report;
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(LAST_REPORT, result).apply();
+            runOnUiThread(() -> {
+                diagnosticOutput.setText(result);
+                diagnosticButton.setEnabled(true);
+                diagnosticButton.setText("ПРОВЕРИТЬ ЕЩЁ РАЗ");
+            });
+        }, "astra-safe-diagnostic").start();
     }
 
     private void shareReport() {
         String report = diagnosticOutput.getText().toString();
+        if (report == null || report.trim().isEmpty()) report = "Отчёт ещё не создан.";
         Intent send = new Intent(Intent.ACTION_SEND);
         send.setType("text/plain");
-        send.putExtra(Intent.EXTRA_SUBJECT, "ASTRA Redmi I2V device diagnostic");
+        send.putExtra(Intent.EXTRA_SUBJECT, "ASTRA Redmi I2V safe device diagnostic");
         send.putExtra(Intent.EXTRA_TEXT, report);
-        startActivity(Intent.createChooser(send, "Отправить отчёт"));
+        try {
+            startActivity(Intent.createChooser(send, "Отправить отчёт"));
+        } catch (Throwable error) {
+            diagnosticOutput.setText(report + "\n\nSHARE_ERROR: " + error);
+        }
     }
 
     private void openImagePicker() {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.setType("image/*");
         intent.addCategory(Intent.CATEGORY_OPENABLE);
-        startActivityForResult(intent, PICK_IMAGE);
+        try {
+            startActivityForResult(intent, PICK_IMAGE);
+        } catch (Throwable error) {
+            diagnosticOutput.setText("Не удалось открыть выбор изображения: " + error);
+        }
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
@@ -121,8 +150,10 @@ public final class MainActivity extends Activity {
         if (requestCode == PICK_IMAGE && resultCode == RESULT_OK && data != null) {
             selectedImage = data.getData();
             if (selectedImage != null) {
-                getContentResolver().takePersistableUriPermission(selectedImage,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                try {
+                    getContentResolver().takePersistableUriPermission(selectedImage,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                } catch (SecurityException ignored) { }
                 imageLabel.setText("Выбрано: " + selectedImage.getLastPathSegment());
             }
         }
