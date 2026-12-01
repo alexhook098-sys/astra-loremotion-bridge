@@ -234,6 +234,48 @@ public class MainActivity extends Activity {
         styleButton(dumpButton, PURPLE, false);
         layout.addView(dumpButton);
 
+        EditText testPromptInput = new EditText(this);
+        testPromptInput.setText("Старинный зимний город, мягкий снег, кинематографический свет");
+        testPromptInput.setTextColor(WHITE);
+        testPromptInput.setHintTextColor(MUTED);
+        testPromptInput.setHint("Тестовый промпт");
+        testPromptInput.setTextSize(13);
+        testPromptInput.setMinLines(2);
+        testPromptInput.setPadding(dp(12), dp(10), dp(12), dp(10));
+        testPromptInput.setBackground(panelBackground());
+        LinearLayout.LayoutParams promptParams = matchWrap();
+        promptParams.topMargin = dp(12);
+        promptParams.bottomMargin = dp(8);
+        layout.addView(testPromptInput, promptParams);
+
+        Button queueTypeButton = new Button(this);
+        queueTypeButton.setText("ОТКРЫТЬ ПРИЛОЖЕНИЕ И ПОДГОТОВИТЬ ВВОД");
+        queueTypeButton.setOnClickListener(v -> {
+            String pkg = packageInput.getText().toString().trim();
+            String prompt = testPromptInput.getText().toString();
+            if (pkg.isEmpty() || prompt.trim().isEmpty()) {
+                appResult.setText("Укажи package и тестовый промпт.");
+                return;
+            }
+            try {
+                String path = "/app/launch-and-type?package=" + URLEncoder.encode(pkg, "UTF-8")
+                        + "&field=" + URLEncoder.encode("напишите запрос для изображения", "UTF-8")
+                        + "&value=" + URLEncoder.encode(prompt, "UTF-8");
+                requestAppEndpoint(path, "Очередь ввода: " + pkg);
+            } catch (Exception e) {
+                appResult.setText("Ошибка подготовки команды: " + e);
+            }
+        });
+        styleButton(queueTypeButton, PURPLE, false);
+        layout.addView(queueTypeButton);
+
+        Button actionStatusButton = new Button(this);
+        actionStatusButton.setText("ПРОВЕРИТЬ РЕЗУЛЬТАТ ВВОДА");
+        actionStatusButton.setOnClickListener(v ->
+                requestAppEndpoint("/app/action-status", "Результат очереди ввода"));
+        styleButton(actionStatusButton, CYAN, false);
+        layout.addView(actionStatusButton);
+
         appResult = new TextView(this);
         appResult.setText("Ожидаю запрос. Сначала запусти мост кнопкой выше.\n"
                 + "Важно: дерево доступно, когда целевое приложение отображается Android.");
