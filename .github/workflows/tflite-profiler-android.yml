@@ -19,6 +19,12 @@ jobs:
       - name: Checkout ASTRA repository
         uses: actions/checkout@v4
 
+      - name: Set up JDK 17 for Android SDK tools
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
       - name: Install Android SDK components
         uses: android-actions/setup-android@v3
 
