@@ -1,0 +1,74 @@
+name: ASTRA TFLite 2.14 Android Operator Profiler
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "feature/astra-redmi-i2v-engine" ]
+    paths:
+      - ".github/workflows/tflite-profiler-android.yml"
+      - "astra-redmi-i2v/PROFILER_TOOLCHAIN_DECISION_v1.md"
+
+permissions:
+  contents: read
+
+jobs:
+  build-profiler:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    steps:
+      - name: Checkout ASTRA repository
+        uses: actions/checkout@v4
+
+      - name: Install Android SDK components
+        uses: android-actions/setup-android@v3
+
+      - name: Install pinned Android NDK
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platform-tools" "platforms;android-33" "ndk;25.2.9519653"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/25.2.9519653" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_API_LEVEL=21" >> "$GITHUB_ENV"
+
+      - name: Install Bazelisk
+        run: |
+          curl -fsSL https://github.com/bazelbuild/bazelisk/releases/download/v1.19.0/bazelisk-linux-amd64 -o /usr/local/bin/bazel
+          chmod +x /usr/local/bin/bazel
+          bazel --version
+
+      - name: Checkout TensorFlow v2.14.0
+        run: |
+          git clone --depth 1 --branch v2.14.0 https://github.com/tensorflow/tensorflow.git /tmp/tensorflow
+          cd /tmp/tensorflow
+          echo "TF_TAG=$(git describe --tags --exact-match)" | tee "$GITHUB_WORKSPACE/tf-version.txt"
+          echo "TF_COMMIT=$(git rev-parse HEAD)" | tee -a "$GITHUB_WORKSPACE/tf-version.txt"
+          cat .bazelversion
+
+      - name: Configure Android environment
+        run: |
+          echo "ANDROID_SDK_VERSION=33" >> "$GITHUB_ENV"
+          echo "ANDROID_BUILD_TOOLS_VERSION=33.0.2" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_API_LEVEL=21" >> "$GITHUB_ENV"
+          echo "TF_NEED_CUDA=0" >> "$GITHUB_ENV"
+          echo "TF_NEED_ROCM=0" >> "$GITHUB_ENV"
+
+      - name: Build TensorFlow Lite benchmark_model for Android ARM64
+        working-directory: /tmp/tensorflow
+        env:
+          ANDROID_HOME: ${{ env.ANDROID_HOME }}
+          ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_HOME }}
+        run: |
+          bazel build --config=android_arm64 --copt=-O3 //tensorflow/lite/tools/benchmark:benchmark_model
+          mkdir -p "$GITHUB_WORKSPACE/profiler-output"
+          cp bazel-bin/tensorflow/lite/tools/benchmark/benchmark_model "$GITHUB_WORKSPACE/profiler-output/benchmark_model"
+          file "$GITHUB_WORKSPACE/profiler-output/benchmark_model"
+          sha256sum "$GITHUB_WORKSPACE/profiler-output/benchmark_model" | tee "$GITHUB_WORKSPACE/profiler-output/SHA256SUMS.txt"
+          cp "$GITHUB_WORKSPACE/tf-version.txt" "$GITHUB_WORKSPACE/profiler-output/"
+
+      - name: Upload Android ARM64 profiler
+        uses: actions/upload-artifact@v4
+        with:
+          name: tflite-2.14.0-benchmark-model-android-arm64
+          path: profiler-output/
+          if-no-files-found: error
+          retention-days: 14
