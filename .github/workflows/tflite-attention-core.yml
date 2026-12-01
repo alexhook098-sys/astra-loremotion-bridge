@@ -1,0 +1,41 @@
+name: Build TFLite Attention Core
+on:
+  push:
+    branches:
+      - feature/astra-redmi-i2v-engine
+    paths:
+      - "astra-redmi-i2v/benchmarks/attention_core/**"
+      - ".github/workflows/tflite-attention-core.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Install pinned TensorFlow
+        run: python -m pip install --upgrade pip && python -m pip install tensorflow-cpu==2.14.0
+      - name: Generate FP32 attention model
+        working-directory: astra-redmi-i2v/benchmarks/attention_core
+        run: python build_attention_core.py
+      - name: Verify model file
+        working-directory: astra-redmi-i2v/benchmarks/attention_core
+        run: |
+          test -s attention_core_fp32.tflite
+          sha256sum attention_core_fp32.tflite | tee SHA256SUMS.txt
+          ls -lh attention_core_fp32.tflite
+      - name: Upload attention model
+        uses: actions/upload-artifact@v4
+        with:
+          name: astra-attention-core-tflite-2.14-fp32
+          path: |
+            astra-redmi-i2v/benchmarks/attention_core/attention_core_fp32.tflite
+            astra-redmi-i2v/benchmarks/attention_core/attention_core_manifest.json
+            astra-redmi-i2v/benchmarks/attention_core/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
