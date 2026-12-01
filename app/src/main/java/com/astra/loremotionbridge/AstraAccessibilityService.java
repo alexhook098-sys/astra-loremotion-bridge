@@ -60,7 +60,7 @@ public class AstraAccessibilityService extends AccessibilityService {
 
     public static String dumpForPackage(String packageName) {
         AccessibilityNodeInfo r = rootForPackage(packageName);
-        if (r == null) return "{\\"ok\\":false,\\"error\\":\\"no accessible window for requested package\\",\\"package\\":\\"" + esc(packageName) + "\\"}";
+        if (r == null) return "{\"ok\":false,\"error\":\"no accessible window for requested package\",\"package\":\"" + esc(packageName) + "\"}";
         StringBuilder out = new StringBuilder();
         append(r, out, 0);
         r.recycle();
