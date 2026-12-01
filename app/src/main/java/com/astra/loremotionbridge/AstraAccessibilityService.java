@@ -16,7 +16,7 @@ public class AstraAccessibilityService extends AccessibilityService {
     private static final int SNAPSHOT_MAX_NODES = 1200;
     private static final int SNAPSHOT_MAX_DEPTH = 24;
     private static volatile PendingType pendingType;
-    private static volatile String lastQueuedActionResult = "{\\"ok\\":false,\\"status\\":\\"idle\\"}";
+    private static volatile String lastQueuedActionResult = "{\"ok\":false,\"status\":\"idle\"}";
     private static final class PendingType {
         final String packageName, field, value;
         PendingType(String p, String f, String v) { packageName=p; field=f; value=v; }
@@ -53,9 +53,9 @@ public class AstraAccessibilityService extends AccessibilityService {
                                 Bundle args = new Bundle();
                                 args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, pending.value);
                                 boolean typed = edit.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
-                                lastQueuedActionResult = "{\\"ok\\":true,\\"status\\":\\"completed\\",\\"typed\\":" + typed
-                                        + ",\\"package\\":\\"" + esc(pkg) + "\\",\\"field\\":\\"" + esc(pending.field)
-                                        + "\\",\\"text\\":\\"" + esc(edit.getText()) + "\\"}";
+                                lastQueuedActionResult = "{\"ok\":true,\"status\":\"completed\",\"typed\":" + typed
+                                        + ",\"package\":\"" + esc(pkg) + "\",\"field\":\"" + esc(pending.field)
+                                        + "\",\"text\":\"" + esc(edit.getText()) + "\"}";
                                 edit.recycle();
                                 pendingType = null;
                             }
@@ -166,19 +166,19 @@ public class AstraAccessibilityService extends AccessibilityService {
     // Queue a text action, then launch the target app. The action runs only when a live
     // accessibility event from that package supplies a real editable node.
     public static String launchAndType(String packageName, String field, String value) {
-        if (instance == null) return "{\\"ok\\":false,\\"error\\":\\"accessibility service is not connected\\"}";
-        if (packageName == null || packageName.trim().isEmpty()) return "{\\"ok\\":false,\\"error\\":\\"package is required\\"}";
+        if (instance == null) return "{\"ok\":false,\"error\":\"accessibility service is not connected\"}";
+        if (packageName == null || packageName.trim().isEmpty()) return "{\"ok\":false,\"error\":\"package is required\"}";
         pendingType = new PendingType(packageName.trim(), field == null ? "" : field, value == null ? "" : value);
-        lastQueuedActionResult = "{\\"ok\\":true,\\"status\\":\\"queued\\",\\"package\\":\\"" + esc(packageName.trim()) + "\\"}";
+        lastQueuedActionResult = "{\"ok\":true,\"status\":\"queued\",\"package\":\"" + esc(packageName.trim()) + "\"}";
         try {
             android.content.Intent launch = instance.getPackageManager().getLaunchIntentForPackage(packageName.trim());
-            if (launch == null) { pendingType = null; return "{\\"ok\\":false,\\"error\\":\\"launch intent not found\\"}"; }
+            if (launch == null) { pendingType = null; return "{\"ok\":false,\"error\":\"launch intent not found\"}"; }
             launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
             instance.startActivity(launch);
             return lastQueuedActionResult;
         } catch (Exception e) {
             pendingType = null;
-            return "{\\"ok\\":false,\\"error\\":\\"" + esc(e.getMessage()) + "\\"}";
+            return "{\"ok\":false,\"error\":\"" + esc(e.getMessage()) + "\"}";
         }
     }
 
