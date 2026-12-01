@@ -26,6 +26,7 @@ on:
       - fix/alice-photo-native-touch
       - fix/alice-single-sequence-automation # Alice composer send-arrow targeting
       - fix/alice-direct-chat-file-injection
+      - feature/universal-app-engine-phase1
 
 jobs:
   build:
