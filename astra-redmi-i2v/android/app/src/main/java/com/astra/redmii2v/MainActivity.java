@@ -18,6 +18,7 @@ import java.io.StringWriter;
 public final class MainActivity extends Activity {
     private static final int PICK_IMAGE = 4101;
     private static final int RUN_NNAPI_PROBE = 4102;
+    private static final int RUN_GPU_PROBE = 4103;
     private static final String PREFS = "astra_diagnostic";
     private static final String LAST_REPORT = "last_report";
     private TextView imageLabel;
@@ -86,7 +87,19 @@ public final class MainActivity extends Activity {
                 diagnosticOutput.setText("Не удалось запустить NNAPI probe: " + error);
             }
         });
+
         content.addView(nnapi, matchWrap());
+
+        Button gpu = new Button(this);
+        gpu.setText("ПРОВЕРИТЬ TFLITE GPU (ОТДЕЛЬНЫЙ ПРОЦЕСС)");
+        gpu.setOnClickListener(v -> {
+            try {
+                startActivityForResult(new Intent(this, GpuProbeActivity.class), RUN_GPU_PROBE);
+            } catch (Throwable error) {
+                diagnosticOutput.setText("Не удалось запустить GPU probe: " + error);
+            }
+        });
+        content.addView(gpu, matchWrap());
 
         Button share = new Button(this);
         share.setText("ОТПРАВИТЬ ОТЧЁТ");
@@ -159,6 +172,15 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == RUN_GPU_PROBE && data != null) {
+            String gpu = data.getStringExtra("gpu_report");
+            if (gpu != null) {
+                String combined = diagnosticOutput.getText() + "\n\n" + gpu;
+                diagnosticOutput.setText(combined);
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(LAST_REPORT, combined).apply();
+            }
+            return;
+        }
         if (requestCode == RUN_NNAPI_PROBE && data != null) {
             String nnapi = data.getStringExtra("nnapi_report");
             if (nnapi != null) {
