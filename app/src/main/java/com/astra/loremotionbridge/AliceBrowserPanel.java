@@ -820,8 +820,17 @@ public final class AliceBrowserPanel extends LinearLayout {
     }
 
     public void minimizeAlice() {
-        setVisibility(View.GONE);
-        Log.i(TAG, "Alice panel hidden in ChatActivity; WebView instance retained");
+        android.view.ViewParent parent = getParent();
+        if (parent instanceof View) {
+            // The dedicated Alice worker host sits behind the chat at alpha=0.
+            // Keep this panel VISIBLE and measured so WebView JS/timers/native events
+            // continue to work; only hide the host's pixels from the user.
+            ((View) parent).setAlpha(0f);
+            setVisibility(View.VISIBLE);
+        } else {
+            setVisibility(View.GONE);
+        }
+        Log.i(TAG, "Alice background worker hidden behind chat; WebView remains attached and measured");
     }
 
     public void onHostPause() {
