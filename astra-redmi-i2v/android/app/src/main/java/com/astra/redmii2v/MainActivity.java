@@ -147,7 +147,16 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == RUN_NNAPI_PROBE && data != null) {\n            String nnapi = data.getStringExtra("nnapi_report");\n            if (nnapi != null) {\n                String combined = diagnosticOutput.getText() + "\\n\\n" + nnapi;\n                diagnosticOutput.setText(combined);\n                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(LAST_REPORT, combined).apply();\n            }\n            return;\n        }\n        if (requestCode == PICK_IMAGE && resultCode == RESULT_OK && data != null) {
+        if (requestCode == RUN_NNAPI_PROBE && data != null) {
+            String nnapi = data.getStringExtra("nnapi_report");
+            if (nnapi != null) {
+                String combined = diagnosticOutput.getText() + "\n\n" + nnapi;
+                diagnosticOutput.setText(combined);
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(LAST_REPORT, combined).apply();
+            }
+            return;
+        }
+        if (requestCode == PICK_IMAGE && resultCode == RESULT_OK && data != null) {
             selectedImage = data.getData();
             if (selectedImage != null) {
                 try {
