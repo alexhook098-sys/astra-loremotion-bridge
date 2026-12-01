@@ -157,7 +157,7 @@ public class AstraAccessibilityService extends AccessibilityService {
         if (instance == null) return "{\"ok\":false,\"error\":\"accessibility service is not connected\"}";
         if (packageName == null || packageName.trim().isEmpty()) return "{\"ok\":false,\"error\":\"package is required\"}";
         pendingType = new PendingType(packageName.trim(), field == null ? "" : field, value == null ? "" : value);
-        lastQueuedActionResult = "{\"ok\":true,\"status\":\"queued\",\"package\":\"" + esc(packageName.trim()) + "\"}";
+        lastQueuedActionResult = "{\"ok\":true,\"status\":\"queued_full_image_flow\",\"package\":\"" + esc(packageName.trim()) + "\"}";
         try {
             android.content.Intent launch = instance.getPackageManager().getLaunchIntentForPackage(packageName.trim());
             if (launch == null) {
@@ -190,7 +190,7 @@ public class AstraAccessibilityService extends AccessibilityService {
             if (pending.stage == 0) {
                 tapFeedCreateButton();
                 pending.stage = 1;
-                lastQueuedActionResult = "{\\"ok\\":true,\\"status\\":\\"opening_create_menu\\"}";
+                lastQueuedActionResult = "{\"ok\":true,\"status\":\"opening_create_menu\"}";
                 return;
             }
             if (pending.stage == 1) {
@@ -200,7 +200,7 @@ public class AstraAccessibilityService extends AccessibilityService {
                     mode.recycle();
                     if (clicked) {
                         pending.stage = 2;
-                        lastQueuedActionResult = "{\\"ok\\":true,\\"status\\":\\"selecting_image_mode\\"}";
+                        lastQueuedActionResult = "{\"ok\":true,\"status\":\"selecting_image_mode\"}";
                     }
                 }
                 return;
@@ -215,7 +215,7 @@ public class AstraAccessibilityService extends AccessibilityService {
                     edit.recycle();
                     if (typed) {
                         pending.stage = 3;
-                        lastQueuedActionResult = "{\\"ok\\":true,\\"status\\":\\"prompt_entered_waiting_submit\\",\\"text\\":\\"" + esc(actual) + "\\"}";
+                        lastQueuedActionResult = "{\"ok\":true,\"status\":\"prompt_entered_waiting_submit\",\"text\":\"" + esc(actual) + "\"}";
                     }
                 }
                 return;
@@ -226,13 +226,13 @@ public class AstraAccessibilityService extends AccessibilityService {
                     boolean clicked = clickNode(submit);
                     submit.recycle();
                     if (clicked) {
-                        lastQueuedActionResult = "{\\"ok\\":true,\\"status\\":\\"generation_submitted\\",\\"package\\":\\"" + esc(pkg) + "\\"}";
+                        lastQueuedActionResult = "{\"ok\":true,\"status\":\"generation_submitted\",\"package\":\"" + esc(pkg) + "\"}";
                         pendingType = null;
                     }
                 }
             }
         } catch (Exception e) {
-            lastQueuedActionResult = "{\\"ok\\":false,\\"status\\":\\"action_error\\",\\"error\\":\\"" + esc(e.getMessage()) + "\\"}";
+            lastQueuedActionResult = "{\"ok\":false,\"status\":\"action_error\",\"error\":\"" + esc(e.getMessage()) + "\"}";
         }
     }
 
@@ -358,7 +358,7 @@ public class AstraAccessibilityService extends AccessibilityService {
 
     private static String esc(Object o) {
         if (o == null) return "";
-        return String.valueOf(o).replace("\\","\\\\").replace("\"","\\\"").replace("\n","\\n").replace("\r","\\r");
+        return String.valueOf(o).replace("\","\\\").replace("\"","\\"").replace("\n","\\n").replace("\r","\\r");
     }
 
     public static String findInfo(String query) {
