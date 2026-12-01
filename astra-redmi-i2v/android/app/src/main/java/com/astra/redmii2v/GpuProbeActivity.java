@@ -112,10 +112,16 @@ public final class GpuProbeActivity extends Activity {
             }
             long gpuNs = (System.nanoTime() - gpuStart) / REPEATS;
 
+            byte[] cpuFinal = readBytes(cpuOutput);
+            byte[] gpuFinal = readBytes(gpuOutput);
+            appendAccuracy(out, cpuFinal, gpuFinal);
             out.append("CPU_AVG_MS: ").append(String.format(Locale.US, "%.3f", cpuNs / 1e6)).append("\n");
             out.append("GPU_AVG_MS: ").append(String.format(Locale.US, "%.3f", gpuNs / 1e6)).append("\n");
+            out.append("GPU_SPEEDUP_X: ").append(String.format(Locale.US, "%.2f", (double) cpuNs / Math.max(1L, gpuNs))).append("\n");
             out.append("WARMUPS: ").append(WARMUPS).append("\nREPEATS: ").append(REPEATS).append("\n");
             out.append("GPU_EXECUTION_STATUS: GPU_DELEGATE_ATTACHED_AND_INFERENCE_RETURNED\n");
+            out.append("GPU_OPERATOR_COVERAGE: NOT_EXPOSED_BY_THIS_JAVA_PROBE\n");
+            out.append("COVERAGE_NOTE: Need native TFLite delegate profiling/logcat or benchmark_model to count delegated and CPU ops.\n");
             out.append("NOTE: TFLite may partition unsupported ops to CPU; timing alone does not prove full graph GPU coverage.\n");
         } catch (Throwable error) {
             out.append("GPU_INFERENCE_ERROR: ").append(error.getClass().getName())
@@ -127,6 +133,43 @@ public final class GpuProbeActivity extends Activity {
             if (delegate != null) try { delegate.close(); } catch (Throwable ignored) {}
         }
         return out.toString();
+    }
+
+    private void appendAccuracy(StringBuilder out, byte[] cpu, byte[] gpu) {
+        if (cpu.length != gpu.length || cpu.length == 0) {
+            out.append("FULL_OUTPUT_COMPARE: INVALID_LENGTH\n");
+            return;
+        }
+        long sumAbs = 0;
+        int max = 0, changed = 0;
+        for (int i = 0; i < cpu.length; i++) {
+            int d = Math.abs((cpu[i] & 0xff) - (gpu[i] & 0xff));
+            sumAbs += d;
+            if (d > max) max = d;
+            if (d != 0) changed++;
+        }
+        out.append("FULL_OUTPUT_ELEMENTS: ").append(cpu.length).append("\n");
+        out.append("FULL_OUTPUT_MAX_ABS_DIFF: ").append(max).append("\n");
+        out.append("FULL_OUTPUT_MEAN_ABS_DIFF: ").append(String.format(Locale.US, "%.5f", (double) sumAbs / cpu.length)).append("\n");
+        out.append("FULL_OUTPUT_CHANGED_ELEMENTS: ").append(changed).append("\n");
+        out.append("CPU_TOP5_INDICES: ").append(topIndices(cpu, 5)).append("\n");
+        out.append("GPU_TOP5_INDICES: ").append(topIndices(gpu, 5)).append("\n");
+    }
+
+    private String topIndices(byte[] values, int count) {
+        int[] best = new int[count];
+        java.util.Arrays.fill(best, -1);
+        for (int i = 0; i < values.length; i++) {
+            int v = values[i] & 0xff;
+            for (int k = 0; k < count; k++) {
+                if (best[k] < 0 || v > (values[best[k]] & 0xff)) {
+                    for (int j = count - 1; j > k; j--) best[j] = best[j - 1];
+                    best[k] = i;
+                    break;
+                }
+            }
+        }
+        return java.util.Arrays.toString(best);
     }
 
     private byte[] readModel() throws Exception {
