@@ -16,7 +16,7 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 
 public final class MainActivity extends Activity {
-    private static final int PICK_IMAGE = 4101;
+    private static final int PICK_IMAGE = 4101;\n    private static final int RUN_NNAPI_PROBE = 4102;
     private static final String PREFS = "astra_diagnostic";
     private static final String LAST_REPORT = "last_report";
     private TextView imageLabel;
@@ -74,7 +74,7 @@ public final class MainActivity extends Activity {
         diagnosticButton = new Button(this);
         diagnosticButton.setText("ПРОВЕРИТЬ УСТРОЙСТВО");
         diagnosticButton.setOnClickListener(v -> runDiagnostic());
-        content.addView(diagnosticButton, matchWrap());
+        content.addView(diagnosticButton, matchWrap());\n\n        Button nnapi = new Button(this);\n        nnapi.setText("ПРОВЕРИТЬ NNAPI (ОТДЕЛЬНЫЙ ПРОЦЕСС)");\n        nnapi.setOnClickListener(v -> {\n            try { startActivityForResult(new Intent(this, NnapiProbeActivity.class), RUN_NNAPI_PROBE); }\n            catch (Throwable error) { diagnosticOutput.setText("Не удалось запустить NNAPI probe: " + error); }\n        });\n        content.addView(nnapi, matchWrap());
 
         Button share = new Button(this);
         share.setText("ОТПРАВИТЬ ОТЧЁТ");
@@ -147,7 +147,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == PICK_IMAGE && resultCode == RESULT_OK && data != null) {
+        if (requestCode == RUN_NNAPI_PROBE && data != null) {\n            String nnapi = data.getStringExtra("nnapi_report");\n            if (nnapi != null) {\n                String combined = diagnosticOutput.getText() + "\\n\\n" + nnapi;\n                diagnosticOutput.setText(combined);\n                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(LAST_REPORT, combined).apply();\n            }\n            return;\n        }\n        if (requestCode == PICK_IMAGE && resultCode == RESULT_OK && data != null) {
             selectedImage = data.getData();
             if (selectedImage != null) {
                 try {
