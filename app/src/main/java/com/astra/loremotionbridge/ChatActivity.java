@@ -115,6 +115,7 @@ public class ChatActivity extends Activity {
         }
         updateProviderStatus();
         consumePendingPerchanceImages();
+        consumePendingShedevrumUrls();
         consumePendingShedevrumImages();
         consumePendingFlowVideos();
         consumePendingZSkyVideos();
@@ -788,6 +789,45 @@ public class ChatActivity extends Activity {
             } catch (Exception e) {
                 android.util.Log.e("ASTRA-ALICE-CHAT", "Could not persist Alice video message", e);
             }
+        }
+    }
+
+    /** Queue the copied Shedevrum URL as a user message in ASTRA's own chat. */
+    public static void onShedevrumUrlCopied(Context context, String sourceUrl) {
+        if (context == null || sourceUrl == null || sourceUrl.trim().isEmpty()) return;
+        ChatActivity activity = activeInstance;
+        if (activity != null && activity.chatResumed) {
+            activity.runOnUiThread(() -> {
+                if (activity.chatResumed) activity.addMessage(sourceUrl, true, true);
+                else queueShedevrumUrl(context, sourceUrl);
+            });
+        } else {
+            queueShedevrumUrl(context, sourceUrl);
+        }
+    }
+
+    private static void queueShedevrumUrl(Context context, String sourceUrl) {
+        android.content.SharedPreferences prefs = context.getSharedPreferences("astra_chat", MODE_PRIVATE);
+        JSONArray pending;
+        try { pending = new JSONArray(prefs.getString("shedevrum_pending_urls", "[]")); }
+        catch (Exception e) { pending = new JSONArray(); }
+        try {
+            pending.put(sourceUrl);
+            prefs.edit().putString("shedevrum_pending_urls", pending.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+
+    private void consumePendingShedevrumUrls() {
+        if (isFinishing() || messages == null) return;
+        android.content.SharedPreferences prefs = getSharedPreferences("astra_chat", MODE_PRIVATE);
+        JSONArray pending;
+        try { pending = new JSONArray(prefs.getString("shedevrum_pending_urls", "[]")); }
+        catch (Exception e) { pending = new JSONArray(); }
+        if (pending.length() == 0) return;
+        prefs.edit().remove("shedevrum_pending_urls").apply();
+        for (int i = 0; i < pending.length(); i++) {
+            String url = pending.optString(i, "");
+            if (!url.isEmpty()) addMessage(url, true, true);
         }
     }
 
