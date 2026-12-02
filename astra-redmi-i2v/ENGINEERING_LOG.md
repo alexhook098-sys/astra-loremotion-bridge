@@ -874,3 +874,27 @@ Interpretation:
 ### Next implementation gate
 
 Before connecting this operator to MobileDiT, extract a real target layer's activation and weight tensors from a reproducible model run. Confirm exact tensor layout, quantization scales/zero-points, bias, activation function, and output tolerances. Then implement and test one representative layer end-to-end against the FP16/PyTorch reference. Do not route model execution through the JNI kernel until that layer-level comparison passes.
+
+
+## Real MobileDiT layer export prepared — 2026-12-02
+
+Added `tools/export_glumbconv_neon.py` to capture the first real model block's
+`blocks.0.mlp.inverted_conv.conv` during an ordinary inference forward pass.
+
+Source architecture checked against upstream `hustvl/MobileI2V`:
+- `MobileDiT` stores transformer blocks in `self.blocks`.
+- The first block constructs `GLUMBConv`.
+- `GLUMBConv.inverted_conv` is a dense 1x1 ConvLayer from 1152 to 5760 channels
+  for the 300M config (hidden_features=int(1152*2.5)=2880, doubled by GLU).
+- The captured convolution input is NCHW; the exporter selects one real frame
+  and stores CHW activation, OCxCI weights, bias, and PyTorch FP16 output.
+- It additionally exports symmetric int8 activation (per-tensor scale) and
+  symmetric int8 weights (per-output-channel scales), zero point 0.
+
+This is an export helper only. It has not yet been executed against a loaded
+checkpoint and no real activation/weight artifact has been generated. The next
+gate is to attach it to the already-loaded MobileDiT model, run one normal
+inference pass, and retain the NPZ artifact. Then implement a converter to the
+native raw format and compare the NEON int32 accumulator plus dequantization
+and bias against the captured PyTorch FP16 output. Do not claim model-layer
+integration before that comparison passes.
