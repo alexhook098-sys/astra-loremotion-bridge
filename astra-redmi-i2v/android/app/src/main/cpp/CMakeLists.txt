@@ -7,6 +7,8 @@ add_library(astra_probe SHARED
     ${CMAKE_CURRENT_LIST_DIR}/../../../../../native/int8/astra_int8_conv_neon.cpp
 )
 
+target_compile_options(astra_probe PRIVATE -O3)
+
 find_library(log-lib log)
 find_library(android-lib android)
 find_library(egl-lib EGL)
