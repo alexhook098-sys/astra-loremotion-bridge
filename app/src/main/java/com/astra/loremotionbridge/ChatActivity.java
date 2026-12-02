@@ -93,7 +93,9 @@ public class ChatActivity extends Activity {
             for (int i = 0; i < history.length(); i++) {
                 JSONObject m = history.optJSONObject(i);
                 if (m != null) {
-                    if ("perchance_image".equals(m.optString("type"))) {
+                    if ("shedevrum_image".equals(m.optString("type"))) {
+                        addShedevrumImageMessage(Uri.parse(m.optString("uri", "")), m.optString("source", ""), false);
+                    } else if ("perchance_image".equals(m.optString("type"))) {
                         addPerchanceImageMessage(Uri.parse(m.optString("uri", "")), false);
                     } else if ("flow_video".equals(m.optString("type"))) {
                         addVideoMessage(Uri.parse(m.optString("uri", "")), false);
@@ -113,6 +115,7 @@ public class ChatActivity extends Activity {
         }
         updateProviderStatus();
         consumePendingPerchanceImages();
+        consumePendingShedevrumImages();
         consumePendingFlowVideos();
         consumePendingZSkyVideos();
         consumePendingAliceVideos();
@@ -752,6 +755,115 @@ public class ChatActivity extends Activity {
     }
 
     // Backward-compatible entry point used by the existing Browser bridge.
+    public static void onShedevrumImageReady(Context context, Uri image, String sourceUrl) {
+        if (context == null || image == null) return;
+        android.content.SharedPreferences prefs = context.getSharedPreferences("astra_chat", MODE_PRIVATE);
+        JSONArray pending;
+        try { pending = new JSONArray(prefs.getString("shedevrum_pending_images", "[]")); }
+        catch (Exception e) { pending = new JSONArray(); }
+        try {
+            pending.put(new JSONObject().put("uri", image.toString()).put("source", sourceUrl == null ? "" : sourceUrl));
+            prefs.edit().putString("shedevrum_pending_images", pending.toString()).apply();
+        } catch (Exception ignored) {}
+        ChatActivity activity = activeInstance;
+        if (activity != null && activity.chatResumed) {
+            activity.runOnUiThread(() -> {
+                if (activity.chatResumed) activity.consumePendingShedevrumImages();
+            });
+        }
+    }
+
+    public static void onShedevrumImageFailed(Context context, String sourceUrl, String error) {
+        if (context == null) return;
+        String message = "Не удалось скачать картину из Шедеврума: " + String.valueOf(error)
+                + "\nСсылка: " + String.valueOf(sourceUrl);
+        ChatActivity activity = activeInstance;
+        if (activity != null) {
+            activity.runOnUiThread(() -> activity.addMessage("✦ ASTRA · " + message, false, true));
+        } else {
+            context.getSharedPreferences("astra_chat", MODE_PRIVATE).edit()
+                    .putString("shedevrum_download_error", message).apply();
+        }
+    }
+
+    private void consumePendingShedevrumImages() {
+        if (isFinishing() || messages == null) return;
+        android.content.SharedPreferences prefs = getSharedPreferences("astra_chat", MODE_PRIVATE);
+        JSONArray pending;
+        try { pending = new JSONArray(prefs.getString("shedevrum_pending_images", "[]")); }
+        catch (Exception e) { pending = new JSONArray(); }
+        if (pending.length() == 0) return;
+        prefs.edit().remove("shedevrum_pending_images").apply();
+        for (int i = 0; i < pending.length(); i++) {
+            JSONObject item = pending.optJSONObject(i);
+            if (item == null) continue;
+            Uri image = Uri.parse(item.optString("uri", ""));
+            if (!image.toString().isEmpty())
+                addShedevrumImageMessage(image, item.optString("source", ""), true);
+        }
+    }
+
+    private void addShedevrumImageMessage(Uri image, String sourceUrl, boolean save) {
+        if (image == null || image.toString().isEmpty()) return;
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(10), dp(9), dp(10), dp(10));
+        card.setBackground(round(Color.rgb(30, 42, 65), Color.rgb(57, 91, 119), 17));
+
+        TextView caption = label("✦ ASTRA · SHEDEVRUM · оригинал скачан в Pictures/ASTRA/Shedevrum", 12, WHITE, true);
+        caption.setPadding(dp(3), dp(2), dp(3), dp(8));
+        card.addView(caption, new LinearLayout.LayoutParams(-1, -2));
+
+        ImageView preview = new ImageView(this);
+        preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        preview.setAdjustViewBounds(true);
+        preview.setMaxHeight(dp(320));
+        preview.setBackground(round(Color.rgb(16, 22, 38), Color.rgb(57, 91, 119), 12));
+        try { preview.setImageURI(image); } catch (Exception ignored) {}
+        card.addView(preview, new LinearLayout.LayoutParams(-1, dp(300)));
+
+        Button open = smallButton("▧  ОТКРЫТЬ ИЗОБРАЖЕНИЕ", CYAN);
+        open.setOnClickListener(v -> {
+            Intent view = new Intent(Intent.ACTION_VIEW);
+            view.setDataAndType(image, "image/*");
+            view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            try { startActivity(view); }
+            catch (Exception e) { addMessage("Не удалось открыть скачанное изображение.", false, true); }
+        });
+        card.addView(open, new LinearLayout.LayoutParams(-1, dp(44)));
+
+        if (sourceUrl != null && !sourceUrl.isEmpty()) {
+            TextView source = label("Открыть публикацию в Шедевруме ↗", 11, CYAN, false);
+            source.setPadding(dp(3), dp(8), dp(3), dp(2));
+            source.setOnClickListener(v -> {
+                try {
+                    Intent browser = new Intent(Intent.ACTION_VIEW, Uri.parse(sourceUrl));
+                    startActivity(browser);
+                } catch (Exception ignored) {}
+            });
+            card.addView(source, new LinearLayout.LayoutParams(-1, -2));
+        }
+
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.LEFT);
+        LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(-1, -2);
+        cardParams.setMargins(dp(2), dp(5), dp(2), dp(7));
+        row.addView(card, cardParams);
+        messages.addView(row);
+        messageScroll.post(() -> messageScroll.fullScroll(View.FOCUS_DOWN));
+
+        if (save) {
+            try {
+                history.put(new JSONObject().put("type", "shedevrum_image")
+                        .put("text", "SHEDEVRUM · оригинал скачан")
+                        .put("uri", image.toString()).put("source", sourceUrl == null ? "" : sourceUrl)
+                        .put("user", false));
+                getSharedPreferences("astra_chat", MODE_PRIVATE).edit()
+                        .putString("messages", history.toString()).apply();
+            } catch (Exception ignored) {}
+        }
+    }
+
     public static void onPerchanceImageReady(Uri image) {
         ChatActivity activity = activeInstance;
         if (activity != null) onPerchanceImageReady(activity, image);
