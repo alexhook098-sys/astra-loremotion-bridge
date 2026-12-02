@@ -354,6 +354,53 @@ public class AstraAccessibilityService extends AccessibilityService {
         return best;
     }
 
+    private boolean tapLargestFeedImage(AccessibilityNodeInfo root) {
+        if (root == null) return false;
+        Rect rootBounds = new Rect();
+        root.getBoundsInScreen(rootBounds);
+        int screenW = rootBounds.width();
+        int screenH = rootBounds.height();
+        if (screenW <= 0 || screenH <= 0) return false;
+        AccessibilityNodeInfo best = null;
+        long bestArea = 0;
+        java.util.ArrayDeque<AccessibilityNodeInfo> stack = new java.util.ArrayDeque<>();
+        stack.push(AccessibilityNodeInfo.obtain(root));
+        while (!stack.isEmpty()) {
+            AccessibilityNodeInfo node = stack.pop();
+            Rect b = new Rect();
+            node.getBoundsInScreen(b);
+            CharSequence cls = node.getClassName();
+            boolean imageView = cls != null && "android.widget.ImageView".contentEquals(cls);
+            long area = (long) b.width() * (long) b.height();
+            float cx = (b.centerX() - rootBounds.left) / (float) screenW;
+            float cy = (b.centerY() - rootBounds.top) / (float) screenH;
+            if (imageView && area > 200000L && b.width() > screenW * 0.70f
+                    && b.height() > screenH * 0.35f && cx > 0.35f && cx < 0.65f
+                    && cy > 0.20f && cy < 0.80f && area > bestArea) {
+                bestArea = area;
+                if (best != null) best.recycle();
+                best = AccessibilityNodeInfo.obtain(node);
+            }
+            for (int i = 0; i < node.getChildCount(); i++) {
+                AccessibilityNodeInfo child = node.getChild(i);
+                if (child != null) stack.push(child);
+            }
+            node.recycle();
+        }
+        if (best == null) return false;
+        Rect image = new Rect();
+        best.getBoundsInScreen(image);
+        best.recycle();
+        float x = image.centerX();
+        float y = image.centerY();
+        Path path = new Path();
+        path.moveTo(x, y);
+        GestureDescription gesture = new GestureDescription.Builder()
+                .addStroke(new GestureDescription.StrokeDescription(path, 0, 70))
+                .build();
+        return dispatchGesture(gesture, null, null);
+    }
+
     private void processPendingAction(AccessibilityNodeInfo root, String pkg) {
         PendingType pending = pendingType;
         if (pending == null || !pending.packageName.equals(pkg)) return;
@@ -421,18 +468,29 @@ public class AstraAccessibilityService extends AccessibilityService {
             }
             if (pending.stage == 5) {
                 if (!"com.yandex.shedevrus".equals(pkg)) return;
+                boolean opened = tapLargestFeedImage(root);
+                if (opened) {
+                    pending.stage = 6;
+                    lastQueuedActionResult = "{\"ok\":true,\"status\":\"opening_generated_image\"}";
+                } else {
+                    lastQueuedActionResult = "{\"ok\":false,\"status\":\"generated_image_not_found_waiting\"}";
+                }
+                return;
+            }
+            if (pending.stage == 6) {
+                if (!"com.yandex.shedevrus".equals(pkg)) return;
                 AccessibilityNodeInfo share = findPostShareAction(root);
                 if (share != null) {
                     boolean clicked = clickNode(share);
                     share.recycle();
                     if (clicked) {
-                        pending.stage = 6;
+                        pending.stage = 7;
                         lastQueuedActionResult = "{\"ok\":true,\"status\":\"share_sheet_opening\"}";
                     }
                 }
                 return;
             }
-            if (pending.stage == 6) {
+            if (pending.stage == 7) {
                 AccessibilityNodeInfo copy = findInPackage(root, "Копировать URL", false);
                 if (copy == null) copy = findInPackage(root, "Копировать ссылку", false);
                 if (copy != null) {
