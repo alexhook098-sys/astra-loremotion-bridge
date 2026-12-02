@@ -820,3 +820,16 @@ Same Redmi device, same kernel and deterministic data; three measured runs per i
 | Cin=1152, Cout=5760, spatial=64 (8x8) | 891.006 ms | 127.144 ms | 7.01x | 0 |
 
 Interpretation: the standalone ARM64 NEON INT8xINT8-to-INT32 1x1 convolution kernel is bit-exact against the scalar reference and measured 5.00x / 7.01x faster for the tested spatial sizes on this device. These are isolated microbenchmarks, not end-to-end MobileI2V performance. Further work is required for representative layer shapes, memory/layout effects, quantization scaling and full model integration.
+
+## Redmi Note 7 NEON spatial-size sweep — 2026-12-02
+
+Device: Redmi Note 7, Termux, AArch64. Same INT8xINT8 -> INT32 1x1 kernel and scalar reference. Cin=1152, Cout=5760, deterministic data, one warm-up per implementation, three timed runs, median reported for each implementation.
+
+| Spatial shape | Scalar median | NEON median | Speedup | Mismatches |
+|---|---:|---:|---:|---:|
+| 2x2 (S=4) | 48.963 ms | 36.913 ms | 1.33x | 0 |
+| 4x4 (S=16) | 194.817 ms | 29.111 ms | 6.69x | 0 |
+| 8x8 (S=64) | 994.564 ms | 128.278 ms | 7.75x | 0 |
+| 16x16 (S=256) | 6268.377 ms | 744.044 ms | 8.42x | 0 |
+
+Interpretation: the current kernel vectorizes spatial blocks of 8. At S=4, the entire spatial loop uses the scalar remainder path, so measured gain is small. At S>=8, the NEON vector loop is active; speedup increased with spatial size in this sweep. All tested outputs were bit-exact against the scalar reference. Timings are microbenchmarks and may vary with device frequency/thermal state; they do not represent end-to-end model speed.
