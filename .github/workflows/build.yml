@@ -1,4 +1,4 @@
-name: Build ASTRA APK (ARM64 + local Qwen)
+name: Build ASTRA APK (ARM64 + local Qwen) # Shedevrum URL-to-chat patch build
 on:
   workflow_dispatch:
   push:
