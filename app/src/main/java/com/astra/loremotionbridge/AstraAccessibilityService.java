@@ -442,27 +442,15 @@ public class AstraAccessibilityService extends AccessibilityService {
                     boolean clicked = clickNode(copy);
                     copy.recycle();
                     if (clicked) {
-                        android.content.ClipboardManager clipboard =
-                                (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                        String copied = "";
-                        if (clipboard != null && clipboard.hasPrimaryClip()) {
-                            android.content.ClipData clip = clipboard.getPrimaryClip();
-                            if (clip != null && clip.getItemCount() > 0) {
-                                CharSequence value = clip.getItemAt(0).coerceToText(this);
-                                if (value != null) copied = value.toString();
-                            }
-                        }
-                        if (copied.startsWith("http")) {
-                            lastQueuedActionResult = "{\"ok\":true,\"status\":\"url_copied_downloading\",\"url\":\"" + esc(copied) + "\"}";
-                            ShedevrumResultDownloader.downloadAndDeliver(getApplicationContext(), copied);
-                        } else {
-                            lastQueuedActionResult = "{\"ok\":false,\"status\":\"copy_tapped_clipboard_unavailable\",\"hint\":\"Кнопка копирования нажата, но Android не отдал текст буфера обмена\"}";
-                        }
-                        pendingType = null;
+                        pending.stage = 7;
+                        lastQueuedActionResult = "{\\"ok\\":true,\\"status\\":\\"copy_clicked_waiting_clipboard\\"}";
+                        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                                () -> readCopiedShedevrumUrl(pending, 0), 450);
                     }
                 }
                 return;
             }
+            if (pending.stage == 7) return;
             if (!pending.packageName.equals(pkg)) return;
             if (pending.stage == 0) {
                 boolean clicked = tapFeedCreateButton(root);
@@ -545,6 +533,42 @@ public class AstraAccessibilityService extends AccessibilityService {
             }
         } catch (Exception e) {
             lastQueuedActionResult = "{\"ok\":false,\"status\":\"action_error\",\"error\":\"" + esc(e.getMessage()) + "\"}";
+        }
+    }
+
+    private void readCopiedShedevrumUrl(PendingType pending, int attempt) {
+        if (pendingType != pending) return;
+        try {
+            android.content.ClipboardManager clipboard =
+                    (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            String copied = "";
+            if (clipboard != null && clipboard.hasPrimaryClip()) {
+                android.content.ClipData clip = clipboard.getPrimaryClip();
+                if (clip != null && clip.getItemCount() > 0) {
+                    CharSequence value = clip.getItemAt(0).coerceToText(this);
+                    if (value != null) copied = value.toString().trim();
+                }
+            }
+            android.net.Uri uri = android.net.Uri.parse(copied);
+            String host = uri.getHost();
+            if (copied.startsWith("https://") && host != null
+                    && ("shedevrum.ai".equalsIgnoreCase(host) || "www.shedevrum.ai".equalsIgnoreCase(host))
+                    && uri.getPath() != null && uri.getPath().startsWith("/post/")) {
+                lastQueuedActionResult = "{\\"ok\\":true,\\"status\\":\\"url_copied_downloading\\",\\"url\\":\\"" + esc(copied) + "\\"}";
+                pendingType = null;
+                ShedevrumResultDownloader.downloadAndDeliver(getApplicationContext(), copied);
+                return;
+            }
+            if (attempt < 5) {
+                new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
+                        () -> readCopiedShedevrumUrl(pending, attempt + 1), 350);
+            } else {
+                lastQueuedActionResult = "{\\"ok\\":false,\\"status\\":\\"clipboard_url_not_found\\",\\"hint\\":\\"Не удалось получить ссылку Shedevrum из буфера обмена\\"}";
+                pendingType = null;
+            }
+        } catch (Exception e) {
+            lastQueuedActionResult = "{\\"ok\\":false,\\"status\\":\\"clipboard_read_error\\",\\"error\\":\\"" + esc(e.getMessage()) + "\\"}";
+            pendingType = null;
         }
     }
 
