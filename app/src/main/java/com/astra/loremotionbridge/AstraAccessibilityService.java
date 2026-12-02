@@ -453,7 +453,8 @@ public class AstraAccessibilityService extends AccessibilityService {
                             }
                         }
                         if (copied.startsWith("http")) {
-                            lastQueuedActionResult = "{\"ok\":true,\"status\":\"url_copied\",\"url\":\"" + esc(copied) + "\"}";
+                            lastQueuedActionResult = "{\"ok\":true,\"status\":\"url_copied_downloading\",\"url\":\"" + esc(copied) + "\"}";
+                            ShedevrumResultDownloader.downloadAndDeliver(getApplicationContext(), copied);
                         } else {
                             lastQueuedActionResult = "{\"ok\":false,\"status\":\"copy_tapped_clipboard_unavailable\",\"hint\":\"Кнопка копирования нажата, но Android не отдал текст буфера обмена\"}";
                         }
