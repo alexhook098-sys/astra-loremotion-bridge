@@ -554,7 +554,7 @@ public class AstraAccessibilityService extends AccessibilityService {
             if (copied.startsWith("https://") && host != null
                     && ("shedevrum.ai".equalsIgnoreCase(host) || "www.shedevrum.ai".equalsIgnoreCase(host))
                     && uri.getPath() != null && uri.getPath().startsWith("/post/")) {
-                lastQueuedActionResult = "{\\"ok\\":true,\\"status\\":\\"url_copied_downloading\\",\\"url\\":\\"" + esc(copied) + "\\"}";
+                lastQueuedActionResult = "{\"ok\":true,\"status\":\"url_copied_downloading\",\"url\":\"" + esc(copied) + "\"}";
                 pendingType = null;
                 ShedevrumResultDownloader.downloadAndDeliver(getApplicationContext(), copied);
                 return;
