@@ -119,6 +119,42 @@ public class ChatActivity extends Activity {
         consumePendingFlowVideos();
         consumePendingZSkyVideos();
         consumePendingAliceVideos();
+        handleIncomingShedevrumShare(getIntent());
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIncomingShedevrumShare(intent);
+    }
+
+    private void handleIncomingShedevrumShare(Intent intent) {
+        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
+        String shared = intent.getStringExtra(Intent.EXTRA_TEXT);
+        if (shared == null) shared = "";
+        String postUrl = null;
+        int start = shared.indexOf("https://shedevrum.ai/post/");
+        if (start < 0) start = shared.indexOf("https://www.shedevrum.ai/post/");
+        if (start < 0) start = shared.indexOf("http://shedevrum.ai/post/");
+        if (start < 0) start = shared.indexOf("http://www.shedevrum.ai/post/");
+        if (start >= 0) {
+            int end = start;
+            while (end < shared.length() && !Character.isWhitespace(shared.charAt(end))) end++;
+            postUrl = shared.substring(start, end).replaceAll("[.,;:!?)\\]]+$", "");
+        }
+        Uri parsed = postUrl == null ? null : Uri.parse(postUrl);
+        String host = parsed == null ? null : parsed.getHost();
+        if (parsed == null || host == null
+                || !("shedevrum.ai".equalsIgnoreCase(host) || "www.shedevrum.ai".equalsIgnoreCase(host))
+                || parsed.getPath() == null || !parsed.getPath().startsWith("/post/")) {
+            addMessage("ASTRA получила текст, но не нашла в нём ссылку на публикацию Shedevrum.", false, true);
+            setIntent(new Intent(this, ChatActivity.class));
+            return;
+        }
+        addMessage(postUrl, true, true);
+        addMessage("✦ ASTRA · Ссылка получена. Скачиваю оригинал картины…", false, true);
+        ShedevrumResultDownloader.downloadAndDeliver(getApplicationContext(), postUrl);
+        setIntent(new Intent(this, ChatActivity.class));
     }
 
     @Override protected void onResume() {
