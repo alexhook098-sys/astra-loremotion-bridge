@@ -19,6 +19,7 @@ public final class MainActivity extends Activity {
     private static final int PICK_IMAGE = 4101;
     private static final int RUN_NNAPI_PROBE = 4102;
     private static final int RUN_GPU_PROBE = 4103;
+    private static final int RUN_NEON_PROBE = 4104;
     private static final String PREFS = "astra_diagnostic";
     private static final String LAST_REPORT = "last_report";
     private TextView imageLabel;
@@ -77,6 +78,17 @@ public final class MainActivity extends Activity {
         diagnosticButton.setText("ПРОВЕРИТЬ УСТРОЙСТВО");
         diagnosticButton.setOnClickListener(v -> runDiagnostic());
         content.addView(diagnosticButton, matchWrap());
+
+        Button neon = new Button(this);
+        neon.setText("ПРОВЕРИТЬ NEON INT8 (ВНУТРИ ANDROID)");
+        neon.setOnClickListener(v -> {
+            try {
+                startActivityForResult(new Intent(this, NeonProbeActivity.class), RUN_NEON_PROBE);
+            } catch (Throwable error) {
+                diagnosticOutput.setText("Не удалось запустить NEON probe: " + error);
+            }
+        });
+        content.addView(neon, matchWrap());
 
         Button nnapi = new Button(this);
         nnapi.setText("ПРОВЕРИТЬ NNAPI (ОТДЕЛЬНЫЙ ПРОЦЕСС)");
@@ -172,6 +184,15 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == RUN_NEON_PROBE && data != null) {
+            String neon = data.getStringExtra("neon_report");
+            if (neon != null) {
+                String combined = diagnosticOutput.getText() + "\\n\\n" + neon;
+                diagnosticOutput.setText(combined);
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(LAST_REPORT, combined).apply();
+            }
+            return;
+        }
         if (requestCode == RUN_GPU_PROBE && data != null) {
             String gpu = data.getStringExtra("gpu_report");
             if (gpu != null) {
