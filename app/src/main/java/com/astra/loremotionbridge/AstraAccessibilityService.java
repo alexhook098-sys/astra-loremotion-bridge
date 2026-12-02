@@ -519,7 +519,7 @@ public class AstraAccessibilityService extends AccessibilityService {
                     done.recycle();
                     if (clicked) {
                         pending.stage = 5;
-                        lastQueuedActionResult = "{\\"ok\\":true,\\"status\\":\\"result_done_opening_share\\",\\"package\\":\\"" + esc(pkg) + "\\"}";
+                        lastQueuedActionResult = "{\"ok\":true,\"status\":\"result_done_opening_share\",\"package\":\"" + esc(pkg) + "\"}";
                     } else {
                         lastQueuedActionResult = "{\\"ok\\":false,\\"status\\":\\"done_button_click_failed\\"}";
                     }
