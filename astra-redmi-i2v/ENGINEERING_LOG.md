@@ -796,3 +796,27 @@ Official Android build instructions use Bazel target `tensorflow/lite/tools/benc
 
 ### Decision
 The 2.90x GPU speedup is device-measured and repeatable in this run, but it is a MobileNet benchmark result, not proof that the planned I2V graph will achieve the same speedup. Backend selection for ASTRA remains open until an operator-coverage experiment on relevant convolution/attention operations is complete.
+
+## Redmi Note 7 ARM64 NEON INT8 kernel validation — 2026-12-02
+
+Target device: Redmi Note 7, Android / Termux, AArch64.
+Source: `astra-redmi-i2v/native/int8/astra_int8_conv_neon.cpp`.
+Build: `clang++ -O3 -march=armv8-a+simd`.
+
+### Correctness
+- Test shape: Cin=1152, Cout=5760, H=W=8 (spatial=64).
+- INT8 input and weights; INT32 accumulation/output.
+- Independent scalar INT32 reference comparison.
+- Mismatches: 0.
+- Maximum integer difference: 0.
+- Bit-exact match: TRUE.
+
+### On-device benchmark
+Same Redmi device, same kernel and deterministic data; three measured runs per implementation, median reported. Scalar and NEON each received one warm-up call.
+
+| Shape | Scalar median | NEON median | Speedup | Mismatches |
+|---|---:|---:|---:|---:|
+| Cin=1152, Cout=5760, spatial=16 (4x4) | 146.484 ms | 29.282 ms | 5.00x | 0 |
+| Cin=1152, Cout=5760, spatial=64 (8x8) | 891.006 ms | 127.144 ms | 7.01x | 0 |
+
+Interpretation: the standalone ARM64 NEON INT8xINT8-to-INT32 1x1 convolution kernel is bit-exact against the scalar reference and measured 5.00x / 7.01x faster for the tested spatial sizes on this device. These are isolated microbenchmarks, not end-to-end MobileI2V performance. Further work is required for representative layer shapes, memory/layout effects, quantization scaling and full model integration.
