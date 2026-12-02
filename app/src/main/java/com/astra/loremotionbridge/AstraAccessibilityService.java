@@ -23,8 +23,16 @@ public class AstraAccessibilityService extends AccessibilityService {
 
     private static final class PendingType {
         final String packageName, field, value;
+        final long galleryBaselineId;
         volatile int stage = 0;
-        PendingType(String p, String f, String v) { packageName=p; field=f; value=v; }
+        volatile long stageStartedAt = System.currentTimeMillis();
+        PendingType(String p, String f, String v, long baseline) {
+            packageName=p; field=f; value=v; galleryBaselineId=baseline;
+        }
+        void moveTo(int next) {
+            stage = next;
+            stageStartedAt = System.currentTimeMillis();
+        }
     }
 
     @Override public void onServiceConnected() {
@@ -161,7 +169,9 @@ public class AstraAccessibilityService extends AccessibilityService {
     public static String launchAndType(String packageName, String field, String value) {
         if (instance == null) return "{\"ok\":false,\"error\":\"accessibility service is not connected\"}";
         if (packageName == null || packageName.trim().isEmpty()) return "{\"ok\":false,\"error\":\"package is required\"}";
-        pendingType = new PendingType(packageName.trim(), field == null ? "" : field, value == null ? "" : value);
+        long galleryBaseline = ShedevrumGalleryImport.latestImageId(instance.getApplicationContext());
+        pendingType = new PendingType(packageName.trim(), field == null ? "" : field,
+                value == null ? "" : value, galleryBaseline);
         lastQueuedActionResult = "{\"ok\":true,\"status\":\"queued_full_image_flow\",\"package\":\"" + esc(packageName.trim()) + "\"}";
         try {
             android.content.Intent launch = instance.getPackageManager().getLaunchIntentForPackage(packageName.trim());
@@ -429,31 +439,52 @@ public class AstraAccessibilityService extends AccessibilityService {
         return null;
     }
 
+    private boolean tapRelative(AccessibilityNodeInfo root, float xRatio, float yRatio) {
+        if (root == null || instance == null) return false;
+        Rect bounds = new Rect();
+        root.getBoundsInScreen(bounds);
+        if (bounds.width() <= 0 || bounds.height() <= 0) return false;
+        float x = bounds.left + bounds.width() * xRatio;
+        float y = bounds.top + bounds.height() * yRatio;
+        Path path = new Path();
+        path.moveTo(x, y);
+        GestureDescription gesture = new GestureDescription.Builder()
+                .addStroke(new GestureDescription.StrokeDescription(path, 0, 70))
+                .build();
+        return instance.dispatchGesture(gesture, null, null);
+    }
+
+    private static boolean containsText(AccessibilityNodeInfo root, String needle) {
+        if (root == null || needle == null) return false;
+        String target = needle.toLowerCase(java.util.Locale.ROOT);
+        java.util.ArrayDeque<AccessibilityNodeInfo> stack = new java.util.ArrayDeque<>();
+        stack.push(AccessibilityNodeInfo.obtain(root));
+        while (!stack.isEmpty()) {
+            AccessibilityNodeInfo node = stack.pop();
+            String text = String.valueOf(node.getText()).toLowerCase(java.util.Locale.ROOT);
+            String desc = String.valueOf(node.getContentDescription()).toLowerCase(java.util.Locale.ROOT);
+            if (text.contains(target) || desc.contains(target)) {
+                while (!stack.isEmpty()) stack.pop().recycle();
+                node.recycle();
+                return true;
+            }
+            for (int i = 0; i < node.getChildCount(); i++) {
+                AccessibilityNodeInfo child = node.getChild(i);
+                if (child != null) stack.push(child);
+            }
+            node.recycle();
+        }
+        return false;
+    }
+
     private void processPendingAction(AccessibilityNodeInfo root, String pkg) {
         PendingType pending = pendingType;
-        if (pending == null) return;
+        if (pending == null || !pending.packageName.equals(pkg)) return;
         try {
-            // Android's share sheet belongs to the system package, not Shedevrum.
-            // Handle it before enforcing the target-app package scope.
-            if (pending.stage == 6) {
-                // Android Sharesheet: select ASTRA directly instead of relying on clipboard access.
-                AccessibilityNodeInfo target = findInPackage(root, "ASTRA", false);
-                if (target != null) {
-                    boolean clicked = clickNode(target);
-                    target.recycle();
-                    if (clicked) {
-                        pending.stage = 7;
-                        lastQueuedActionResult = "{\\"ok\\":true,\\"status\\":\\"astra_share_target_selected_waiting_intent\\"}";
-                    }
-                }
-                return;
-            }
-            if (pending.stage == 7) return;
-            if (!pending.packageName.equals(pkg)) return;
             if (pending.stage == 0) {
                 boolean clicked = tapFeedCreateButton(root);
                 if (clicked) {
-                    pending.stage = 1;
+                    pending.moveTo(1);
                     lastQueuedActionResult = "{\"ok\":true,\"status\":\"opening_create_menu\"}";
                 } else {
                     lastQueuedActionResult = "{\"ok\":false,\"status\":\"plus_button_not_found\"}";
@@ -466,7 +497,7 @@ public class AstraAccessibilityService extends AccessibilityService {
                     boolean clicked = clickNode(mode);
                     mode.recycle();
                     if (clicked) {
-                        pending.stage = 2;
+                        pending.moveTo(2);
                         lastQueuedActionResult = "{\"ok\":true,\"status\":\"selecting_image_mode\"}";
                     }
                 }
@@ -481,7 +512,7 @@ public class AstraAccessibilityService extends AccessibilityService {
                     String actual = String.valueOf(edit.getText());
                     edit.recycle();
                     if (typed) {
-                        pending.stage = 3;
+                        pending.moveTo(3);
                         lastQueuedActionResult = "{\"ok\":true,\"status\":\"prompt_entered_waiting_submit\",\"text\":\"" + esc(actual) + "\"}";
                     }
                 }
@@ -493,8 +524,8 @@ public class AstraAccessibilityService extends AccessibilityService {
                     boolean clicked = clickNode(submit);
                     submit.recycle();
                     if (clicked) {
-                        pending.stage = 4;
-                        lastQueuedActionResult = "{\"ok\":true,\"status\":\"generation_submitted_waiting_done\",\"package\":\"" + esc(pkg) + "\"}";
+                        pending.moveTo(4);
+                        lastQueuedActionResult = "{\"ok\":true,\"status\":\"generation_submitted_waiting_done\"}";
                     }
                 }
                 return;
@@ -505,28 +536,69 @@ public class AstraAccessibilityService extends AccessibilityService {
                     boolean clicked = done.performAction(AccessibilityNodeInfo.ACTION_CLICK);
                     done.recycle();
                     if (clicked) {
-                        pending.stage = 5;
-                        lastQueuedActionResult = "{\"ok\":true,\"status\":\"result_done_opening_share\",\"package\":\"" + esc(pkg) + "\"}";
-                    } else {
-                        lastQueuedActionResult = "{\"ok\":false,\"status\":\"done_button_click_failed\"}";
+                        pending.moveTo(5);
+                        lastQueuedActionResult = "{\"ok\":true,\"status\":\"done_opening_profile\"}";
                     }
                 }
                 return;
             }
             if (pending.stage == 5) {
-                if (!"com.yandex.shedevrus".equals(pkg)) return;
-                AccessibilityNodeInfo share = findPostShareAction(root);
-                if (share != null) {
-                    boolean clicked = clickNode(share);
-                    share.recycle();
-                    if (clicked) {
-                        pending.stage = 6;
-                        lastQueuedActionResult = "{\"ok\":true,\"status\":\"share_sheet_opening_copy_url_next\"}";
-                    } else {
-                        lastQueuedActionResult = "{\"ok\":false,\"status\":\"share_button_click_failed\"}";
+                // User-confirmed Shedevrum route: profile avatar is at the bottom-right.
+                if (System.currentTimeMillis() - pending.stageStartedAt > 900) {
+                    if (tapRelative(root, 0.92f, 0.94f)) {
+                        pending.moveTo(6);
+                        lastQueuedActionResult = "{\"ok\":true,\"status\":\"opening_profile\"}";
                     }
-                } else {
-                    lastQueuedActionResult = "{\"ok\":false,\"status\":\"post_share_button_not_found_waiting\"}";
+                }
+                return;
+            }
+            if (pending.stage == 6) {
+                // The newest generation is the first tile in the profile grid.
+                if (System.currentTimeMillis() - pending.stageStartedAt > 900) {
+                    if (tapRelative(root, 0.25f, 0.25f)) {
+                        pending.moveTo(7);
+                        lastQueuedActionResult = "{\"ok\":true,\"status\":\"opening_latest_generation\"}";
+                    }
+                }
+                return;
+            }
+            if (pending.stage == 7) {
+                // Open the post overflow menu; the action label is verified in the next stage.
+                if (System.currentTimeMillis() - pending.stageStartedAt > 900) {
+                    AccessibilityNodeInfo more = findInPackage(root, "Ещё", false);
+                    if (more == null) more = findInPackage(root, "Дополнительно", false);
+                    boolean clicked = more != null && clickNode(more);
+                    if (more != null) more.recycle();
+                    if (!clicked) clicked = tapRelative(root, 0.94f, 0.08f);
+                    if (clicked) {
+                        pending.moveTo(8);
+                        lastQueuedActionResult = "{\"ok\":true,\"status\":\"opening_post_menu\"}";
+                    }
+                }
+                return;
+            }
+            if (pending.stage == 8) {
+                AccessibilityNodeInfo save = findInPackage(root, "Сохранить", false);
+                if (save != null) {
+                    boolean clicked = clickNode(save);
+                    save.recycle();
+                    if (clicked) {
+                        pending.moveTo(9);
+                        lastQueuedActionResult = "{\"ok\":true,\"status\":\"saving_to_gallery\"}";
+                    }
+                }
+                return;
+            }
+            if (pending.stage == 9) {
+                android.net.Uri image = ShedevrumGalleryImport.findNewImage(
+                        getApplicationContext(), pending.galleryBaselineId);
+                if (image != null) {
+                    pendingType = null;
+                    lastQueuedActionResult = "{\"ok\":true,\"status\":\"new_gallery_image_found\"}";
+                    ChatActivity.onShedevrumImageReady(getApplicationContext(), image, "gallery://shedevrum");
+                } else if (System.currentTimeMillis() - pending.stageStartedAt > 25000) {
+                    pendingType = null;
+                    lastQueuedActionResult = "{\"ok\":false,\"status\":\"gallery_image_not_found\",\"hint\":\"Не найдено новое изображение после сохранения\"}";
                 }
             }
         } catch (Exception e) {
