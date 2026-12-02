@@ -833,3 +833,19 @@ Device: Redmi Note 7, Termux, AArch64. Same INT8xINT8 -> INT32 1x1 kernel and sc
 | 16x16 (S=256) | 6268.377 ms | 744.044 ms | 8.42x | 0 |
 
 Interpretation: the current kernel vectorizes spatial blocks of 8. At S=4, the entire spatial loop uses the scalar remainder path, so measured gain is small. At S>=8, the NEON vector loop is active; speedup increased with spatial size in this sweep. All tested outputs were bit-exact against the scalar reference. Timings are microbenchmarks and may vary with device frequency/thermal state; they do not represent end-to-end model speed.
+
+
+## NEON v2 loop-unroll experiment — 2026-12-02
+
+Device: Redmi Note 7, Termux, AArch64. Compared the existing NEON v1 kernel with a v2 variant that unrolls the input-channel loop by four while preserving the output-channel and spatial tiling.
+
+Test shape: Cin=1152, Cout=5760, spatial=64 (8x8). Deterministic INT8 inputs and weights. Scalar reference computed once; v1 and v2 each warmed up and measured three times, median reported.
+
+- V1 vs scalar mismatches: 0.
+- V2 vs scalar mismatches: 0.
+- V1 vs V2 mismatches: 0.
+- V1 median: 126.589 ms.
+- V2 median: 122.646 ms.
+- V2 speedup over V1: 1.03x.
+
+Decision: the four-channel loop unroll is bit-exact but provides only a marginal 3% gain in this test. Do not replace or complicate the v1 baseline on this evidence alone. Keep v1 as the reference kernel. The next priority is validating the quantized kernel against a real MobileI2V layer's activation/weight tensors and integrating the operator into a representative model execution path. Standalone microbenchmark gains are not end-to-end model gains.
