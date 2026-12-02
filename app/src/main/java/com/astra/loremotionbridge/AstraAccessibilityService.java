@@ -37,7 +37,7 @@ public class AstraAccessibilityService extends AccessibilityService {
         CharSequence packageName = event.getPackageName();
         if (packageName == null) return;
         String pkg = packageName.toString();
-        if (pkg.isEmpty() || pkg.equals(getPackageName()) || pkg.equals("android")) return;
+        if (pkg.isEmpty() || pkg.equals(getPackageName())) return;
         try {
             java.util.List<android.view.accessibility.AccessibilityWindowInfo> windows = getWindows();
             for (android.view.accessibility.AccessibilityWindowInfo window : windows) {
@@ -319,6 +319,41 @@ public class AstraAccessibilityService extends AccessibilityService {
         return data == null ? null : data.clone();
     }
 
+    private AccessibilityNodeInfo findPostShareAction(AccessibilityNodeInfo root) {
+        if (root == null) return null;
+        Rect rb = new Rect();
+        root.getBoundsInScreen(rb);
+        int w = rb.width(), h = rb.height();
+        if (w <= 0 || h <= 0) return null;
+        AccessibilityNodeInfo best = null;
+        double bestScore = Double.MAX_VALUE;
+        java.util.ArrayDeque<AccessibilityNodeInfo> stack = new java.util.ArrayDeque<>();
+        stack.push(AccessibilityNodeInfo.obtain(root));
+        while (!stack.isEmpty()) {
+            AccessibilityNodeInfo node = stack.pop();
+            Rect b = new Rect();
+            node.getBoundsInScreen(b);
+            float cx = (b.centerX() - rb.left) / (float) w;
+            float cy = (b.centerY() - rb.top) / (float) h;
+            if (node.isClickable() && b.width() >= 35 && b.width() <= 150
+                    && b.height() >= 35 && b.height() <= 150
+                    && cx >= 0.57f && cx <= 0.76f && cy >= 0.63f && cy <= 0.76f) {
+                double score = Math.abs(cx - 0.66) + Math.abs(cy - 0.69);
+                if (score < bestScore) {
+                    if (best != null) best.recycle();
+                    best = AccessibilityNodeInfo.obtain(node);
+                    bestScore = score;
+                }
+            }
+            for (int i = 0; i < node.getChildCount(); i++) {
+                AccessibilityNodeInfo child = node.getChild(i);
+                if (child != null) stack.push(child);
+            }
+            node.recycle();
+        }
+        return best;
+    }
+
     private void processPendingAction(AccessibilityNodeInfo root, String pkg) {
         PendingType pending = pendingType;
         if (pending == null || !pending.packageName.equals(pkg)) return;
@@ -366,7 +401,59 @@ public class AstraAccessibilityService extends AccessibilityService {
                     boolean clicked = clickNode(submit);
                     submit.recycle();
                     if (clicked) {
-                        lastQueuedActionResult = "{\"ok\":true,\"status\":\"generation_submitted\",\"package\":\"" + esc(pkg) + "\"}";
+                        pending.stage = 4;
+                        lastQueuedActionResult = "{\"ok\":true,\"status\":\"generation_submitted_waiting_done\",\"package\":\"" + esc(pkg) + "\"}";
+                    }
+                }
+                return;
+            }
+            if (pending.stage == 4) {
+                AccessibilityNodeInfo done = findInPackage(root, "Готово", false);
+                if (done != null) {
+                    boolean clicked = clickNode(done);
+                    done.recycle();
+                    if (clicked) {
+                        pending.stage = 5;
+                        lastQueuedActionResult = "{\"ok\":true,\"status\":\"result_done_opening_feed\",\"package\":\"" + esc(pkg) + "\"}";
+                    }
+                }
+                return;
+            }
+            if (pending.stage == 5) {
+                if (!"com.yandex.shedevrus".equals(pkg)) return;
+                AccessibilityNodeInfo share = findPostShareAction(root);
+                if (share != null) {
+                    boolean clicked = clickNode(share);
+                    share.recycle();
+                    if (clicked) {
+                        pending.stage = 6;
+                        lastQueuedActionResult = "{\"ok\":true,\"status\":\"share_sheet_opening\"}";
+                    }
+                }
+                return;
+            }
+            if (pending.stage == 6) {
+                AccessibilityNodeInfo copy = findInPackage(root, "Копировать URL", false);
+                if (copy == null) copy = findInPackage(root, "Копировать ссылку", false);
+                if (copy != null) {
+                    boolean clicked = clickNode(copy);
+                    copy.recycle();
+                    if (clicked) {
+                        android.content.ClipboardManager clipboard =
+                                (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                        String copied = "";
+                        if (clipboard != null && clipboard.hasPrimaryClip()) {
+                            android.content.ClipData clip = clipboard.getPrimaryClip();
+                            if (clip != null && clip.getItemCount() > 0) {
+                                CharSequence value = clip.getItemAt(0).coerceToText(this);
+                                if (value != null) copied = value.toString();
+                            }
+                        }
+                        if (copied.startsWith("http")) {
+                            lastQueuedActionResult = "{\"ok\":true,\"status\":\"url_copied\",\"url\":\"" + esc(copied) + "\"}";
+                        } else {
+                            lastQueuedActionResult = "{\"ok\":false,\"status\":\"copy_tapped_clipboard_unavailable\",\"hint\":\"Кнопка копирования нажата, но Android не отдал текст буфера обмена\"}";
+                        }
                         pendingType = null;
                     }
                 }
