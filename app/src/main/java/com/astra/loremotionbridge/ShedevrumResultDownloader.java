@@ -97,7 +97,8 @@ public final class ShedevrumResultDownloader {
             String lower = candidate.toLowerCase(Locale.ROOT);
             if ((lower.contains("image") || lower.contains("picture") || lower.contains("media")
                     || lower.matches(".*\\.(?:jpe?g|png|webp|avif)(?:[?#].*)?$"))
-                    && !lower.contains("avatar") && !lower.contains("icon")) return candidate;
+                    && !lower.contains("avatar") && !lower.contains("icon"))
+                return new URI(pageUrl).resolve(candidate).toString();
         }
         return null;
     }
