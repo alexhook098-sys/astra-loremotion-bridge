@@ -125,6 +125,7 @@ public class ChatActivity extends Activity {
         super.onResume();
         chatResumed = true;
         consumePendingPerchanceImages();
+        consumePendingShedevrumImages();
         consumePendingFlowVideos();
         consumePendingZSkyVideos();
         consumePendingAliceVideos();
