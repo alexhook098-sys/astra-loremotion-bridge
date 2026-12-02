@@ -436,16 +436,14 @@ public class AstraAccessibilityService extends AccessibilityService {
             // Android's share sheet belongs to the system package, not Shedevrum.
             // Handle it before enforcing the target-app package scope.
             if (pending.stage == 6) {
-                AccessibilityNodeInfo copy = findInPackage(root, "Копировать URL", false);
-                if (copy == null) copy = findInPackage(root, "Копировать ссылку", false);
-                if (copy != null) {
-                    boolean clicked = clickNode(copy);
-                    copy.recycle();
+                // Android Sharesheet: select ASTRA directly instead of relying on clipboard access.
+                AccessibilityNodeInfo target = findInPackage(root, "ASTRA", false);
+                if (target != null) {
+                    boolean clicked = clickNode(target);
+                    target.recycle();
                     if (clicked) {
                         pending.stage = 7;
-                        lastQueuedActionResult = "{\"ok\":true,\"status\":\"copy_clicked_waiting_clipboard\"}";
-                        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
-                                () -> readCopiedShedevrumUrl(pending, 0), 450);
+                        lastQueuedActionResult = "{\\"ok\\":true,\\"status\\":\\"astra_share_target_selected_waiting_intent\\"}";
                     }
                 }
                 return;
