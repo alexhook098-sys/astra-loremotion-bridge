@@ -847,7 +847,7 @@ public class ChatActivity extends Activity {
         card.setPadding(dp(10), dp(9), dp(10), dp(10));
         card.setBackground(round(Color.rgb(30, 42, 65), Color.rgb(57, 91, 119), 17));
 
-        TextView caption = label("✦ ASTRA · SHEDEVRUM · оригинал скачан в Pictures/ASTRA/Shedevrum", 12, WHITE, true);
+        TextView caption = label("✦ ASTRA · ПОЛУЧЕНО ИЗ ШЕДЕВРУМА · ИЗОБРАЖЕНИЕ ОТПРАВЛЕНО В ЧАТ", 12, WHITE, true);
         caption.setPadding(dp(3), dp(2), dp(3), dp(8));
         card.addView(caption, new LinearLayout.LayoutParams(-1, -2));
 
@@ -882,7 +882,7 @@ public class ChatActivity extends Activity {
         }
 
         LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.LEFT);
+        row.setGravity(Gravity.RIGHT);
         LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(-1, -2);
         cardParams.setMargins(dp(2), dp(5), dp(2), dp(7));
         row.addView(card, cardParams);
@@ -894,7 +894,8 @@ public class ChatActivity extends Activity {
                 history.put(new JSONObject().put("type", "shedevrum_image")
                         .put("text", "SHEDEVRUM · оригинал скачан")
                         .put("uri", image.toString()).put("source", sourceUrl == null ? "" : sourceUrl)
-                        .put("user", false));
+                        .put("text", "Посмотри это изображение из Шедеврума.")
+                        .put("user", true));
                 getSharedPreferences("astra_chat", MODE_PRIVATE).edit()
                         .putString("messages", history.toString()).apply();
             } catch (Exception ignored) {}
