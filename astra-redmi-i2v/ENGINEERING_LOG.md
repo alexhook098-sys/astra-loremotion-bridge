@@ -849,3 +849,28 @@ Test shape: Cin=1152, Cout=5760, spatial=64 (8x8). Deterministic INT8 inputs and
 - V2 speedup over V1: 1.03x.
 
 Decision: the four-channel loop unroll is bit-exact but provides only a marginal 3% gain in this test. Do not replace or complicate the v1 baseline on this evidence alone. Keep v1 as the reference kernel. The next priority is validating the quantized kernel against a real MobileI2V layer's activation/weight tensors and integrating the operator into a representative model execution path. Standalone microbenchmark gains are not end-to-end model gains.
+
+
+## Android APK NEON JNI validation — 2026-12-02
+
+Target device: Redmi Note 7, Android 10, ABI arm64-v8a.
+Artifact: `astra-redmi-i2v-debug.zip` from GitHub Actions; installed APK includes `libastra_probe.so`.
+Test executed from the Android app's isolated `NeonProbeActivity`, calling the same `astra_conv1x1_int8` native kernel through JNI.
+
+Observed device report:
+- `NEON_COMPILED: YES`
+- Shape: Cin=1152, Cout=5760, H=W=8 (spatial=64)
+- Kernel time: 128.689 ms (single app-side measurement)
+- Mismatches: 0
+- Max absolute difference: 0
+- `BIT_EXACT: YES`
+
+Interpretation:
+- Confirmed: the Android APK loads and executes the ARM64 NEON implementation on the Redmi device through JNI.
+- Confirmed: this tested output is bit-exact against the scalar reference.
+- The 128.689 ms single run is not a statistically controlled benchmark and should not replace the Termux median benchmark results.
+- This is still a standalone operator self-test. It is not yet called by a MobileDiT model layer and does not demonstrate neural I2V inference.
+
+### Next implementation gate
+
+Before connecting this operator to MobileDiT, extract a real target layer's activation and weight tensors from a reproducible model run. Confirm exact tensor layout, quantization scales/zero-points, bias, activation function, and output tolerances. Then implement and test one representative layer end-to-end against the FP16/PyTorch reference. Do not route model execution through the JNI kernel until that layer-level comparison passes.
