@@ -276,6 +276,19 @@ public class MainActivity extends Activity {
         styleButton(actionStatusButton, CYAN, false);
         layout.addView(actionStatusButton);
 
+        Button captureStatusButton = new Button(this);
+        captureStatusButton.setText("ПРОВЕРИТЬ ЗАХВАТ ИЗОБРАЖЕНИЯ");
+        captureStatusButton.setOnClickListener(v ->
+                requestAppEndpoint("/app/result-image-status", "Статус захвата изображения"));
+        styleButton(captureStatusButton, CYAN, false);
+        layout.addView(captureStatusButton);
+
+        Button downloadResultButton = new Button(this);
+        downloadResultButton.setText("СКАЧАТЬ ПОЛУЧЕННОЕ ИЗОБРАЖЕНИЕ PNG");
+        downloadResultButton.setOnClickListener(v -> downloadAppResultImage());
+        styleButton(downloadResultButton, PURPLE, false);
+        layout.addView(downloadResultButton);
+
         appResult = new TextView(this);
         appResult.setText("Ожидаю запрос. Сначала запусти мост кнопкой выше.\n"
                 + "Важно: дерево доступно, когда целевое приложение отображается Android.");
@@ -311,6 +324,83 @@ public class MainActivity extends Activity {
         d.setCornerRadius(dp(12));
         d.setStroke(dp(1), Color.rgb(48, 90, 145));
         return d;
+    }
+
+
+    private void downloadAppResultImage() {
+        if (appResult != null) appResult.setText("Получаю PNG из Universal App Engine…");
+        new Thread(() -> {
+            HttpURLConnection connection = null;
+            String message;
+            try {
+                connection = (HttpURLConnection) new URL(
+                        "http://127.0.0.1:18765/app/result-image.png").openConnection();
+                connection.setRequestMethod("GET");
+                connection.setConnectTimeout(3000);
+                connection.setReadTimeout(15000);
+                int code = connection.getResponseCode();
+                String type = connection.getContentType();
+                if (code != 200 || type == null || !type.toLowerCase().contains("image/png")) {
+                    java.io.InputStream errorStream = code >= 400
+                            ? connection.getErrorStream() : connection.getInputStream();
+                    ByteArrayOutputStream errorOut = new ByteArrayOutputStream();
+                    byte[] errorBuffer = new byte[2048];
+                    int count;
+                    while (errorStream != null && (count = errorStream.read(errorBuffer)) != -1)
+                        errorOut.write(errorBuffer, 0, count);
+                    if (errorStream != null) errorStream.close();
+                    throw new IllegalStateException("PNG пока недоступен: HTTP " + code
+                            + " / " + errorOut.toString("UTF-8"));
+                }
+
+                android.content.ContentValues values = new android.content.ContentValues();
+                values.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME,
+                        "ASTRA_Shedevrum_" + System.currentTimeMillis() + ".png");
+                values.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "image/png");
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    values.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH,
+                            android.os.Environment.DIRECTORY_PICTURES + "/ASTRA");
+                    values.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1);
+                }
+                android.net.Uri uri = getContentResolver().insert(
+                        android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+                if (uri == null) throw new IllegalStateException("Не удалось создать файл в галерее");
+                try {
+                    java.io.OutputStream output = getContentResolver().openOutputStream(uri);
+                    if (output == null) throw new IllegalStateException("Не удалось открыть файл");
+                    java.io.InputStream input = connection.getInputStream();
+                    byte[] buffer = new byte[8192];
+                    int n;
+                    long total = 0;
+                    while ((n = input.read(buffer)) != -1) {
+                        output.write(buffer, 0, n);
+                        total += n;
+                    }
+                    output.flush();
+                    output.close();
+                    input.close();
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        android.content.ContentValues ready = new android.content.ContentValues();
+                        ready.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0);
+                        getContentResolver().update(uri, ready, null, null);
+                    }
+                    message = "PNG сохранён в Галерею → Pictures/ASTRA"
+                            + "\\nРазмер: " + total + " байт";
+                } catch (Exception writeError) {
+                    getContentResolver().delete(uri, null, null);
+                    throw writeError;
+                }
+            } catch (Exception e) {
+                message = "Не удалось скачать PNG: " + e.getClass().getSimpleName()
+                        + " — " + String.valueOf(e.getMessage());
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+            final String result = message;
+            runOnUiThread(() -> {
+                if (appResult != null) appResult.setText("Получение результата ASTRA\\n" + result);
+            });
+        }, "ASTRA-Result-Download").start();
     }
 
     private void requestAppEndpoint(String path, String label) {
