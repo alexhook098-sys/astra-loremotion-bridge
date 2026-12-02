@@ -401,6 +401,34 @@ public class AstraAccessibilityService extends AccessibilityService {
         return dispatchGesture(gesture, null, null);
     }
 
+    // Match the actual visible button label; never bubble a tap to a nearby parent/container.
+    private static AccessibilityNodeInfo findExactClickableText(AccessibilityNodeInfo root, String label) {
+        if (root == null || label == null) return null;
+        java.util.ArrayDeque<AccessibilityNodeInfo> stack = new java.util.ArrayDeque<>();
+        stack.push(AccessibilityNodeInfo.obtain(root));
+        while (!stack.isEmpty()) {
+            AccessibilityNodeInfo node = stack.pop();
+            CharSequence value = node.getText();
+            Rect bounds = new Rect();
+            node.getBoundsInScreen(bounds);
+            boolean match = node.isVisibleToUser() && node.isClickable()
+                    && value != null && label.contentEquals(value.toString().trim())
+                    && !bounds.isEmpty() && bounds.width() > 20 && bounds.height() > 20;
+            if (match) {
+                AccessibilityNodeInfo result = AccessibilityNodeInfo.obtain(node);
+                while (!stack.isEmpty()) stack.pop().recycle();
+                node.recycle();
+                return result;
+            }
+            for (int i = 0; i < node.getChildCount(); i++) {
+                AccessibilityNodeInfo child = node.getChild(i);
+                if (child != null) stack.push(child);
+            }
+            node.recycle();
+        }
+        return null;
+    }
+
     private void processPendingAction(AccessibilityNodeInfo root, String pkg) {
         PendingType pending = pendingType;
         if (pending == null || !pending.packageName.equals(pkg)) return;
@@ -455,13 +483,15 @@ public class AstraAccessibilityService extends AccessibilityService {
                 return;
             }
             if (pending.stage == 4) {
-                AccessibilityNodeInfo done = findInPackage(root, "Готово", false);
+                AccessibilityNodeInfo done = findExactClickableText(root, "Готово");
                 if (done != null) {
-                    boolean clicked = clickNode(done);
+                    boolean clicked = done.performAction(AccessibilityNodeInfo.ACTION_CLICK);
                     done.recycle();
                     if (clicked) {
                         pending.stage = 5;
                         lastQueuedActionResult = "{\"ok\":true,\"status\":\"result_done_opening_feed\",\"package\":\"" + esc(pkg) + "\"}";
+                    } else {
+                        lastQueuedActionResult = "{\"ok\":false,\"status\":\"done_button_click_failed\"}";
                     }
                 }
                 return;
