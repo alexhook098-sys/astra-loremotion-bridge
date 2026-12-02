@@ -337,8 +337,8 @@ public class AstraAccessibilityService extends AccessibilityService {
             float cy = (b.centerY() - rb.top) / (float) h;
             if (node.isClickable() && b.width() >= 35 && b.width() <= 150
                     && b.height() >= 35 && b.height() <= 150
-                    && cx >= 0.57f && cx <= 0.76f && cy >= 0.63f && cy <= 0.76f) {
-                double score = Math.abs(cx - 0.66) + Math.abs(cy - 0.69);
+                    && cx >= 0.035f && cx <= 0.24f && cy >= 0.63f && cy <= 0.78f) {
+                double score = Math.abs(cx - 0.12) + Math.abs(cy - 0.70);
                 if (score < bestScore) {
                     if (best != null) best.recycle();
                     best = AccessibilityNodeInfo.obtain(node);
@@ -431,96 +431,11 @@ public class AstraAccessibilityService extends AccessibilityService {
 
     private void processPendingAction(AccessibilityNodeInfo root, String pkg) {
         PendingType pending = pendingType;
-        if (pending == null || !pending.packageName.equals(pkg)) return;
+        if (pending == null) return;
         try {
-            if (pending.stage == 0) {
-                boolean clicked = tapFeedCreateButton(root);
-                if (clicked) {
-                    pending.stage = 1;
-                    lastQueuedActionResult = "{\"ok\":true,\"status\":\"opening_create_menu\"}";
-                } else {
-                    lastQueuedActionResult = "{\"ok\":false,\"status\":\"plus_button_not_found\"}";
-                }
-                return;
-            }
-            if (pending.stage == 1) {
-                AccessibilityNodeInfo mode = findInPackage(root, "Изображение", false);
-                if (mode != null) {
-                    boolean clicked = clickNode(mode);
-                    mode.recycle();
-                    if (clicked) {
-                        pending.stage = 2;
-                        lastQueuedActionResult = "{\"ok\":true,\"status\":\"selecting_image_mode\"}";
-                    }
-                }
-                return;
-            }
-            if (pending.stage == 2) {
-                AccessibilityNodeInfo edit = findInPackage(root, pending.field, true);
-                if (edit != null) {
-                    Bundle args = new Bundle();
-                    args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, pending.value);
-                    boolean typed = edit.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
-                    String actual = String.valueOf(edit.getText());
-                    edit.recycle();
-                    if (typed) {
-                        pending.stage = 3;
-                        lastQueuedActionResult = "{\"ok\":true,\"status\":\"prompt_entered_waiting_submit\",\"text\":\"" + esc(actual) + "\"}";
-                    }
-                }
-                return;
-            }
-            if (pending.stage == 3) {
-                AccessibilityNodeInfo submit = findInPackage(root, "Создать", false);
-                if (submit != null) {
-                    boolean clicked = clickNode(submit);
-                    submit.recycle();
-                    if (clicked) {
-                        pending.stage = 4;
-                        lastQueuedActionResult = "{\"ok\":true,\"status\":\"generation_submitted_waiting_done\",\"package\":\"" + esc(pkg) + "\"}";
-                    }
-                }
-                return;
-            }
-            if (pending.stage == 4) {
-                AccessibilityNodeInfo done = findExactClickableText(root, "Готово");
-                if (done != null) {
-                    boolean clicked = done.performAction(AccessibilityNodeInfo.ACTION_CLICK);
-                    done.recycle();
-                    if (clicked) {
-                        pending.stage = 5;
-                        lastQueuedActionResult = "{\"ok\":true,\"status\":\"result_done_opening_feed\",\"package\":\"" + esc(pkg) + "\"}";
-                    } else {
-                        lastQueuedActionResult = "{\"ok\":false,\"status\":\"done_button_click_failed\"}";
-                    }
-                }
-                return;
-            }
-            if (pending.stage == 5) {
-                if (!"com.yandex.shedevrus".equals(pkg)) return;
-                boolean opened = tapLargestFeedImage(root);
-                if (opened) {
-                    pending.stage = 6;
-                    lastQueuedActionResult = "{\"ok\":true,\"status\":\"opening_generated_image\"}";
-                } else {
-                    lastQueuedActionResult = "{\"ok\":false,\"status\":\"generated_image_not_found_waiting\"}";
-                }
-                return;
-            }
+            // Android's share sheet belongs to the system package, not Shedevrum.
+            // Handle it before enforcing the target-app package scope.
             if (pending.stage == 6) {
-                if (!"com.yandex.shedevrus".equals(pkg)) return;
-                AccessibilityNodeInfo share = findPostShareAction(root);
-                if (share != null) {
-                    boolean clicked = clickNode(share);
-                    share.recycle();
-                    if (clicked) {
-                        pending.stage = 7;
-                        lastQueuedActionResult = "{\"ok\":true,\"status\":\"share_sheet_opening\"}";
-                    }
-                }
-                return;
-            }
-            if (pending.stage == 7) {
                 AccessibilityNodeInfo copy = findInPackage(root, "Копировать URL", false);
                 if (copy == null) copy = findInPackage(root, "Копировать ссылку", false);
                 if (copy != null) {
@@ -538,16 +453,97 @@ public class AstraAccessibilityService extends AccessibilityService {
                             }
                         }
                         if (copied.startsWith("http")) {
-                            lastQueuedActionResult = "{\"ok\":true,\"status\":\"url_copied\",\"url\":\"" + esc(copied) + "\"}";
+                            lastQueuedActionResult = "{\\"ok\\":true,\\"status\\":\\"url_copied\\",\\"url\\":\\"" + esc(copied) + "\\"}";
                         } else {
-                            lastQueuedActionResult = "{\"ok\":false,\"status\":\"copy_tapped_clipboard_unavailable\",\"hint\":\"Кнопка копирования нажата, но Android не отдал текст буфера обмена\"}";
+                            lastQueuedActionResult = "{\\"ok\\":false,\\"status\\":\\"copy_tapped_clipboard_unavailable\\",\\"hint\\":\\"Кнопка копирования нажата, но Android не отдал текст буфера обмена\\"}";
                         }
                         pendingType = null;
                     }
                 }
+                return;
+            }
+            if (!pending.packageName.equals(pkg)) return;
+            if (pending.stage == 0) {
+                boolean clicked = tapFeedCreateButton(root);
+                if (clicked) {
+                    pending.stage = 1;
+                    lastQueuedActionResult = "{\\"ok\\":true,\\"status\\":\\"opening_create_menu\\"}";
+                } else {
+                    lastQueuedActionResult = "{\\"ok\\":false,\\"status\\":\\"plus_button_not_found\\"}";
+                }
+                return;
+            }
+            if (pending.stage == 1) {
+                AccessibilityNodeInfo mode = findInPackage(root, "Изображение", false);
+                if (mode != null) {
+                    boolean clicked = clickNode(mode);
+                    mode.recycle();
+                    if (clicked) {
+                        pending.stage = 2;
+                        lastQueuedActionResult = "{\\"ok\\":true,\\"status\\":\\"selecting_image_mode\\"}";
+                    }
+                }
+                return;
+            }
+            if (pending.stage == 2) {
+                AccessibilityNodeInfo edit = findInPackage(root, pending.field, true);
+                if (edit != null) {
+                    Bundle args = new Bundle();
+                    args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, pending.value);
+                    boolean typed = edit.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+                    String actual = String.valueOf(edit.getText());
+                    edit.recycle();
+                    if (typed) {
+                        pending.stage = 3;
+                        lastQueuedActionResult = "{\\"ok\\":true,\\"status\\":\\"prompt_entered_waiting_submit\\",\\"text\\":\\"" + esc(actual) + "\\"}";
+                    }
+                }
+                return;
+            }
+            if (pending.stage == 3) {
+                AccessibilityNodeInfo submit = findInPackage(root, "Создать", false);
+                if (submit != null) {
+                    boolean clicked = clickNode(submit);
+                    submit.recycle();
+                    if (clicked) {
+                        pending.stage = 4;
+                        lastQueuedActionResult = "{\\"ok\\":true,\\"status\\":\\"generation_submitted_waiting_done\\",\\"package\\":\\"" + esc(pkg) + "\\"}";
+                    }
+                }
+                return;
+            }
+            if (pending.stage == 4) {
+                AccessibilityNodeInfo done = findExactClickableText(root, "Готово");
+                if (done != null) {
+                    boolean clicked = done.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                    done.recycle();
+                    if (clicked) {
+                        pending.stage = 5;
+                        lastQueuedActionResult = "{\\"ok\\":true,\\"status\\":\\"result_done_opening_share\\",\\"package\\":\\"" + esc(pkg) + "\\"}";
+                    } else {
+                        lastQueuedActionResult = "{\\"ok\\":false,\\"status\\":\\"done_button_click_failed\\"}";
+                    }
+                }
+                return;
+            }
+            if (pending.stage == 5) {
+                if (!"com.yandex.shedevrus".equals(pkg)) return;
+                AccessibilityNodeInfo share = findPostShareAction(root);
+                if (share != null) {
+                    boolean clicked = clickNode(share);
+                    share.recycle();
+                    if (clicked) {
+                        pending.stage = 6;
+                        lastQueuedActionResult = "{\\"ok\\":true,\\"status\\":\\"share_sheet_opening_copy_url_next\\"}";
+                    } else {
+                        lastQueuedActionResult = "{\\"ok\\":false,\\"status\\":\\"share_button_click_failed\\"}";
+                    }
+                } else {
+                    lastQueuedActionResult = "{\\"ok\\":false,\\"status\\":\\"post_share_button_not_found_waiting\\"}";
+                }
             }
         } catch (Exception e) {
-            lastQueuedActionResult = "{\"ok\":false,\"status\":\"action_error\",\"error\":\"" + esc(e.getMessage()) + "\"}";
+            lastQueuedActionResult = "{\\"ok\\":false,\\"status\\":\\"action_error\\",\\"error\\":\\"" + esc(e.getMessage()) + "\\"}";
         }
     }
 
