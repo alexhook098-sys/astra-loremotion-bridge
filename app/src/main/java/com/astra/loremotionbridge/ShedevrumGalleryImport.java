@@ -59,3 +59,5 @@ public final class ShedevrumGalleryImport {
         return null;
     }
 }
+
+// Retry build after transient Maven Central rate limiting.
