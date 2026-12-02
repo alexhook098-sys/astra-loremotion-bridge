@@ -1,6 +1,12 @@
 cmake_minimum_required(VERSION 3.22.1)
 project(astra_device_probe)
-add_library(astra_probe SHARED device_probe.cpp)
+
+add_library(astra_probe SHARED
+    device_probe.cpp
+    neon_probe.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../../../../../native/int8/astra_int8_conv_neon.cpp
+)
+
 find_library(log-lib log)
 find_library(android-lib android)
 find_library(egl-lib EGL)
