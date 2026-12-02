@@ -116,6 +116,7 @@ public class ChatActivity extends Activity {
         updateProviderStatus();
         consumePendingPerchanceImages();
         consumePendingShedevrumImages();
+        handleShedevrumShareIntent(getIntent());
         consumePendingFlowVideos();
         consumePendingZSkyVideos();
         consumePendingAliceVideos();
