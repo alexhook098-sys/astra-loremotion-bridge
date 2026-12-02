@@ -7,6 +7,14 @@ import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
 import android.webkit.MimeTypeMap;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.webkit.WebSettings;
+import android.os.Handler;
+import android.os.Looper;
+import android.webkit.ValueCallback;
+
+import org.json.JSONTokener;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -18,6 +26,9 @@ import java.net.URL;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -41,7 +52,11 @@ public final class ShedevrumResultDownloader {
                     throw new IllegalArgumentException("Ожидалась ссылка shedevrum.ai");
                 String html = readText(new URL(source), MAX_HTML_BYTES);
                 String imageUrl = extractImageUrl(html, source);
-                if (imageUrl == null) throw new IllegalStateException("На странице не найден адрес оригинального изображения");
+                if (imageUrl == null) {
+                    android.util.Log.i("ASTRA-SHEDEVRUM", "Static HTML has no image URL; inspecting rendered page DOM.");
+                    imageUrl = extractImageUrlFromRenderedPage(app, source);
+                }
+                if (imageUrl == null) throw new IllegalStateException("Не удалось найти изображение ни в HTML, ни после отрисовки страницы");
                 byte[] image = readImage(new URL(imageUrl));
                 Uri saved = saveImage(app, image, imageUrl);
                 ChatActivity.onShedevrumImageReady(app, saved, source);
@@ -68,6 +83,96 @@ public final class ShedevrumResultDownloader {
             }
             return new String(out.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
         } finally { c.disconnect(); }
+    }
+
+    /**
+     * Shedevrum may render post content client-side, after the initial HTML response.
+     * Use an off-screen WebView as a fallback and inspect the rendered DOM.
+     */
+    private static String extractImageUrlFromRenderedPage(Context context, String pageUrl) throws Exception {
+        CountDownLatch latch = new CountDownLatch(1);
+        AtomicReference<String> result = new AtomicReference<>();
+        AtomicReference<WebView> viewRef = new AtomicReference<>();
+        Handler main = new Handler(Looper.getMainLooper());
+
+        Runnable cleanup = () -> {
+            WebView view = viewRef.getAndSet(null);
+            if (view != null) {
+                try { view.stopLoading(); view.loadUrl("about:blank"); view.destroy(); }
+                catch (Exception ignored) {}
+            }
+        };
+
+        main.post(() -> {
+            try {
+                WebView web = new WebView(context);
+                viewRef.set(web);
+                WebSettings settings = web.getSettings();
+                settings.setJavaScriptEnabled(true);
+                settings.setDomStorageEnabled(true);
+                settings.setLoadsImagesAutomatically(true);
+                settings.setBlockNetworkImage(false);
+                settings.setUserAgentString("Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36");
+                web.setWebViewClient(new WebViewClient() {
+                    private int attempts = 0;
+                    private final Runnable inspect = new Runnable() {
+                        @Override public void run() {
+                            WebView current = viewRef.get();
+                            if (current == null || latch.getCount() == 0) return;
+                            String js = "(function(){"
+                                    + "const bad=u=>!u||/avatar|\\\\bicon\\\\b|logo|emoji/i.test(u);"
+                                    + "const urls=[];"
+                                    + "document.querySelectorAll('meta[property=\\\"og:image\\\"],meta[name=\\\"twitter:image\\\"]').forEach(e=>urls.push(e.content));"
+                                    + "document.querySelectorAll('img').forEach(e=>{"
+                                    + "if(e.currentSrc)urls.push(e.currentSrc);if(e.src)urls.push(e.src);"
+                                    + "if(e.srcset) e.srcset.split(',').forEach(x=>urls.push(x.trim().split(/\\\\s+/)[0]));"
+                                    + "});"
+                                    + "document.querySelectorAll('source[srcset]').forEach(e=>e.srcset.split(',').forEach(x=>urls.push(x.trim().split(/\\\\s+/)[0])));"
+                                    + "const uniq=[...new Set(urls.map(x=>{try{return new URL(x,location.href).href}catch(_){return ''}}))].filter(u=>u.startsWith('http')&&!bad(u));"
+                                    + "const imgs=[...document.images].filter(i=>i.naturalWidth>=256&&i.naturalHeight>=256);"
+                                    + "imgs.sort((a,b)=>(b.naturalWidth*b.naturalHeight)-(a.naturalWidth*a.naturalHeight));"
+                                    + "if(imgs.length)return imgs[0].currentSrc||imgs[0].src;"
+                                    + "return uniq.find(u=>/\\\\.(jpe?g|png|webp|avif)([?#]|$)/i.test(u))||uniq[0]||'';"
+                                    + "})()";
+                            current.evaluateJavascript(js, value -> {
+                                try {
+                                    Object parsed = new JSONTokener(value == null ? "\"\"" : value).nextValue();
+                                    String candidate = parsed == null ? "" : String.valueOf(parsed);
+                                    if (candidate.startsWith("http://") || candidate.startsWith("https://")) {
+                                        result.set(candidate);
+                                        latch.countDown();
+                                        cleanup.run();
+                                        return;
+                                    }
+                                } catch (Exception ignored) {}
+                                if (++attempts < 16 && latch.getCount() > 0) {
+                                    Handler h = new Handler(Looper.getMainLooper());
+                                    h.postDelayed(this, 1000L);
+                                } else {
+                                    latch.countDown();
+                                    cleanup.run();
+                                }
+                            });
+                        }
+                    };
+                    @Override public void onPageFinished(WebView v, String url) {
+                        new Handler(Looper.getMainLooper()).postDelayed(inspect, 700L);
+                    }
+                });
+                web.loadUrl(pageUrl);
+            } catch (Exception e) {
+                android.util.Log.e("ASTRA-SHEDEVRUM", "Rendered page inspection failed to start", e);
+                latch.countDown();
+                cleanup.run();
+            }
+        });
+
+        if (!latch.await(22, TimeUnit.SECONDS)) {
+            main.post(cleanup);
+            throw new IllegalStateException("Шедеврум не успел отрисовать изображение за 22 секунды");
+        }
+        main.post(cleanup);
+        return result.get();
     }
 
     private static String extractImageUrl(String html, String pageUrl) throws Exception {
