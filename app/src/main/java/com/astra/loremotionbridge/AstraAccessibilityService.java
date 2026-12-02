@@ -453,9 +453,9 @@ public class AstraAccessibilityService extends AccessibilityService {
                             }
                         }
                         if (copied.startsWith("http")) {
-                            lastQueuedActionResult = "{\\"ok\\":true,\\"status\\":\\"url_copied\\",\\"url\\":\\"" + esc(copied) + "\\"}";
+                            lastQueuedActionResult = "{\"ok\":true,\"status\":\"url_copied\",\"url\":\"" + esc(copied) + "\"}";
                         } else {
-                            lastQueuedActionResult = "{\\"ok\\":false,\\"status\\":\\"copy_tapped_clipboard_unavailable\\",\\"hint\\":\\"Кнопка копирования нажата, но Android не отдал текст буфера обмена\\"}";
+                            lastQueuedActionResult = "{\"ok\":false,\"status\":\"copy_tapped_clipboard_unavailable\",\"hint\":\"Кнопка копирования нажата, но Android не отдал текст буфера обмена\"}";
                         }
                         pendingType = null;
                     }
@@ -467,9 +467,9 @@ public class AstraAccessibilityService extends AccessibilityService {
                 boolean clicked = tapFeedCreateButton(root);
                 if (clicked) {
                     pending.stage = 1;
-                    lastQueuedActionResult = "{\\"ok\\":true,\\"status\\":\\"opening_create_menu\\"}";
+                    lastQueuedActionResult = "{\"ok\":true,\"status\":\"opening_create_menu\"}";
                 } else {
-                    lastQueuedActionResult = "{\\"ok\\":false,\\"status\\":\\"plus_button_not_found\\"}";
+                    lastQueuedActionResult = "{\"ok\":false,\"status\":\"plus_button_not_found\"}";
                 }
                 return;
             }
@@ -480,7 +480,7 @@ public class AstraAccessibilityService extends AccessibilityService {
                     mode.recycle();
                     if (clicked) {
                         pending.stage = 2;
-                        lastQueuedActionResult = "{\\"ok\\":true,\\"status\\":\\"selecting_image_mode\\"}";
+                        lastQueuedActionResult = "{\"ok\":true,\"status\":\"selecting_image_mode\"}";
                     }
                 }
                 return;
@@ -495,7 +495,7 @@ public class AstraAccessibilityService extends AccessibilityService {
                     edit.recycle();
                     if (typed) {
                         pending.stage = 3;
-                        lastQueuedActionResult = "{\\"ok\\":true,\\"status\\":\\"prompt_entered_waiting_submit\\",\\"text\\":\\"" + esc(actual) + "\\"}";
+                        lastQueuedActionResult = "{\"ok\":true,\"status\":\"prompt_entered_waiting_submit\",\"text\":\"" + esc(actual) + "\"}";
                     }
                 }
                 return;
@@ -507,7 +507,7 @@ public class AstraAccessibilityService extends AccessibilityService {
                     submit.recycle();
                     if (clicked) {
                         pending.stage = 4;
-                        lastQueuedActionResult = "{\\"ok\\":true,\\"status\\":\\"generation_submitted_waiting_done\\",\\"package\\":\\"" + esc(pkg) + "\\"}";
+                        lastQueuedActionResult = "{\"ok\":true,\"status\":\"generation_submitted_waiting_done\",\"package\":\"" + esc(pkg) + "\"}";
                     }
                 }
                 return;
@@ -521,7 +521,7 @@ public class AstraAccessibilityService extends AccessibilityService {
                         pending.stage = 5;
                         lastQueuedActionResult = "{\"ok\":true,\"status\":\"result_done_opening_share\",\"package\":\"" + esc(pkg) + "\"}";
                     } else {
-                        lastQueuedActionResult = "{\\"ok\\":false,\\"status\\":\\"done_button_click_failed\\"}";
+                        lastQueuedActionResult = "{\"ok\":false,\"status\":\"done_button_click_failed\"}";
                     }
                 }
                 return;
@@ -534,16 +534,16 @@ public class AstraAccessibilityService extends AccessibilityService {
                     share.recycle();
                     if (clicked) {
                         pending.stage = 6;
-                        lastQueuedActionResult = "{\\"ok\\":true,\\"status\\":\\"share_sheet_opening_copy_url_next\\"}";
+                        lastQueuedActionResult = "{\"ok\":true,\"status\":\"share_sheet_opening_copy_url_next\"}";
                     } else {
-                        lastQueuedActionResult = "{\\"ok\\":false,\\"status\\":\\"share_button_click_failed\\"}";
+                        lastQueuedActionResult = "{\"ok\":false,\"status\":\"share_button_click_failed\"}";
                     }
                 } else {
-                    lastQueuedActionResult = "{\\"ok\\":false,\\"status\\":\\"post_share_button_not_found_waiting\\"}";
+                    lastQueuedActionResult = "{\"ok\":false,\"status\":\"post_share_button_not_found_waiting\"}";
                 }
             }
         } catch (Exception e) {
-            lastQueuedActionResult = "{\\"ok\\":false,\\"status\\":\\"action_error\\",\\"error\\":\\"" + esc(e.getMessage()) + "\\"}";
+            lastQueuedActionResult = "{\"ok\":false,\"status\":\"action_error\",\"error\":\"" + esc(e.getMessage()) + "\"}";
         }
     }
 
