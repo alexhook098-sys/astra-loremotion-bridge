@@ -2,6 +2,9 @@ package com.astra.loremotionbridge;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.net.Uri;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import org.json.JSONArray;
@@ -54,6 +57,47 @@ public final class OpenRouterClient {
     public static boolean hasKey(){ try{return !readKey().isEmpty();}catch(Exception e){return false;} }
     public static void clearKey(){ prefs().edit().remove(KEY).apply(); }
 
+
+    /** Convert a saved chat image into a compact multimodal data URL for OpenRouter vision models. */
+    private static String readImageAsDataUrl(String uriString) {
+        if(uriString==null || uriString.trim().isEmpty()) return null;
+        Bitmap source=null, scaled=null;
+        try {
+            Uri uri=Uri.parse(uriString);
+            BitmapFactory.Options bounds=new BitmapFactory.Options();
+            bounds.inJustDecodeBounds=true;
+            try(InputStream in=MainApplication.context().getContentResolver().openInputStream(uri)){
+                if(in==null) return null;
+                BitmapFactory.decodeStream(in,null,bounds);
+            }
+            if(bounds.outWidth<=0 || bounds.outHeight<=0) return null;
+            int sample=1;
+            while(bounds.outWidth/sample>1280 || bounds.outHeight/sample>1280) sample*=2;
+            BitmapFactory.Options options=new BitmapFactory.Options();
+            options.inSampleSize=sample;
+            try(InputStream in=MainApplication.context().getContentResolver().openInputStream(uri)){
+                if(in==null) return null;
+                source=BitmapFactory.decodeStream(in,null,options);
+            }
+            if(source==null) return null;
+            int max=Math.max(source.getWidth(),source.getHeight());
+            if(max>1280){
+                float ratio=1280f/max;
+                scaled=Bitmap.createScaledBitmap(source,Math.round(source.getWidth()*ratio),
+                        Math.round(source.getHeight()*ratio),true);
+            } else scaled=source;
+            ByteArrayOutputStream out=new ByteArrayOutputStream();
+            scaled.compress(Bitmap.CompressFormat.JPEG,82,out);
+            return "data:image/jpeg;base64,"+Base64.encodeToString(out.toByteArray(),Base64.NO_WRAP);
+        } catch(Exception e){
+            android.util.Log.w("ASTRA-OPENROUTER","Could not attach chat image to vision request",e);
+            return null;
+        } finally {
+            if(scaled!=null && scaled!=source) scaled.recycle();
+            if(source!=null) source.recycle();
+        }
+    }
+
     public static String chat(String prompt, JSONArray history, String model) {
         HttpURLConnection conn=null;
         try {
@@ -69,7 +113,21 @@ public final class OpenRouterClient {
             int start=Math.max(0,history.length()-12);
             for(int i=start;i<history.length();i++){
                 JSONObject item=history.optJSONObject(i); if(item==null) continue;
-                String text=item.optString("text",""); if(text.isEmpty()) continue;
+                String text=item.optString("text","");
+                String type=item.optString("type","");
+                if("shedevrum_image".equals(type)){
+                    JSONArray content=new JSONArray();
+                    content.put(new JSONObject().put("type","text").put("text",
+                            text.isEmpty()?"Посмотри это изображение из Шедеврума.":text));
+                    String dataUrl=readImageAsDataUrl(item.optString("uri",""));
+                    if(dataUrl!=null){
+                        content.put(new JSONObject().put("type","image_url")
+                                .put("image_url",new JSONObject().put("url",dataUrl)));
+                    }
+                    messages.put(new JSONObject().put("role","user").put("content",content));
+                    continue;
+                }
+                if(text.isEmpty()) continue;
                 messages.put(new JSONObject().put("role",item.optBoolean("user")?"user":"assistant").put("content",text));
             }
             if(messages.length()==1) messages.put(new JSONObject().put("role","user").put("content",prompt));
