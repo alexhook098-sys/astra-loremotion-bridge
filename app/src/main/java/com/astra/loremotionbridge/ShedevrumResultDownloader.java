@@ -83,9 +83,30 @@ public final class ShedevrumResultDownloader {
             String value = attribute(tag, "content");
             if (value != null && !value.trim().isEmpty()) return new URI(pageUrl).resolve(value.trim()).toString();
         }
-        Matcher json = Pattern.compile("(?is)[\\\"'](?:image|image_url|imageUrl)[\\\"']\\s*:\\s*[\\\"'](https?://[^\\\"']+)[\\\"']").matcher(html);
-        if (json.find()) return json.group(1).replace("&amp;", "&");
+        String decoded = html.replace("\\/", "/").replace("\\u0026", "&")
+                .replace("\\u003d", "=").replace("&amp;", "&").replace("&#x2F;", "/");
+        String[] keys = {"originalImageUrl", "original_image_url", "imageUrl", "image_url", "image"};
+        for (String key : keys) {
+            Matcher json = Pattern.compile("(?is)[\\\"']" + Pattern.quote(key)
+                    + "[\\\"']\\s*:\\s*[\\\"'](https?://[^\\\"']+)[\\\"']").matcher(decoded);
+            if (json.find()) return cleanUrl(json.group(1));
+        }
+        Matcher source = Pattern.compile("(?is)(?:src|href|content)\\s*=\\s*(['\\\"])((?:https?:)?//[^'\\\"]+)\\1").matcher(decoded);
+        while (source.find()) {
+            String candidate = cleanUrl(source.group(2));
+            String lower = candidate.toLowerCase(Locale.ROOT);
+            if ((lower.contains("image") || lower.contains("picture") || lower.contains("media")
+                    || lower.matches(".*\\.(?:jpe?g|png|webp|avif)(?:[?#].*)?$"))
+                    && !lower.contains("avatar") && !lower.contains("icon")) return candidate;
+        }
         return null;
+    }
+
+    private static String cleanUrl(String value) {
+        if (value == null) return null;
+        return value.replace("\\/", "/").replace("\\u0026", "&")
+                .replace("&amp;", "&").replace("&#38;", "&").replace("&quot;", "\\\"")
+                .replace("&#x2F;", "/").trim();
     }
 
     private static String attribute(String tag, String name) {
@@ -99,7 +120,9 @@ public final class ShedevrumResultDownloader {
             int code = c.getResponseCode();
             if (code < 200 || code >= 300) throw new IllegalStateException("Изображение вернуло HTTP " + code);
             String type = c.getContentType();
-            if (type == null || !type.toLowerCase(Locale.ROOT).startsWith("image/"))
+            if (type != null && !(type.toLowerCase(Locale.ROOT).startsWith("image/")
+                    || type.toLowerCase(Locale.ROOT).contains("octet-stream")
+                    || type.toLowerCase(Locale.ROOT).contains("binary")))
                 throw new IllegalStateException("Ссылка не вернула изображение: " + type);
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             try (InputStream in = c.getInputStream()) {
