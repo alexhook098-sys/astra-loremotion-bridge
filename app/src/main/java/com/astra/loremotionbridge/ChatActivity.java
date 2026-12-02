@@ -121,6 +121,31 @@ public class ChatActivity extends Activity {
         consumePendingAliceVideos();
     }
 
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleShedevrumShareIntent(intent);
+    }
+
+    private void handleShedevrumShareIntent(Intent intent) {
+        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
+        String mime = intent.getType();
+        if (mime != null && !mime.toLowerCase(java.util.Locale.ROOT).startsWith("text/")) return;
+        CharSequence shared = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+        if (shared == null) shared = intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT);
+        if (shared == null) return;
+        String value = shared.toString().trim();
+        Matcher matcher = Pattern.compile("https?://(?:www\\.)?shedevrum\\.ai/post/[^\\s<>]+",
+                Pattern.CASE_INSENSITIVE).matcher(value);
+        if (!matcher.find()) {
+            addMessage("✦ ASTRA · В полученном сообщении не найдена ссылка на публикацию Shedevrum.", false, true);
+            return;
+        }
+        String postUrl = matcher.group().replaceAll("[),.]+$", "");
+        addMessage("✦ ASTRA · Получила ссылку Shedevrum. Скачиваю оригинал…", false, true);
+        ShedevrumResultDownloader.downloadAndDeliver(getApplicationContext(), postUrl);
+    }
+
     @Override protected void onResume() {
         super.onResume();
         chatResumed = true;
