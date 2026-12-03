@@ -199,8 +199,7 @@ public class AstraAccessibilityService extends AccessibilityService {
         String label = String.valueOf(desc == null ? text : desc).toLowerCase(java.util.Locale.ROOT);
         boolean explicitPlus = label.contains("создать") || label.contains("добавить")
                 || label.equals("+") || label.contains("create");
-        if (node.isVisibleToUser() && node.isClickable() && compact && bottomCenter
-                && (explicitPlus || node.getChildCount() == 0)) {
+        if (node.isVisibleToUser() && node.isClickable() && compact && bottomCenter) {
             best = AccessibilityNodeInfo.obtain(node);
         }
         for (int i = 0; i < node.getChildCount(); i++) {
