@@ -886,10 +886,10 @@ public class ChatActivity extends Activity {
     private static String extractShedevrumPostUrl(String text) {
         if (text == null) return null;
         java.util.regex.Matcher matcher = java.util.regex.Pattern
-                .compile("https?://(?:www\\\\.)?shedevrum\\\\.ai/post/[^\\\\s<>\\\\\"']+",
+                .compile("https?://(?:www\\.)?shedevrum\\.ai/post/[^\\s<>\\\"']+",
                         java.util.regex.Pattern.CASE_INSENSITIVE).matcher(text);
         if (!matcher.find()) return null;
-        return matcher.group().replaceAll("[.,;:!?)\\\\]]+$", "");
+        return matcher.group().replaceAll("[.,;:!?)\\]]+$", "");
     }
 
     /** Read a manually copied Shedevrum URL when ASTRA returns to the foreground. */
