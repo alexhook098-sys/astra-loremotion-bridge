@@ -353,7 +353,7 @@ public class ChatActivity extends Activity {
             });
         }
         listScroll.addView(list, new ScrollView.LayoutParams(-1, -2));
-        card.addView(listScroll, new LinearLayout.LayoutParams(-1, -2));
+        card.addView(listScroll, new LinearLayout.LayoutParams(-1, dp(Math.min(entries.length * 60, 440))));
 
         TextView close = label("ЗАКРЫТЬ", 13, CYAN, true);
         close.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
