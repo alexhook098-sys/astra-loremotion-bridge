@@ -301,6 +301,10 @@ public class ChatActivity extends Activity {
 
 
 
+    private static int withAlpha(int color, int alpha) {
+        return (color & 0x00FFFFFF) | ((alpha & 0xFF) << 24);
+    }
+
     private void showAstraMenu(String title, String[] entries, MenuAction action) {
         Dialog dialog = new Dialog(this);
         LinearLayout card = new LinearLayout(this);
