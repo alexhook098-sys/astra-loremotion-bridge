@@ -64,6 +64,8 @@ public class ChatActivity extends Activity {
     private TextView modelStatus;
     private TextView flowDownloadStatus;
     private LinearLayout chatPanel;
+    // Temporary in-chat workspace surface; existing studio actions remain the execution layer.
+    private LinearLayout workspaceCard;
     private FrameLayout workerHost;
     private PerchanceBrowserPanel perchanceBrowserPanel;
     private FlowBrowserPanel flowBrowserPanel;
@@ -407,16 +409,141 @@ public class ChatActivity extends Activity {
     }
 
 
-    private void showStudioPanel() {
-        showAstraMenu("ASTRA STUDIO", new String[]{
-                "▶  ASTRA VIDEO · плеер и галерея",
-                "✦  One Click Motion · изображение в видео",
-                "✧  ASTRA Story Motion · RIFE × 4 сцены"
-        }, which -> {
-            if (which == 0) startActivity(new Intent(this, VideoStudioActivity.class));
-            else if (which == 1) showMotionModeDialog();
-            else if (which == 2) chooseStoryMotionReference();
+    /**
+     * Opens a task-oriented workspace directly inside the conversation.
+     * The tiles intentionally reuse the existing, tested ASTRA actions instead
+     * of introducing parallel generation or browser pipelines.
+     */
+    private void showWorkspacePanel() {
+        if (messages == null || isFinishing()) return;
+        if (workspaceCard != null && workspaceCard.getParent() == messages) {
+            messageScroll.post(() -> messageScroll.fullScroll(View.FOCUS_DOWN));
+            return;
+        }
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(14), dp(13), dp(14), dp(12));
+        card.setBackground(round(Color.rgb(17, 23, 43), withAlpha(LILAC, 185), 19));
+        card.setElevation(dp(3));
+
+        LinearLayout headingRow = new LinearLayout(this);
+        headingRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView heading = label("✦  ASTRA WORKSPACE", 17, LILAC, true);
+        headingRow.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
+        Button close = smallButton("✕", CYAN);
+        close.setMinWidth(dp(38));
+        close.setMinimumWidth(dp(38));
+        close.setPadding(0, 0, 0, 0);
+        headingRow.addView(close, new LinearLayout.LayoutParams(dp(38), dp(34)));
+        close.setOnClickListener(v -> removeWorkspacePanel());
+        card.addView(headingRow);
+
+        TextView subtitle = label(
+                "Выбери задачу — ASTRA откроет нужный инструмент, не теряя контекст разговора.",
+                12, Color.rgb(177, 194, 220), false);
+        subtitle.setPadding(dp(2), dp(5), dp(2), dp(12));
+        card.addView(subtitle, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView createLabel = label("СОЗДАНИЕ", 10, CYAN, true);
+        createLabel.setPadding(dp(2), dp(2), 0, dp(7));
+        card.addView(createLabel);
+        addWorkspaceActionRow(card,
+                "✦  ИЗОБРАЖЕНИЕ\nPerchance / Alice", () -> showImageProviderMenu(),
+                "▶  ВИДЕО\nFlow / ZSky", () -> showVideoProviderMenu());
+
+        TextView motionLabel = label("ДВИЖЕНИЕ И МОНТАЖ", 10, CYAN, true);
+        motionLabel.setPadding(dp(2), dp(9), 0, dp(7));
+        card.addView(motionLabel);
+        addWorkspaceActionRow(card,
+                "✧  MOTION\nOne Click / Cinematic", () -> showMotionModeDialog(),
+                "▧  STORY MOTION\nRIFE · 4 сцены", () -> chooseStoryMotionReference());
+        addWorkspaceActionRow(card,
+                "▶  ASTRA VIDEO\nПлеер и галерея", () -> startActivity(new Intent(this, VideoStudioActivity.class)),
+                "▦  GIF STUDIO\nСоздание GIF", () -> startActivity(new Intent(this, GifStudioActivity.class)));
+
+        TextView toolsLabel = label("ИНСТРУМЕНТЫ", 10, CYAN, true);
+        toolsLabel.setPadding(dp(2), dp(9), 0, dp(7));
+        card.addView(toolsLabel);
+        addWorkspaceActionRow(card,
+                "◉  BROWSER\nЛокальный Browser Bridge", () -> {
+                    launchBrowser();
+                    addMessage("✦ ASTRA Browser · запускаю локальный Browser Bridge.", false, true);
+                },
+                "♫  RADIO\nSoundpark Deep", () -> startActivity(new Intent(this, RadioActivity.class)));
+
+        Button services = smallButton("◈  ВСЕ СЕРВИСЫ И ПОДКЛЮЧЕНИЯ", CYAN);
+        services.setTextSize(12);
+        LinearLayout.LayoutParams servicesParams = new LinearLayout.LayoutParams(-1, dp(44));
+        servicesParams.topMargin = dp(11);
+        card.addView(services, servicesParams);
+        services.setOnClickListener(v -> {
+            removeWorkspacePanel();
+            showConnectPanel();
         });
+
+        LinearLayout row = new LinearLayout(this);
+        row.setPadding(dp(2), dp(5), dp(2), dp(8));
+        row.addView(card, new LinearLayout.LayoutParams(-1, -2));
+        workspaceCard = row;
+        messages.addView(row);
+        messageScroll.post(() -> messageScroll.fullScroll(View.FOCUS_DOWN));
+    }
+
+    private void addWorkspaceActionRow(LinearLayout parent,
+                                       String firstTitle, Runnable firstAction,
+                                       String secondTitle, Runnable secondAction) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        Button first = workspaceActionButton(firstTitle, CYAN);
+        Button second = workspaceActionButton(secondTitle, LILAC);
+        LinearLayout.LayoutParams firstParams = new LinearLayout.LayoutParams(0, dp(62), 1);
+        firstParams.rightMargin = dp(6);
+        LinearLayout.LayoutParams secondParams = new LinearLayout.LayoutParams(0, dp(62), 1);
+        secondParams.leftMargin = dp(6);
+        row.addView(first, firstParams);
+        row.addView(second, secondParams);
+        parent.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        first.setOnClickListener(v -> {
+            removeWorkspacePanel();
+            if (firstAction != null) firstAction.run();
+        });
+        second.setOnClickListener(v -> {
+            removeWorkspacePanel();
+            if (secondAction != null) secondAction.run();
+        });
+    }
+
+    private Button workspaceActionButton(String text, int accent) {
+        Button button = new Button(this);
+        button.setText(text);
+        button.setTextSize(11);
+        button.setTextColor(WHITE);
+        button.setGravity(Gravity.CENTER);
+        button.setAllCaps(false);
+        button.setMinHeight(0);
+        button.setMinimumHeight(0);
+        button.setPadding(dp(5), dp(4), dp(5), dp(4));
+        GradientDrawable face = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{Color.rgb(35, 48, 79), Color.rgb(21, 30, 54)});
+        face.setCornerRadius(dp(13));
+        face.setStroke(dp(1), withAlpha(accent, 190));
+        button.setBackground(face);
+        return button;
+    }
+
+    private void removeWorkspacePanel() {
+        if (workspaceCard != null) {
+            if (workspaceCard.getParent() instanceof ViewGroup) {
+                ((ViewGroup) workspaceCard.getParent()).removeView(workspaceCard);
+            }
+            workspaceCard = null;
+        }
+    }
+
+    private void showStudioPanel() {
+        showWorkspacePanel();
     }
 
 
