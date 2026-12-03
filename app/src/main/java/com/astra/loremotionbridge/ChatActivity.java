@@ -209,20 +209,18 @@ public class ChatActivity extends Activity {
         header.addView(headerSpacer, new LinearLayout.LayoutParams(0, 1, 1));
         Button studio = smallButton("✦ STUDIO", LILAC);
         studio.setOnClickListener(v -> showStudioPanel());
-        LinearLayout.LayoutParams studioParams = new LinearLayout.LayoutParams(dp(78), dp(42));
-        studioParams.rightMargin = dp(6);
+        LinearLayout.LayoutParams studioParams = new LinearLayout.LayoutParams(dp(72), dp(42));
+        studioParams.rightMargin = dp(5);
         header.addView(studio, studioParams);
+        Button other = smallButton("✧ ДРУГОЕ", LILAC);
+        other.setOnClickListener(v -> showAppearanceMenu());
+        LinearLayout.LayoutParams otherParams = new LinearLayout.LayoutParams(dp(72), dp(42));
+        otherParams.rightMargin = dp(5);
+        header.addView(other, otherParams);
         Button connect = smallButton("◈ СЕРВИСЫ", CYAN);
         connect.setOnClickListener(v -> showConnectPanel());
-        header.addView(connect, new LinearLayout.LayoutParams(dp(92), dp(42)));
+        header.addView(connect, new LinearLayout.LayoutParams(dp(86), dp(42)));
         root.addView(header);
-
-        Button appearance = smallButton("✧  ОБОИ И ЦВЕТОВАЯ СХЕМА", LILAC);
-        appearance.setOnClickListener(v -> showAppearanceMenu());
-        LinearLayout.LayoutParams appearanceParams = new LinearLayout.LayoutParams(-1, dp(44));
-        appearanceParams.topMargin = dp(12);
-        appearanceParams.bottomMargin = dp(8);
-        root.addView(appearance, appearanceParams);
 
 
 
@@ -238,16 +236,10 @@ public class ChatActivity extends Activity {
         radioParams.bottomMargin = dp(10);
         root.addView(radioButton, radioParams);
 
-        Button aliceButton = smallButton("✦  ALICE MEDIA", LILAC);
-        aliceButton.setOnClickListener(v -> openAliceMediaPanel());
-        LinearLayout.LayoutParams aliceParams = new LinearLayout.LayoutParams(-1, dp(40));
-        aliceParams.bottomMargin = dp(10);
-        root.addView(aliceButton, aliceParams);
-
         chatPanel = new LinearLayout(this);
         chatPanel.setOrientation(LinearLayout.VERTICAL);
         chatPanel.setPadding(dp(13), dp(13), dp(13), dp(10));
-        chatPanel.setBackground(round(Color.rgb(20, 23, 45), Color.rgb(65, 103, 140), 22));
+        chatPanel.setBackground(round(Color.argb(158, 20, 23, 45), Color.rgb(65, 103, 140), 22));
         flowDownloadStatus = label("", 11, Color.rgb(174, 224, 255), false);
         flowDownloadStatus.setPadding(dp(2), dp(7), dp(2), dp(4));
         flowDownloadStatus.setVisibility(View.GONE);
@@ -344,6 +336,9 @@ public class ChatActivity extends Activity {
                             break;
                         case 5:
                             startActivity(new Intent(this, MainActivity.class));
+                            break;
+                        case 6:
+                            openAliceMediaPanel();
                             break;
                     }
                 })
@@ -1665,7 +1660,7 @@ public class ChatActivity extends Activity {
     private void addMessage(String text, boolean user, boolean save) {
         TextView bubble = label(text, 14, WHITE, false);
         bubble.setPadding(dp(13), dp(11), dp(13), dp(11));
-        bubble.setBackground(round(user ? Color.rgb(76, 51, 111) : Color.rgb(30, 42, 65),
+        bubble.setBackground(round(user ? Color.argb(218, 76, 51, 111) : Color.argb(210, 30, 42, 65),
                 Color.rgb(57, 91, 119), 17));
         LinearLayout row = new LinearLayout(this);
         row.setGravity(user ? Gravity.RIGHT : Gravity.LEFT);
