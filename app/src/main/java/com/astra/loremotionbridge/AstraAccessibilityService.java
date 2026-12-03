@@ -480,11 +480,13 @@ public class AstraAccessibilityService extends AccessibilityService {
                     copy.recycle();
                     if (clicked) {
                         pending.stage = 7;
+                        pending.retryCount = 0;
                         lastQueuedActionResult = "{\"ok\":true,\"status\":\"copy_clicked_waiting_clipboard\"}";
                         new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
-                                () -> readCopiedShedevrumUrl(pending, 0), 450);
-                    }
-                }
+                                () -> readCopiedShedevrumUrl(pending, 0), 600);
+                    } else if (++pending.retryCount <= 12) schedulePendingRetry(pending, 700L);
+                } else if (++pending.retryCount <= 12) schedulePendingRetry(pending, 700L);
+                else { lastQueuedActionResult = "{\"ok\":false,\"status\":\"share_copy_action_not_found_timeout\"}"; pendingType = null; }
                 return;
             }
             if (pending.stage == 7) return;
@@ -493,8 +495,10 @@ public class AstraAccessibilityService extends AccessibilityService {
                 boolean clicked = tapFeedCreateButton(root);
                 if (clicked) {
                     pending.stage = 1;
-                        pending.nextActionAt = System.currentTimeMillis() + 2300L;
+                        pending.nextActionAt = System.currentTimeMillis() + 900L;
+                    pending.retryCount = 0;
                     lastQueuedActionResult = "{\"ok\":true,\"status\":\"opening_create_menu\"}";
+                    schedulePendingRetry(pending, 900L);
                 } else {
                     lastQueuedActionResult = "{\"ok\":false,\"status\":\"plus_button_not_found_waiting\"}";
                     if (++pending.retryCount <= 20) schedulePendingRetry(pending, 700L);
@@ -575,8 +579,10 @@ public class AstraAccessibilityService extends AccessibilityService {
                     share.recycle();
                     if (clicked) {
                         pending.stage = 6;
-                        pending.nextActionAt = System.currentTimeMillis() + 2300L;
+                        pending.retryCount = 0;
+                        pending.nextActionAt = System.currentTimeMillis() + 900L;
                         lastQueuedActionResult = "{\"ok\":true,\"status\":\"share_sheet_opening_copy_url_next\"}";
+                        schedulePendingRetry(pending, 900L);
                     } else {
                         lastQueuedActionResult = "{\"ok\":false,\"status\":\"share_button_click_failed\"}";
                     }
@@ -612,7 +618,6 @@ public class AstraAccessibilityService extends AccessibilityService {
                 lastQueuedActionResult = "{\"ok\":true,\"status\":\"url_copied_queued_and_downloading\",\"url\":\"" + esc(copied) + "\"}";
                 ChatActivity.onShedevrumUrlCopied(getApplicationContext(), copied);
                 pendingType = null;
-                ShedevrumResultDownloader.downloadAndDeliver(getApplicationContext(), copied);
                 return;
             }
             if (attempt < 5) {
