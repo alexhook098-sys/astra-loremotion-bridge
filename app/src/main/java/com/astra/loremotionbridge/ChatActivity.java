@@ -230,12 +230,6 @@ public class ChatActivity extends Activity {
         // Provider status remains available to internal status updates, but is not shown above the chat.
         modelStatus.setVisibility(View.GONE);
 
-        Button radioButton = smallButton("♫  SOUNDPARK DEEP · RADIO", CYAN);
-        radioButton.setOnClickListener(v -> startActivity(new Intent(this, RadioActivity.class)));
-        LinearLayout.LayoutParams radioParams = new LinearLayout.LayoutParams(-1, dp(40));
-        radioParams.bottomMargin = dp(10);
-        root.addView(radioButton, radioParams);
-
         chatPanel = new LinearLayout(this);
         chatPanel.setOrientation(LinearLayout.VERTICAL);
         chatPanel.setPadding(dp(13), dp(13), dp(13), dp(10));
@@ -262,11 +256,10 @@ public class ChatActivity extends Activity {
         composer.setGravity(Gravity.CENTER_VERTICAL);
         composer.setPadding(dp(13), dp(5), dp(6), dp(5));
         composer.setBackground(round(PANEL, Color.rgb(56, 67, 98), 25));
-        Button plus = smallButton("+", LILAC);
-        plus.setTextSize(23);
+        Button plus = composerIconButton("＋", LILAC);
         plus.setOnClickListener(v -> showComposerPlusMenu());
-        LinearLayout.LayoutParams plusParams = new LinearLayout.LayoutParams(dp(42), dp(46));
-        plusParams.rightMargin = dp(7);
+        LinearLayout.LayoutParams plusParams = new LinearLayout.LayoutParams(dp(46), dp(46));
+        plusParams.rightMargin = dp(9);
         composer.addView(plus, plusParams);
         input = new EditText(this);
         input.setSingleLine(false);
@@ -278,9 +271,9 @@ public class ChatActivity extends Activity {
         input.setTextSize(14);
         input.setBackgroundColor(Color.TRANSPARENT);
         composer.addView(input, new LinearLayout.LayoutParams(0, -2, 1));
-        Button send = smallButton("➤", LILAC);
+        Button send = composerIconButton("➤", CYAN);
         send.setOnClickListener(v -> sendMessage());
-        composer.addView(send, new LinearLayout.LayoutParams(dp(52), dp(46)));
+        composer.addView(send, new LinearLayout.LayoutParams(dp(46), dp(46)));
         LinearLayout.LayoutParams composerParams = new LinearLayout.LayoutParams(-1, -2);
         composerParams.topMargin = dp(8);
         screen.addView(composer, composerParams);
@@ -312,7 +305,9 @@ public class ChatActivity extends Activity {
                 "▶  Google Flow  ·  вход и настройки",
                 "✦  ZSky  ·  вход в аккаунт",
                 "◉  ASTRA Browser  ·  браузер и Browser Bridge",
-                "⌁  Bridge Monitor  ·  состояние локального моста"
+                "⌁  Bridge Monitor  ·  состояние локального моста",
+                "♫  Soundpark Deep · Radio",
+                "✦  Alice Media"
         };
         new AlertDialog.Builder(this)
                 .setTitle("ASTRA CONNECT · СЕРВИСЫ")
@@ -338,6 +333,9 @@ public class ChatActivity extends Activity {
                             startActivity(new Intent(this, MainActivity.class));
                             break;
                         case 6:
+                            startActivity(new Intent(this, RadioActivity.class));
+                            break;
+                        case 7:
                             openAliceMediaPanel();
                             break;
                     }
@@ -1701,6 +1699,22 @@ public class ChatActivity extends Activity {
         b.setTextColor(accent);
         b.setAllCaps(false);
         b.setBackground(round(Color.rgb(29, 34, 58), accent, 15));
+        return b;
+    }
+
+    private Button composerIconButton(String text, int accent) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setTextSize(text.equals("➤") ? 21 : 25);
+        b.setTextColor(accent);
+        b.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        b.setGravity(Gravity.CENTER);
+        b.setAllCaps(false);
+        b.setMinWidth(0);
+        b.setMinHeight(0);
+        b.setPadding(0, 0, 0, dp(2));
+        b.setBackground(round(Color.rgb(35, 39, 68), accent, 24));
+        b.setElevation(dp(3));
         return b;
     }
 
