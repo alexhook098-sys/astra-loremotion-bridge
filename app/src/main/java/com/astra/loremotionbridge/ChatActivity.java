@@ -50,6 +50,7 @@ public class ChatActivity extends Activity {
     private static final int PICK_STORY_MOTION_REFERENCE = 18770;
     private static final int PICK_ALICE_IMAGE = 18771;
     private static final int PICK_CINEMATIC_MOTION_REFERENCE = 18772;
+    private static final int PICK_CINEMATIC_MOTION_15_REFERENCE = 18773;
 
     private final ExecutorService modelExecutor = Executors.newSingleThreadExecutor();
     // Story Motion runs independently and cannot block One Click Motion or chat requests.
@@ -449,6 +450,10 @@ public class ChatActivity extends Activity {
             processCinematicMotionReference(data.getData());
             return;
         }
+        if (requestCode == PICK_CINEMATIC_MOTION_15_REFERENCE && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            processCinematicMotion15Reference(data.getData());
+            return;
+        }
         if (requestCode == PICK_WALLPAPER && resultCode == RESULT_OK && data != null && data.getData() != null) {
             try (InputStream in = getContentResolver().openInputStream(data.getData());
                  FileOutputStream out = new FileOutputStream(new File(getFilesDir(), "astra_chat_wallpaper.jpg"))) {
@@ -467,10 +472,12 @@ public class ChatActivity extends Activity {
                 .setTitle("ONE CLICK MOTION")
                 .setItems(new String[]{
                         "✦  One Click Motion · стандартный",
-                        "✧  Cinematic Motion · 1,5 секунды · 6×2"
+                        "✧  Cinematic Motion · 2,3 секунды · 5×4",
+                        "✧  Cinematic Motion 1.5 · 1,5 секунды · 6×2"
                 }, (dialog, which) -> {
                     if (which == 0) chooseMotionReference();
                     else if (which == 1) chooseCinematicMotionReference();
+                    else if (which == 2) chooseCinematicMotion15Reference();
                 }).show();
     }
 
@@ -486,6 +493,35 @@ public class ChatActivity extends Activity {
             pick.addCategory(Intent.CATEGORY_OPENABLE);
         }
         startActivityForResult(pick, PICK_CINEMATIC_MOTION_REFERENCE);
+    }
+
+    private void chooseCinematicMotion15Reference() {
+        Intent pick;
+        if (Build.VERSION.SDK_INT >= 33) {
+            pick = new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES);
+            pick.setType("image/*");
+            pick.putExtra(android.provider.MediaStore.EXTRA_PICK_IMAGES_MAX, 1);
+        } else {
+            pick = new Intent(Intent.ACTION_GET_CONTENT);
+            pick.setType("image/*");
+            pick.addCategory(Intent.CATEGORY_OPENABLE);
+        }
+        startActivityForResult(pick, PICK_CINEMATIC_MOTION_15_REFERENCE);
+    }
+
+    private void processCinematicMotion15Reference(Uri uri) {
+        addMessage("Референс принят для ASTRA CINEMATIC MOTION 1.5.", true, true);
+        addMessage("Разбираю лист 5×4 (20 кадров): плавное движение камеры и 55 кадров видео · 2,3 секунды · 24 FPS…", false, true);
+        cinematicMotionExecutor.execute(() -> {
+            try {
+                Uri video = AstraCinematicMotion15Engine.createVideo(this, uri);
+                runOnUiThread(() -> addCinematicMotionVideoMessage(video));
+            } catch (Exception e) {
+                runOnUiThread(() -> addMessage("Не удалось создать CINEMATIC MOTION 1.5: " +
+                        (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()),
+                        false, true));
+            }
+        });
     }
 
     private void processCinematicMotionReference(Uri uri) {
