@@ -306,7 +306,7 @@ public class ChatActivity extends Activity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(18), dp(17), dp(18), dp(14));
-        GradientDrawable panel = round(Color.argb(248, 11, 16, 32), Color.argb(190, CYAN), 18);
+        GradientDrawable panel = round(Color.argb(248, 11, 16, 32), withAlpha(CYAN, 190), 18);
         card.setBackground(panel);
         card.setElevation(dp(16));
 
@@ -315,7 +315,7 @@ public class ChatActivity extends Activity {
         card.addView(heading, new LinearLayout.LayoutParams(-1, -2));
 
         View rule = new View(this);
-        rule.setBackgroundColor(Color.argb(100, CYAN));
+        rule.setBackgroundColor(withAlpha(CYAN, 100));
         LinearLayout.LayoutParams ruleParams = new LinearLayout.LayoutParams(-1, dp(1));
         ruleParams.bottomMargin = dp(12);
         card.addView(rule, ruleParams);
@@ -341,7 +341,7 @@ public class ChatActivity extends Activity {
                     GradientDrawable.Orientation.LEFT_RIGHT,
                     new int[]{Color.rgb(34, 48, 82), Color.rgb(22, 31, 57)});
             face.setCornerRadius(dp(13));
-            face.setStroke(dp(1), Color.argb(210, accent));
+            face.setStroke(dp(1), withAlpha(accent, 210));
             item.setBackground(face);
             item.setElevation(dp(2));
             LinearLayout.LayoutParams itemParams = new LinearLayout.LayoutParams(-1, dp(52));
