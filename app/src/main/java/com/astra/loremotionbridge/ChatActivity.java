@@ -3,6 +3,7 @@ package com.astra.loremotionbridge;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.Dialog;
 import android.text.InputType;
 import android.content.Intent;
 import android.content.Context;
@@ -38,6 +39,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class ChatActivity extends Activity {
+    private interface MenuAction { void onSelect(int index); }
     private static volatile ChatActivity activeInstance;
     private static int BG = Color.rgb(8, 11, 24);
     private static int PANEL = Color.rgb(20, 27, 49);
@@ -298,83 +300,140 @@ public class ChatActivity extends Activity {
     }
 
 
+
+    private void showAstraMenu(String title, String[] entries, MenuAction action) {
+        Dialog dialog = new Dialog(this);
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(18), dp(17), dp(18), dp(14));
+        GradientDrawable panel = round(Color.argb(248, 11, 16, 32), Color.argb(190, CYAN), 18);
+        card.setBackground(panel);
+        card.setElevation(dp(16));
+
+        TextView heading = label(title, 19, WHITE, true);
+        heading.setPadding(dp(3), dp(2), dp(3), dp(13));
+        card.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+
+        View rule = new View(this);
+        rule.setBackgroundColor(Color.argb(100, CYAN));
+        LinearLayout.LayoutParams ruleParams = new LinearLayout.LayoutParams(-1, dp(1));
+        ruleParams.bottomMargin = dp(12);
+        card.addView(rule, ruleParams);
+
+        ScrollView listScroll = new ScrollView(this);
+        listScroll.setFillViewport(false);
+        listScroll.setVerticalScrollBarEnabled(false);
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        for (int i = 0; i < entries.length; i++) {
+            final int index = i;
+            Button item = new Button(this);
+            item.setText(entries[i]);
+            item.setTextSize(14);
+            item.setTextColor(WHITE);
+            item.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
+            item.setAllCaps(false);
+            item.setMinHeight(0);
+            item.setMinimumHeight(0);
+            item.setPadding(dp(15), dp(7), dp(12), dp(7));
+            int accent = (i % 2 == 0) ? CYAN : LILAC;
+            GradientDrawable face = new GradientDrawable(
+                    GradientDrawable.Orientation.LEFT_RIGHT,
+                    new int[]{Color.rgb(34, 48, 82), Color.rgb(22, 31, 57)});
+            face.setCornerRadius(dp(13));
+            face.setStroke(dp(1), Color.argb(210, accent));
+            item.setBackground(face);
+            item.setElevation(dp(2));
+            LinearLayout.LayoutParams itemParams = new LinearLayout.LayoutParams(-1, dp(52));
+            itemParams.bottomMargin = dp(8);
+            list.addView(item, itemParams);
+            item.setOnClickListener(v -> {
+                dialog.dismiss();
+                if (action != null) action.onSelect(index);
+            });
+        }
+        listScroll.addView(list, new ScrollView.LayoutParams(-1, -2));
+        card.addView(listScroll, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView close = label("ЗАКРЫТЬ", 13, CYAN, true);
+        close.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        close.setPadding(dp(8), dp(10), dp(5), dp(3));
+        card.addView(close, new LinearLayout.LayoutParams(-1, dp(38)));
+        close.setOnClickListener(v -> dialog.dismiss());
+
+        dialog.setContentView(card);
+        dialog.setCancelable(true);
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+            dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            android.view.WindowManager.LayoutParams window = dialog.getWindow().getAttributes();
+            window.width = getResources().getDisplayMetrics().widthPixels - dp(42);
+            window.height = android.view.WindowManager.LayoutParams.WRAP_CONTENT;
+            window.gravity = Gravity.CENTER;
+            window.dimAmount = 0.72f;
+            dialog.getWindow().setAttributes(window);
+        }
+    }
+
+
     private void showConnectPanel() {
         final String[] entries = new String[]{
                 "＋  Подключить OpenRouter · API KEY",
-                "✦  Perchance  ·  вход и настройки",
-                "▶  Google Flow  ·  вход и настройки",
-                "✦  ZSky  ·  вход в аккаунт",
-                "◉  ASTRA Browser  ·  браузер и Browser Bridge",
-                "⌁  Bridge Monitor  ·  состояние локального моста",
+                "✦  Perchance · вход и настройки",
+                "▶  Google Flow · вход и настройки",
+                "✦  ZSky · вход в аккаунт",
+                "◉  ASTRA Browser · браузер и Browser Bridge",
+                "⌁  Bridge Monitor · состояние локального моста",
                 "♫  Soundpark Deep · Radio",
                 "✦  Alice Media"
         };
-        new AlertDialog.Builder(this)
-                .setTitle("ASTRA CONNECT · СЕРВИСЫ")
-                .setItems(entries, (dialog, which) -> {
-                    switch (which) {
-                        case 0:
-                            showOpenRouterSetup();
-                            break;
-                        case 1:
-                            openPerchanceStudio();
-                            break;
-                        case 2:
-                            BrowserSessionManager.openFlow(this);
-                            break;
-                        case 3:
-                            // Open the authenticated studio for manual sign-in; never submit a prompt here.
-                            ZSkyWebViewActivity.start(this, ZSkyWebViewActivity.ZSKY_URL, false);
-                            break;
-                        case 4:
-                            launchBrowser();
-                            break;
-                        case 5:
-                            startActivity(new Intent(this, MainActivity.class));
-                            break;
-                        case 6:
-                            startActivity(new Intent(this, RadioActivity.class));
-                            break;
-                        case 7:
-                            openAliceMediaPanel();
-                            break;
-                    }
-                })
-                .setNegativeButton("ЗАКРЫТЬ", null)
-                .show();
+        showAstraMenu("ASTRA CONNECT · СЕРВИСЫ", entries, which -> {
+            switch (which) {
+                case 0: showOpenRouterSetup(); break;
+                case 1: openPerchanceStudio(); break;
+                case 2: BrowserSessionManager.openFlow(this); break;
+                case 3: ZSkyWebViewActivity.start(this, ZSkyWebViewActivity.ZSKY_URL, false); break;
+                case 4: launchBrowser(); break;
+                case 5: startActivity(new Intent(this, MainActivity.class)); break;
+                case 6: startActivity(new Intent(this, RadioActivity.class)); break;
+                case 7: openAliceMediaPanel(); break;
+            }
+        });
     }
+
 
     private void showStudioPanel() {
-        new AlertDialog.Builder(this)
-                .setTitle("ASTRA STUDIO")
-                .setItems(new String[]{
-                        "▶  ASTRA VIDEO · плеер и галерея",
-                        "✦  One Click Motion · изображение в видео",
-                        "✧  ASTRA Story Motion · RIFE × 4 сцены"
-                }, (dialog, which) -> {
-                    if (which == 0) startActivity(new Intent(this, VideoStudioActivity.class));
-                    else if (which == 1) showMotionModeDialog();
-                    else if (which == 2) chooseStoryMotionReference();
-                })
-                .setNegativeButton("ЗАКРЫТЬ", null)
-                .show();
+        showAstraMenu("ASTRA STUDIO", new String[]{
+                "▶  ASTRA VIDEO · плеер и галерея",
+                "✦  One Click Motion · изображение в видео",
+                "✧  ASTRA Story Motion · RIFE × 4 сцены"
+        }, which -> {
+            if (which == 0) startActivity(new Intent(this, VideoStudioActivity.class));
+            else if (which == 1) showMotionModeDialog();
+            else if (which == 2) chooseStoryMotionReference();
+        });
     }
 
+
     private void showAppearanceMenu() {
-        new AlertDialog.Builder(this)
-                .setTitle("Внешний вид ASTRA")
-                .setItems(new String[]{"Выбрать обои из Галереи", "Тема: фиолетовая", "Тема: бирюзовая", "Тема: синяя"}, (d, which) -> {
-                    if (which == 0) {
-                        Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
-                        pick.setType("image/*");
-                        pick.addCategory(Intent.CATEGORY_OPENABLE);
-                        startActivityForResult(Intent.createChooser(pick, "Выбери обои ASTRA"), PICK_WALLPAPER);
-                    } else {
-                        getSharedPreferences("astra_chat", MODE_PRIVATE).edit()
-                                .putInt("theme", which).apply();
-                        recreate();
-                    }
-                }).show();
+        showAstraMenu("ТЕМА · ВНЕШНИЙ ВИД", new String[]{
+                "▧  Выбрать обои из Галереи",
+                "✦  Тема: фиолетовая",
+                "✧  Тема: бирюзовая",
+                "◈  Тема: синяя"
+        }, which -> {
+            if (which == 0) {
+                Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
+                pick.setType("image/*");
+                pick.addCategory(Intent.CATEGORY_OPENABLE);
+                startActivityForResult(Intent.createChooser(pick, "Выбери обои ASTRA"), PICK_WALLPAPER);
+            } else {
+                getSharedPreferences("astra_chat", MODE_PRIVATE).edit()
+                        .putInt("theme", which).apply();
+                recreate();
+            }
+        });
     }
 
     private void applySavedTheme() {
@@ -460,18 +519,17 @@ public class ChatActivity extends Activity {
         }
     }
 
+
     private void showMotionModeDialog() {
-        new AlertDialog.Builder(this)
-                .setTitle("ONE CLICK MOTION")
-                .setItems(new String[]{
-                        "✦  One Click Motion · стандартный",
-                        "✧  Cinematic Motion · 2,3 секунды · 5×4",
-                        "✧  Cinematic Motion 1.5 · 1,5 секунды · 6×2"
-                }, (dialog, which) -> {
-                    if (which == 0) chooseMotionReference();
-                    else if (which == 1) chooseCinematicMotionReference();
-                    else if (which == 2) chooseCinematicMotion15Reference();
-                }).show();
+        showAstraMenu("ONE CLICK MOTION", new String[]{
+                "✦  One Click Motion · стандартный",
+                "✧  Cinematic Motion · 2,3 секунды · 5×4",
+                "✧  Cinematic Motion 1.5 · 1,5 секунды · 6×2"
+        }, which -> {
+            if (which == 0) chooseMotionReference();
+            else if (which == 1) chooseCinematicMotionReference();
+            else if (which == 2) chooseCinematicMotion15Reference();
+        });
     }
 
     private void chooseCinematicMotionReference() {
@@ -1314,15 +1372,19 @@ public class ChatActivity extends Activity {
         modelStatus.setText("● ASTRA · GOOGLE FLOW РАБОТАЕТ В ЧАТЕ");
     }
 
+
     private void showComposerPlusMenu() {
-        new AlertDialog.Builder(this)
-                .setItems(new String[]{"✦  Сгенерировать картину", "▶  Сгенерировать видео", "▧  Сгенерировать гиф", "✦  Оживить фото через Alice · автоматически"}, (dialog, which) -> {
-                    if (which == 0) showImageProviderMenu();
-                    else if (which == 1) showVideoProviderMenu();
-                    else if (which == 2) startActivity(new Intent(this, GifStudioActivity.class));
-                    else if (which == 3) chooseAliceImage();
-                })
-                .show();
+        showAstraMenu("СОЗДАНИЕ · ASTRA", new String[]{
+                "✦  Сгенерировать картину",
+                "▶  Сгенерировать видео",
+                "▧  Сгенерировать GIF",
+                "✦  Оживить фото через Alice · автоматически"
+        }, which -> {
+            if (which == 0) showImageProviderMenu();
+            else if (which == 1) showVideoProviderMenu();
+            else if (which == 2) startActivity(new Intent(this, GifStudioActivity.class));
+            else if (which == 3) chooseAliceImage();
+        });
     }
 
     private void showVideoProviderMenu() {
