@@ -33,6 +33,7 @@ on:
       - feature/cinematic-motion-6x2-1_5s
       - feature/astra-menu-ui-polish-787
       - feature/astra-dynamic-workspace-791
+      - feature/astra-provider-menus-793
 
 jobs:
   build:
