@@ -74,6 +74,7 @@ public class ChatActivity extends Activity {
     private JSONArray history;
     private volatile boolean busy = false;
     private boolean chatResumed = false;
+    private boolean hasLeftForeground = false;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -118,7 +119,6 @@ public class ChatActivity extends Activity {
         consumePendingShedevrumUrls();
         consumePendingShedevrumImages();
         consumePendingShedevrumDownloadError();
-        consumeCopiedShedevrumUrl();
         consumePendingFlowVideos();
         consumePendingZSkyVideos();
         consumePendingAliceVideos();
@@ -157,7 +157,7 @@ public class ChatActivity extends Activity {
         markShedevrumUrlHandled(getApplicationContext(), postUrl);
         addMessage(postUrl, true, true);
         addMessage("✦ ASTRA · Ссылка получена. Скачиваю оригинал картины…", false, true);
-        ShedevrumResultDownloader.downloadAndDeliver(getApplicationContext(), postUrl);
+        startShedevrumDownload(getApplicationContext(), postUrl);
         setIntent(new Intent(this, ChatActivity.class));
     }
 
@@ -168,7 +168,7 @@ public class ChatActivity extends Activity {
         consumePendingShedevrumUrls();
         consumePendingShedevrumImages();
         consumePendingShedevrumDownloadError();
-        consumeCopiedShedevrumUrl();
+        if (hasLeftForeground) consumeCopiedShedevrumUrl();
         consumePendingFlowVideos();
         consumePendingZSkyVideos();
         consumePendingAliceVideos();
@@ -179,6 +179,7 @@ public class ChatActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        hasLeftForeground = true;
         chatResumed = false;
         if (perchanceBrowserPanel != null) perchanceBrowserPanel.onHostPause();
         if (flowBrowserPanel != null) flowBrowserPanel.onHostPause();
@@ -801,7 +802,7 @@ public class ChatActivity extends Activity {
     /** Queue the copied Shedevrum URL as a user message in ASTRA's own chat. */
     public static void onShedevrumUrlCopied(Context context, String sourceUrl) {
         if (context == null || sourceUrl == null || sourceUrl.trim().isEmpty()) return;
-        markShedevrumUrlHandled(context, sourceUrl.trim());
+        startShedevrumDownload(context, sourceUrl.trim());
         ChatActivity activity = activeInstance;
         if (activity != null && activity.chatResumed) {
             activity.runOnUiThread(() -> {
@@ -835,8 +836,8 @@ public class ChatActivity extends Activity {
         for (int i = 0; i < pending.length(); i++) {
             String url = pending.optString(i, "");
             if (!url.isEmpty()) {
-                markShedevrumUrlHandled(getApplicationContext(), url);
                 addMessage(url, true, true);
+                startShedevrumDownload(getApplicationContext(), url);
             }
         }
     }
@@ -852,6 +853,8 @@ public class ChatActivity extends Activity {
             pending.put(new JSONObject().put("uri", image.toString()).put("source", sourceUrl == null ? "" : sourceUrl));
             prefs.edit().putString("shedevrum_pending_images", pending.toString()).apply();
         } catch (Exception ignored) {}
+        context.getSharedPreferences("astra_chat", MODE_PRIVATE).edit()
+                .remove("shedevrum_inflight_url").putString("shedevrum_last_success_url", sourceUrl == null ? "" : sourceUrl).apply();
         ChatActivity activity = activeInstance;
         if (activity != null && activity.chatResumed) {
             activity.runOnUiThread(() -> {
@@ -862,6 +865,7 @@ public class ChatActivity extends Activity {
 
     public static void onShedevrumImageFailed(Context context, String sourceUrl, String error) {
         if (context == null) return;
+        context.getSharedPreferences("astra_chat", MODE_PRIVATE).edit().remove("shedevrum_inflight_url").apply();
         String message = "Не удалось скачать картину из Шедеврума: " + String.valueOf(error)
                 + "\nСсылка: " + String.valueOf(sourceUrl);
         ChatActivity activity = activeInstance;
@@ -875,6 +879,17 @@ public class ChatActivity extends Activity {
             context.getSharedPreferences("astra_chat", MODE_PRIVATE).edit()
                     .putString("shedevrum_download_error", message).apply();
         }
+    }
+
+    private static void startShedevrumDownload(Context context, String url) {
+        if (context == null || url == null || url.trim().isEmpty()) return;
+        String normalized = url.trim();
+        android.content.SharedPreferences prefs = context.getSharedPreferences("astra_chat", MODE_PRIVATE);
+        String inflight = prefs.getString("shedevrum_inflight_url", "");
+        String success = prefs.getString("shedevrum_last_success_url", "");
+        if (normalized.equals(inflight) || normalized.equals(success)) return;
+        prefs.edit().putString("shedevrum_inflight_url", normalized).apply();
+        ShedevrumResultDownloader.downloadAndDeliver(context.getApplicationContext(), normalized);
     }
 
     private static void markShedevrumUrlHandled(Context context, String url) {
@@ -908,10 +923,12 @@ public class ChatActivity extends Activity {
             String last = prefs.getString("shedevrum_last_processed_url", "");
             if (url.equals(last)) return;
             // Persist before starting asynchronous work so repeated onResume calls cannot duplicate it.
-            markShedevrumUrlHandled(getApplicationContext(), url);
+            String inflight = prefs.getString("shedevrum_inflight_url", "");
+            String success = prefs.getString("shedevrum_last_success_url", "");
+            if (url.equals(inflight) || url.equals(success)) return;
             addMessage(url, true, true);
-            addMessage("✦ ASTRA · Ссылка найдена в буфере обмена. Скачиваю оригинал картины…", false, true);
-            ShedevrumResultDownloader.downloadAndDeliver(getApplicationContext(), url);
+            addMessage("✦ ASTRA · Новая ссылка найдена. Скачиваю оригинал картины…", false, true);
+            startShedevrumDownload(getApplicationContext(), url);
         } catch (Exception e) {
             android.util.Log.w("ASTRA-SHEDEVRUM", "Clipboard check failed", e);
         }
