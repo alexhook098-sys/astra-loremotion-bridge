@@ -117,6 +117,8 @@ public class ChatActivity extends Activity {
         consumePendingPerchanceImages();
         consumePendingShedevrumUrls();
         consumePendingShedevrumImages();
+        consumePendingShedevrumDownloadError();
+        consumeCopiedShedevrumUrl();
         consumePendingFlowVideos();
         consumePendingZSkyVideos();
         consumePendingAliceVideos();
@@ -152,6 +154,7 @@ public class ChatActivity extends Activity {
             setIntent(new Intent(this, ChatActivity.class));
             return;
         }
+        markShedevrumUrlHandled(getApplicationContext(), postUrl);
         addMessage(postUrl, true, true);
         addMessage("✦ ASTRA · Ссылка получена. Скачиваю оригинал картины…", false, true);
         ShedevrumResultDownloader.downloadAndDeliver(getApplicationContext(), postUrl);
@@ -796,6 +799,7 @@ public class ChatActivity extends Activity {
     /** Queue the copied Shedevrum URL as a user message in ASTRA's own chat. */
     public static void onShedevrumUrlCopied(Context context, String sourceUrl) {
         if (context == null || sourceUrl == null || sourceUrl.trim().isEmpty()) return;
+        markShedevrumUrlHandled(context, sourceUrl.trim());
         ChatActivity activity = activeInstance;
         if (activity != null && activity.chatResumed) {
             activity.runOnUiThread(() -> {
@@ -828,7 +832,10 @@ public class ChatActivity extends Activity {
         prefs.edit().remove("shedevrum_pending_urls").apply();
         for (int i = 0; i < pending.length(); i++) {
             String url = pending.optString(i, "");
-            if (!url.isEmpty()) addMessage(url, true, true);
+            if (!url.isEmpty()) {
+                markShedevrumUrlHandled(getApplicationContext(), url);
+                addMessage(url, true, true);
+            }
         }
     }
 
@@ -862,6 +869,55 @@ public class ChatActivity extends Activity {
             context.getSharedPreferences("astra_chat", MODE_PRIVATE).edit()
                     .putString("shedevrum_download_error", message).apply();
         }
+    }
+
+    private static void markShedevrumUrlHandled(Context context, String url) {
+        if (context == null || url == null || url.trim().isEmpty()) return;
+        context.getSharedPreferences("astra_chat", MODE_PRIVATE).edit()
+                .putString("shedevrum_last_processed_url", url.trim()).apply();
+    }
+
+    private static String extractShedevrumPostUrl(String text) {
+        if (text == null) return null;
+        java.util.regex.Matcher matcher = java.util.regex.Pattern
+                .compile("https?://(?:www\\\\.)?shedevrum\\\\.ai/post/[^\\\\s<>\\\\\"']+",
+                        java.util.regex.Pattern.CASE_INSENSITIVE).matcher(text);
+        if (!matcher.find()) return null;
+        return matcher.group().replaceAll("[.,;:!?)\\\\]]+$", "");
+    }
+
+    /** Read a manually copied Shedevrum URL when ASTRA returns to the foreground. */
+    private void consumeCopiedShedevrumUrl() {
+        if (isFinishing() || !chatResumed) return;
+        try {
+            android.content.ClipboardManager clipboard =
+                    (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (clipboard == null || !clipboard.hasPrimaryClip()) return;
+            android.content.ClipData clip = clipboard.getPrimaryClip();
+            if (clip == null || clip.getItemCount() == 0) return;
+            CharSequence value = clip.getItemAt(0).coerceToText(this);
+            String url = extractShedevrumPostUrl(value == null ? "" : value.toString().trim());
+            if (url == null) return;
+            android.content.SharedPreferences prefs = getSharedPreferences("astra_chat", MODE_PRIVATE);
+            String last = prefs.getString("shedevrum_last_processed_url", "");
+            if (url.equals(last)) return;
+            // Persist before starting asynchronous work so repeated onResume calls cannot duplicate it.
+            markShedevrumUrlHandled(getApplicationContext(), url);
+            addMessage(url, true, true);
+            addMessage("✦ ASTRA · Ссылка найдена в буфере обмена. Скачиваю оригинал картины…", false, true);
+            ShedevrumResultDownloader.downloadAndDeliver(getApplicationContext(), url);
+        } catch (Exception e) {
+            android.util.Log.w("ASTRA-SHEDEVRUM", "Clipboard check failed", e);
+        }
+    }
+
+    private void consumePendingShedevrumDownloadError() {
+        if (isFinishing() || messages == null) return;
+        android.content.SharedPreferences prefs = getSharedPreferences("astra_chat", MODE_PRIVATE);
+        String error = prefs.getString("shedevrum_download_error", "");
+        if (error == null || error.isEmpty()) return;
+        prefs.edit().remove("shedevrum_download_error").apply();
+        addMessage("✦ ASTRA · " + error, false, true);
     }
 
     private void consumePendingShedevrumImages() {
