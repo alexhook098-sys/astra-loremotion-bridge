@@ -511,7 +511,7 @@ public class ChatActivity extends Activity {
 
     private void processCinematicMotion15Reference(Uri uri) {
         addMessage("Референс принят для ASTRA CINEMATIC MOTION 1.5.", true, true);
-        addMessage("Разбираю лист 5×4 (20 кадров): плавное движение камеры и 55 кадров видео · 2,3 секунды · 24 FPS…", false, true);
+        addMessage("Разбираю лист 6×2 (12 кадров): плавное движение камеры и 36 кадров видео · 1,5 секунды · 24 FPS…", false, true);
         cinematicMotionExecutor.execute(() -> {
             try {
                 Uri video = AstraCinematicMotion15Engine.createVideo(this, uri);
@@ -526,7 +526,7 @@ public class ChatActivity extends Activity {
 
     private void processCinematicMotionReference(Uri uri) {
         addMessage("Референс принят для ASTRA CINEMATIC MOTION.", true, true);
-        addMessage("Разбираю лист 6×2 (12 кадров): плавное движение камеры и 36 кадров видео · 1,5 секунды · 24 FPS…", false, true);
+        addMessage("Разбираю лист 5×4 (20 кадров): плавное движение камеры и 55 кадров видео · 2,3 секунды · 24 FPS…", false, true);
         cinematicMotionExecutor.execute(() -> {
             try {
                 Uri video = AstraCinematicMotionEngine.createVideo(this, uri);
