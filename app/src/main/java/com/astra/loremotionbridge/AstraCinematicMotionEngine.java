@@ -64,8 +64,8 @@ public final class AstraCinematicMotionEngine {
                     INPUT_FRAMES / DURATION_SECONDS);
             String camera = "zoompan=" +
                     "z='1+0.055*(0.5-0.5*cos(PI*on/35))':" +
-                    "x='iw/2-(iw/zoom/2)+5*sin(PI*on/54)':" +
-                    "y='ih/2-(ih/zoom/2)-2*sin(PI*on/54)':" +
+                    "x='iw/2-(iw/zoom/2)+5*sin(PI*on/35)':" +
+                    "y='ih/2-(ih/zoom/2)-2*sin(PI*on/35)':" +
                     "d=1:s=720x1280:fps=24";
             String interpolation = "minterpolate=fps=24:mi_mode=blend";
             // Use named filter options: this bundled FFmpeg parser rejects
