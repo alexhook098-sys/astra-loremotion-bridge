@@ -40,6 +40,7 @@ import java.util.regex.Pattern;
 
 public class ChatActivity extends Activity {
     private interface MenuAction { void onSelect(int index); }
+    private interface PromptAction { void onSubmit(String prompt); }
     private static volatile ChatActivity activeInstance;
     private static int BG = Color.rgb(8, 11, 24);
     private static int PANEL = Color.rgb(20, 27, 49);
@@ -382,6 +383,81 @@ public class ChatActivity extends Activity {
         }
     }
 
+
+
+    private void showAstraPromptDialog(String title, String hint, String actionLabel, PromptAction action) {
+        Dialog dialog = new Dialog(this);
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(19), dp(18), dp(19), dp(15));
+        card.setBackground(round(Color.argb(250, 11, 16, 32), withAlpha(LILAC, 205), 19));
+        card.setElevation(dp(18));
+
+        TextView heading = label(title, 19, WHITE, true);
+        heading.setPadding(dp(2), 0, dp(2), dp(13));
+        card.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+
+        EditText prompt = new EditText(this);
+        prompt.setTextColor(WHITE);
+        prompt.setHintTextColor(Color.rgb(151, 160, 190));
+        prompt.setHint(hint);
+        prompt.setTextSize(15);
+        prompt.setGravity(Gravity.TOP | Gravity.LEFT);
+        prompt.setMinLines(3);
+        prompt.setMaxLines(5);
+        prompt.setPadding(dp(13), dp(12), dp(13), dp(12));
+        prompt.setBackground(round(Color.rgb(20, 27, 49), withAlpha(CYAN, 170), 13));
+        LinearLayout.LayoutParams inputParams = new LinearLayout.LayoutParams(-1, dp(112));
+        inputParams.bottomMargin = dp(14);
+        card.addView(prompt, inputParams);
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        Button cancel = new Button(this);
+        cancel.setText("ОТМЕНА");
+        cancel.setTextColor(Color.rgb(190, 198, 220));
+        cancel.setTextSize(12);
+        cancel.setAllCaps(false);
+        cancel.setBackground(round(Color.rgb(25, 31, 52), withAlpha(LILAC, 100), 12));
+        Button submit = new Button(this);
+        submit.setText(actionLabel);
+        submit.setTextColor(WHITE);
+        submit.setTextSize(12);
+        submit.setAllCaps(false);
+        submit.setBackground(round(Color.rgb(73, 57, 126), withAlpha(LILAC, 230), 12));
+        LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(0, dp(48), 1f);
+        buttonParams.rightMargin = dp(7);
+        actions.addView(cancel, buttonParams);
+        LinearLayout.LayoutParams submitParams = new LinearLayout.LayoutParams(0, dp(48), 1f);
+        submitParams.leftMargin = dp(7);
+        actions.addView(submit, submitParams);
+        card.addView(actions);
+
+        cancel.setOnClickListener(v -> dialog.dismiss());
+        submit.setOnClickListener(v -> {
+            String value = prompt.getText().toString().trim();
+            if (value.isEmpty()) {
+                prompt.setError("Добавь описание");
+                return;
+            }
+            dialog.dismiss();
+            if (action != null) action.onSubmit(value);
+        });
+
+        dialog.setContentView(card);
+        dialog.setCancelable(true);
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+            dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            android.view.WindowManager.LayoutParams window = dialog.getWindow().getAttributes();
+            window.width = getResources().getDisplayMetrics().widthPixels - dp(42);
+            window.height = android.view.WindowManager.LayoutParams.WRAP_CONTENT;
+            window.gravity = Gravity.CENTER;
+            window.dimAmount = 0.76f;
+            dialog.getWindow().setAttributes(window);
+        }
+    }
 
     private void showConnectPanel() {
         final String[] entries = new String[]{
@@ -1519,48 +1595,41 @@ public class ChatActivity extends Activity {
     }
 
     private void showVideoProviderMenu() {
-        new AlertDialog.Builder(this)
-                .setTitle("Выбери генератор видео")
-                .setItems(new String[]{"Google Flow"}, (dialog, which) -> {
-                    if (which == 0) showFlowPromptDialog();
-                })
-                .setNegativeButton("ОТМЕНА", null)
-                .show();
+        showAstraMenu("ASTRA VIDEO · ГЕНЕРАТОРЫ", new String[]{
+                "▶  GOOGLE FLOW · видео",
+                "✦  ZSKY · видео"
+        }, which -> {
+            if (which == 0) showFlowPromptDialog();
+            else if (which == 1) showZSkyPromptDialog();
+        });
     }
 
     private void showFlowPromptDialog() {
-        EditText promptInput = new EditText(this);
-        promptInput.setHint("Опиши видео, которое нужно создать");
-        promptInput.setTextColor(WHITE);
-        promptInput.setHintTextColor(Color.GRAY);
-        LinearLayout box = new LinearLayout(this);
-        box.setPadding(dp(18), dp(8), dp(18), 0);
-        box.addView(promptInput, new LinearLayout.LayoutParams(-1, dp(76)));
-        new AlertDialog.Builder(this)
-                .setTitle("ASTRA · Новое видео")
-                .setView(box)
-                .setPositiveButton("СОЗДАТЬ", (dialog, which) -> {
-                    String prompt = promptInput.getText().toString().trim();
-                    if (prompt.isEmpty()) {
-                        addMessage("Опиши видео перед запуском Google Flow.", false, true);
-                        return;
-                    }
-                    addMessage("✦ ASTRA · создаю видео: " + prompt, false, true);
+        showAstraPromptDialog("GOOGLE FLOW · НОВОЕ ВИДЕО",
+                "Опиши сцену, движение и стиль видео…", "ЗАПУСТИТЬ", prompt -> {
+                    addMessage("✦ ASTRA · создаю видео через Google Flow: " + prompt, false, true);
                     startFlowGeneration(prompt);
                     modelStatus.setText("● ASTRA · GOOGLE FLOW РАБОТАЕТ В ФОНЕ");
-                })
-                .setNegativeButton("ОТМЕНА", null)
-                .show();
+                });
+    }
+
+    private void showZSkyPromptDialog() {
+        showAstraPromptDialog("ZSKY · НОВОЕ ВИДЕО",
+                "Опиши видео, которое нужно создать…", "ЗАПУСТИТЬ", prompt -> {
+                    addMessage("✦ ASTRA · создаю видео через ZSky: " + prompt, false, true);
+                    startZSkyGeneration(prompt);
+                    modelStatus.setText("● ASTRA · ZSKY РАБОТАЕТ В ЧАТЕ");
+                });
     }
 
     private void showImageProviderMenu() {
-        new AlertDialog.Builder(this)
-                .setTitle("Выбери генератор изображений")
-                .setItems(new String[]{"Perchance"}, (dialog, which) -> {
-                    if (which == 0) showPerchancePromptDialog();
-                })
-                .setNegativeButton("ОТМЕНА", null)
-                .show();
+        showAstraMenu("ASTRA IMAGE · ГЕНЕРАТОРЫ", new String[]{
+                "✦  PERCHANCE · изображение",
+                "◉  ALICE MEDIA · оживить фото"
+        }, which -> {
+            if (which == 0) showPerchancePromptDialog();
+            else if (which == 1) chooseAliceImage();
+        });
     }
 
     private void chooseAliceImage() {
@@ -1747,19 +1816,9 @@ public class ChatActivity extends Activity {
     }
 
     private void showPerchancePromptDialog() {
-        EditText promptInput = new EditText(this);
-        promptInput.setHint("Например: красивая девушка в фантастическом городе");
-        promptInput.setTextColor(WHITE);
-        promptInput.setHintTextColor(Color.GRAY);
-        LinearLayout box = new LinearLayout(this);
-        box.setPadding(dp(18), dp(8), dp(18), 0);
-        box.addView(promptInput, new LinearLayout.LayoutParams(-1, dp(76)));
-        new AlertDialog.Builder(this)
-                .setTitle("ASTRA · Новое изображение")
-                .setView(box)
-                .setPositiveButton("СОЗДАТЬ", (dialog, which) -> startPerchanceGeneration(promptInput.getText().toString().trim()))
-                .setNegativeButton("ОТМЕНА", null)
-                .show();
+        showAstraPromptDialog("PERCHANCE · НОВОЕ ИЗОБРАЖЕНИЕ",
+                "Например: волшебный город под фиолетовой луной…", "СОЗДАТЬ",
+                this::startPerchanceGeneration);
     }
 
     private void startPerchanceGeneration(String prompt) {
