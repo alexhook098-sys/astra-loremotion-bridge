@@ -212,7 +212,7 @@ public class ChatActivity extends Activity {
         LinearLayout.LayoutParams studioParams = new LinearLayout.LayoutParams(dp(72), dp(42));
         studioParams.rightMargin = dp(5);
         header.addView(studio, studioParams);
-        Button other = smallButton("✧ ДРУГОЕ", LILAC);
+        Button other = smallButton("✧ ТЕМА", LILAC);
         other.setOnClickListener(v -> showAppearanceMenu());
         LinearLayout.LayoutParams otherParams = new LinearLayout.LayoutParams(dp(72), dp(42));
         otherParams.rightMargin = dp(5);
@@ -232,8 +232,8 @@ public class ChatActivity extends Activity {
 
         chatPanel = new LinearLayout(this);
         chatPanel.setOrientation(LinearLayout.VERTICAL);
-        chatPanel.setPadding(dp(13), dp(13), dp(13), dp(10));
-        chatPanel.setBackground(round(Color.argb(158, 20, 23, 45), Color.rgb(65, 103, 140), 22));
+        chatPanel.setPadding(dp(3), dp(5), dp(3), dp(4));
+        chatPanel.setBackgroundColor(Color.TRANSPARENT);
         flowDownloadStatus = label("", 11, Color.rgb(174, 224, 255), false);
         flowDownloadStatus.setPadding(dp(2), dp(7), dp(2), dp(4));
         flowDownloadStatus.setVisibility(View.GONE);
@@ -256,7 +256,7 @@ public class ChatActivity extends Activity {
         composer.setGravity(Gravity.CENTER_VERTICAL);
         composer.setPadding(dp(13), dp(5), dp(6), dp(5));
         composer.setBackground(round(PANEL, Color.rgb(56, 67, 98), 25));
-        Button plus = composerIconButton("＋", LILAC);
+        Button plus = composerActionButton("＋", LILAC, Color.rgb(119, 73, 190));
         plus.setOnClickListener(v -> showComposerPlusMenu());
         LinearLayout.LayoutParams plusParams = new LinearLayout.LayoutParams(dp(46), dp(46));
         plusParams.rightMargin = dp(9);
@@ -271,7 +271,7 @@ public class ChatActivity extends Activity {
         input.setTextSize(14);
         input.setBackgroundColor(Color.TRANSPARENT);
         composer.addView(input, new LinearLayout.LayoutParams(0, -2, 1));
-        Button send = composerIconButton("➤", CYAN);
+        Button send = composerActionButton("➤", Color.WHITE, Color.rgb(38, 170, 239));
         send.setOnClickListener(v -> sendMessage());
         composer.addView(send, new LinearLayout.LayoutParams(dp(46), dp(46)));
         LinearLayout.LayoutParams composerParams = new LinearLayout.LayoutParams(-1, -2);
@@ -1656,14 +1656,13 @@ public class ChatActivity extends Activity {
     }
 
     private void addMessage(String text, boolean user, boolean save) {
-        TextView bubble = label(text, 14, WHITE, false);
-        bubble.setPadding(dp(13), dp(11), dp(13), dp(11));
-        bubble.setBackground(round(user ? Color.argb(218, 76, 51, 111) : Color.argb(210, 30, 42, 65),
-                Color.rgb(57, 91, 119), 17));
+        TextView bubble = label(text, 15, user ? Color.rgb(224, 203, 255) : WHITE, false);
+        bubble.setPadding(0, dp(3), 0, dp(3));
+        bubble.setBackgroundColor(Color.TRANSPARENT);
         LinearLayout row = new LinearLayout(this);
         row.setGravity(user ? Gravity.RIGHT : Gravity.LEFT);
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2);
-        bp.setMargins(dp(2), dp(4), dp(2), dp(5));
+        bp.setMargins(dp(5), dp(8), dp(5), dp(8));
         bubble.setMaxWidth(getResources().getDisplayMetrics().widthPixels - dp(100));
         row.addView(bubble, bp);
         messages.addView(row);
@@ -1702,19 +1701,23 @@ public class ChatActivity extends Activity {
         return b;
     }
 
-    private Button composerIconButton(String text, int accent) {
+    private Button composerActionButton(String text, int accent, int base) {
         Button b = new Button(this);
         b.setText(text);
         b.setTextSize(text.equals("➤") ? 21 : 25);
-        b.setTextColor(accent);
+        b.setTextColor(Color.WHITE);
         b.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         b.setGravity(Gravity.CENTER);
         b.setAllCaps(false);
         b.setMinWidth(0);
         b.setMinHeight(0);
         b.setPadding(0, 0, 0, dp(2));
-        b.setBackground(round(Color.rgb(35, 39, 68), accent, 24));
-        b.setElevation(dp(3));
+        GradientDrawable fill = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{accent, base});
+        fill.setCornerRadius(dp(16));
+        b.setBackground(fill);
+        b.setElevation(dp(4));
         return b;
     }
 
