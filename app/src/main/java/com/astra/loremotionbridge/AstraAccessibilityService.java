@@ -24,6 +24,8 @@ public class AstraAccessibilityService extends AccessibilityService {
     private static final class PendingType {
         final String packageName, field, value;
         volatile int stage = 0;
+        volatile long nextActionAt = 0L;
+        volatile boolean resumeScheduled = false;
         PendingType(String p, String f, String v) { packageName=p; field=f; value=v; }
     }
 
@@ -432,6 +434,23 @@ public class AstraAccessibilityService extends AccessibilityService {
     private void processPendingAction(AccessibilityNodeInfo root, String pkg) {
         PendingType pending = pendingType;
         if (pending == null) return;
+        long waitMs = pending.nextActionAt - System.currentTimeMillis();
+        if (waitMs > 0L) {
+            if (!pending.resumeScheduled) {
+                pending.resumeScheduled = true;
+                new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                    pending.resumeScheduled = false;
+                    if (pendingType != pending || instance == null) return;
+                    AccessibilityNodeInfo current = instance.getRootInActiveWindow();
+                    if (current != null) {
+                        String currentPackage = String.valueOf(current.getPackageName());
+                        instance.processPendingAction(current, currentPackage);
+                        current.recycle();
+                    }
+                }, waitMs);
+            }
+            return;
+        }
         try {
             // Android's share sheet belongs to the system package, not Shedevrum.
             // Handle it before enforcing the target-app package scope.
@@ -456,6 +475,7 @@ public class AstraAccessibilityService extends AccessibilityService {
                 boolean clicked = tapFeedCreateButton(root);
                 if (clicked) {
                     pending.stage = 1;
+                        pending.nextActionAt = System.currentTimeMillis() + 2300L;
                     lastQueuedActionResult = "{\"ok\":true,\"status\":\"opening_create_menu\"}";
                 } else {
                     lastQueuedActionResult = "{\"ok\":false,\"status\":\"plus_button_not_found\"}";
@@ -469,6 +489,7 @@ public class AstraAccessibilityService extends AccessibilityService {
                     mode.recycle();
                     if (clicked) {
                         pending.stage = 2;
+                        pending.nextActionAt = System.currentTimeMillis() + 2300L;
                         lastQueuedActionResult = "{\"ok\":true,\"status\":\"selecting_image_mode\"}";
                     }
                 }
@@ -484,6 +505,7 @@ public class AstraAccessibilityService extends AccessibilityService {
                     edit.recycle();
                     if (typed) {
                         pending.stage = 3;
+                        pending.nextActionAt = System.currentTimeMillis() + 2300L;
                         lastQueuedActionResult = "{\"ok\":true,\"status\":\"prompt_entered_waiting_submit\",\"text\":\"" + esc(actual) + "\"}";
                     }
                 }
@@ -496,6 +518,7 @@ public class AstraAccessibilityService extends AccessibilityService {
                     submit.recycle();
                     if (clicked) {
                         pending.stage = 4;
+                        pending.nextActionAt = System.currentTimeMillis() + 2300L;
                         lastQueuedActionResult = "{\"ok\":true,\"status\":\"generation_submitted_waiting_done\",\"package\":\"" + esc(pkg) + "\"}";
                     }
                 }
@@ -508,6 +531,7 @@ public class AstraAccessibilityService extends AccessibilityService {
                     done.recycle();
                     if (clicked) {
                         pending.stage = 5;
+                        pending.nextActionAt = System.currentTimeMillis() + 2300L;
                         lastQueuedActionResult = "{\"ok\":true,\"status\":\"result_done_opening_share\",\"package\":\"" + esc(pkg) + "\"}";
                     } else {
                         lastQueuedActionResult = "{\"ok\":false,\"status\":\"done_button_click_failed\"}";
@@ -523,6 +547,7 @@ public class AstraAccessibilityService extends AccessibilityService {
                     share.recycle();
                     if (clicked) {
                         pending.stage = 6;
+                        pending.nextActionAt = System.currentTimeMillis() + 2300L;
                         lastQueuedActionResult = "{\"ok\":true,\"status\":\"share_sheet_opening_copy_url_next\"}";
                     } else {
                         lastQueuedActionResult = "{\"ok\":false,\"status\":\"share_button_click_failed\"}";
