@@ -1,5 +1,6 @@
 name: Build ASTRA APK (ARM64 + local Qwen) # Shedevrum URL-to-chat patch build
 # ASTRA menu UI polish build verification
+# Provider chooser polish: ZSky + Alice Media
 on:
   workflow_dispatch:
   push:
