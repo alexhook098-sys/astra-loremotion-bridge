@@ -25,7 +25,7 @@ public final class AstraCinematicMotion15Engine {
     private static final double DURATION_SECONDS = 1.5d;
     private static final int OUTPUT_FRAMES = 36;
 
-    private AstraCinematicMotionEngine() {}
+    private AstraCinematicMotion15Engine() {}
 
     public static Uri createVideo(Context context, Uri contactSheet) throws Exception {
         File frames = AstraContactSheetSplitter.split(context, contactSheet);
