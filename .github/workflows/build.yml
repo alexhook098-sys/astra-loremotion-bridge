@@ -28,6 +28,7 @@ on:
       - fix/alice-direct-chat-file-injection
       - feature/universal-app-engine-phase1
       - fix/shedevrum-share-to-astra-chat-755
+      - fix/shedevrum-copy-url-resume-773
 
 jobs:
   build:
