@@ -467,7 +467,7 @@ public class ChatActivity extends Activity {
                 .setTitle("ONE CLICK MOTION")
                 .setItems(new String[]{
                         "✦  One Click Motion · стандартный",
-                        "✧  Cinematic Motion · 2,3 секунды"
+                        "✧  Cinematic Motion · 1,5 секунды · 6×2"
                 }, (dialog, which) -> {
                     if (which == 0) chooseMotionReference();
                     else if (which == 1) chooseCinematicMotionReference();
@@ -490,7 +490,7 @@ public class ChatActivity extends Activity {
 
     private void processCinematicMotionReference(Uri uri) {
         addMessage("Референс принят для ASTRA CINEMATIC MOTION.", true, true);
-        addMessage("Разбираю лист 5×4: камера движется по плавной S-кривой, затем создаю промежуточные кадры до 24 FPS…", false, true);
+        addMessage("Разбираю лист 6×2 (12 кадров): плавное движение камеры и 36 кадров видео · 1,5 секунды · 24 FPS…", false, true);
         cinematicMotionExecutor.execute(() -> {
             try {
                 Uri video = AstraCinematicMotionEngine.createVideo(this, uri);
