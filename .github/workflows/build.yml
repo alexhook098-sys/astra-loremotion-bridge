@@ -32,6 +32,7 @@ on:
       - fix/shedevrum-copy-url-resume-773
       - feature/cinematic-motion-6x2-1_5s
       - feature/astra-menu-ui-polish-787
+      - feature/astra-dynamic-workspace-791
 
 jobs:
   build:
