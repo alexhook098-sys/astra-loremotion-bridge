@@ -29,6 +29,7 @@ on:
       - feature/universal-app-engine-phase1
       - fix/shedevrum-share-to-astra-chat-755
       - fix/shedevrum-copy-url-resume-773
+      - fix/shedevrum-reliable-automation-774
 
 jobs:
   build:
