@@ -16,14 +16,14 @@ import java.util.concurrent.TimeUnit;
  * Independent cinematic variant of One Click Motion.
  * Keeps the original AstraMotionEngine pipeline untouched.
  *
- * 5x4 contact sheet -> blended frame transitions -> LIRA S-curve camera move
- * -> 55 frames at 24 FPS (about 2.3 seconds), without optical-flow warping.
+ * 6x2 contact sheet (12 frames) -> blended frame transitions -> LIRA S-curve camera move
+ * -> 36 frames at 24 FPS (1.5 seconds), without optical-flow warping.
  */
 public final class AstraCinematicMotionEngine {
-    private static final int INPUT_FRAMES = 20;
+    private static final int INPUT_FRAMES = 12;
     private static final int OUTPUT_FPS = 24;
-    private static final double DURATION_SECONDS = 2.3d;
-    private static final int OUTPUT_FRAMES = 55;
+    private static final double DURATION_SECONDS = 1.5d;
+    private static final int OUTPUT_FRAMES = 36;
 
     private AstraCinematicMotionEngine() {}
 
@@ -54,16 +54,16 @@ public final class AstraCinematicMotionEngine {
             if (!ffmpeg.isFile() || !ffmpeg.canExecute())
                 throw new IllegalStateException("Встроенный FFmpeg не найден или недоступен для запуска");
 
-            // LIRA Curves & Dynamic Camera 2.3:
+            // LIRA Cinematic Motion 1.5:
             // 1) Preserve source aspect ratio in a 9:16 canvas (no stretching).
             // 2) Blend adjacent storyboard frames instead of optical-flow warping.
             // 3) Apply the camera move AFTER frame blending so the S-curve spans
-            //    the complete 55-frame output, not just the 20 source images.
+            //    the complete 36-frame output, not just the 12 source images.
             // 4) Finish with an exact 55-frame / 24-FPS timeline.
             String inputRate = String.format(Locale.US, "%.8f",
-                    (INPUT_FRAMES - 1) / DURATION_SECONDS);
+                    INPUT_FRAMES / DURATION_SECONDS);
             String camera = "zoompan=" +
-                    "z='1+0.055*(0.5-0.5*cos(PI*on/54))':" +
+                    "z='1+0.055*(0.5-0.5*cos(PI*on/35))':" +
                     "x='iw/2-(iw/zoom/2)+5*sin(PI*on/54)':" +
                     "y='ih/2-(ih/zoom/2)-2*sin(PI*on/54)':" +
                     "d=1:s=720x1280:fps=24";
