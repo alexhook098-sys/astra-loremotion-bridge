@@ -167,6 +167,8 @@ public class ChatActivity extends Activity {
         consumePendingPerchanceImages();
         consumePendingShedevrumUrls();
         consumePendingShedevrumImages();
+        consumePendingShedevrumDownloadError();
+        consumeCopiedShedevrumUrl();
         consumePendingFlowVideos();
         consumePendingZSkyVideos();
         consumePendingAliceVideos();
@@ -863,8 +865,12 @@ public class ChatActivity extends Activity {
         String message = "Не удалось скачать картину из Шедеврума: " + String.valueOf(error)
                 + "\nСсылка: " + String.valueOf(sourceUrl);
         ChatActivity activity = activeInstance;
-        if (activity != null) {
-            activity.runOnUiThread(() -> activity.addMessage("✦ ASTRA · " + message, false, true));
+        if (activity != null && activity.chatResumed) {
+            activity.runOnUiThread(() -> {
+                if (activity.chatResumed) activity.addMessage("✦ ASTRA · " + message, false, true);
+                else context.getSharedPreferences("astra_chat", MODE_PRIVATE).edit()
+                        .putString("shedevrum_download_error", message).apply();
+            });
         } else {
             context.getSharedPreferences("astra_chat", MODE_PRIVATE).edit()
                     .putString("shedevrum_download_error", message).apply();
