@@ -490,7 +490,10 @@ public class AstraAccessibilityService extends AccessibilityService {
                 return;
             }
             if (pending.stage == 7) return;
-            if (!pending.packageName.equals(pkg)) return;
+            if (!pending.packageName.equals(pkg)) {
+                schedulePendingRetry(pending, 700L);
+                return;
+            }
             if (pending.stage == 0) {
                 boolean clicked = tapFeedCreateButton(root);
                 if (clicked) {
@@ -561,8 +564,10 @@ public class AstraAccessibilityService extends AccessibilityService {
                     done.recycle();
                     if (clicked) {
                         pending.stage = 5;
-                        pending.nextActionAt = System.currentTimeMillis() + 2300L;
+                        pending.retryCount = 0;
+                        pending.nextActionAt = System.currentTimeMillis() + 900L;
                         lastQueuedActionResult = "{\"ok\":true,\"status\":\"result_done_opening_share\",\"package\":\"" + esc(pkg) + "\"}";
+                        schedulePendingRetry(pending, 900L);
                     } else {
                         lastQueuedActionResult = "{\"ok\":false,\"status\":\"done_button_click_failed\"}";
                         if (++pending.retryCount <= 90) schedulePendingRetry(pending, 1500L);
@@ -585,6 +590,8 @@ public class AstraAccessibilityService extends AccessibilityService {
                         schedulePendingRetry(pending, 900L);
                     } else {
                         lastQueuedActionResult = "{\"ok\":false,\"status\":\"share_button_click_failed\"}";
+                        if (++pending.retryCount <= 20) schedulePendingRetry(pending, 700L);
+                        else pendingType = null;
                     }
                 } else {
                     lastQueuedActionResult = "{\"ok\":false,\"status\":\"post_share_button_not_found_waiting\"}";
