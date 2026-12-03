@@ -26,6 +26,7 @@ public class AstraAccessibilityService extends AccessibilityService {
         volatile int stage = 0;
         volatile long nextActionAt = 0L;
         volatile boolean resumeScheduled = false;
+        volatile int retryCount = 0;
         PendingType(String p, String f, String v) { packageName=p; field=f; value=v; }
     }
 
@@ -181,28 +182,42 @@ public class AstraAccessibilityService extends AccessibilityService {
         }
     }
 
-    private static AccessibilityNodeInfo findBottomCenterAction(AccessibilityNodeInfo node, int screenW, int screenH) {
+    // The feed's create control is the small bottom-center "+" action. Never click
+    // arbitrary large cards/images just because their bounds happen to be near center.
+    private static AccessibilityNodeInfo findBottomCenterAction(AccessibilityNodeInfo node,
+                                                                   Rect rootBounds) {
         if (node == null) return null;
         AccessibilityNodeInfo best = null;
-        Rect bounds = new Rect();
-        node.getBoundsInScreen(bounds);
-        if (node.isClickable() && bounds.width() > 40 && bounds.height() > 30
-                && bounds.centerX() > screenW * 0.40f && bounds.centerX() < screenW * 0.60f
-                && bounds.centerY() > screenH * 0.85f && bounds.centerY() < screenH * 0.97f) {
+        Rect b = new Rect();
+        node.getBoundsInScreen(b);
+        float cx = rootBounds.width() == 0 ? 0f : (b.centerX() - rootBounds.left) / (float) rootBounds.width();
+        float cy = rootBounds.height() == 0 ? 0f : (b.centerY() - rootBounds.top) / (float) rootBounds.height();
+        boolean compact = b.width() >= 36 && b.width() <= 150 && b.height() >= 36 && b.height() <= 150;
+        boolean bottomCenter = cx >= 0.43f && cx <= 0.57f && cy >= 0.84f && cy <= 0.985f;
+        CharSequence desc = node.getContentDescription();
+        CharSequence text = node.getText();
+        String label = String.valueOf(desc == null ? text : desc).toLowerCase(java.util.Locale.ROOT);
+        boolean explicitPlus = label.contains("создать") || label.contains("добавить")
+                || label.equals("+") || label.contains("create");
+        if (node.isVisibleToUser() && node.isClickable() && compact && bottomCenter
+                && (explicitPlus || node.getChildCount() == 0)) {
             best = AccessibilityNodeInfo.obtain(node);
         }
         for (int i = 0; i < node.getChildCount(); i++) {
             AccessibilityNodeInfo child = node.getChild(i);
-            AccessibilityNodeInfo candidate = child == null ? null : findBottomCenterAction(child, screenW, screenH);
+            AccessibilityNodeInfo candidate = child == null ? null : findBottomCenterAction(child, rootBounds);
             if (child != null) child.recycle();
             if (candidate != null) {
                 if (best == null) best = candidate;
                 else {
                     Rect current = new Rect(); best.getBoundsInScreen(current);
                     Rect next = new Rect(); candidate.getBoundsInScreen(next);
-                    if (Math.abs(next.centerX() - screenW * 0.5f) < Math.abs(current.centerX() - screenW * 0.5f)) {
-                        best.recycle(); best = candidate;
-                    } else candidate.recycle();
+                    double currentScore = Math.abs((current.centerX() - rootBounds.left) / (double) rootBounds.width() - 0.5)
+                            + Math.abs((current.centerY() - rootBounds.top) / (double) rootBounds.height() - 0.93);
+                    double nextScore = Math.abs((next.centerX() - rootBounds.left) / (double) rootBounds.width() - 0.5)
+                            + Math.abs((next.centerY() - rootBounds.top) / (double) rootBounds.height() - 0.93);
+                    if (nextScore < currentScore) { best.recycle(); best = candidate; }
+                    else candidate.recycle();
                 }
             }
         }
@@ -212,14 +227,29 @@ public class AstraAccessibilityService extends AccessibilityService {
     private boolean tapFeedCreateButton(AccessibilityNodeInfo root) {
         Rect rootBounds = new Rect();
         root.getBoundsInScreen(rootBounds);
-        int screenW = rootBounds.width();
-        int screenH = rootBounds.height();
-        if (screenW <= 0 || screenH <= 0) return false;
-        AccessibilityNodeInfo button = findBottomCenterAction(root, screenW, screenH);
+        if (rootBounds.width() <= 0 || rootBounds.height() <= 0) return false;
+        AccessibilityNodeInfo button = findBottomCenterAction(root, rootBounds);
         if (button == null) return false;
         boolean clicked = clickNode(button);
         button.recycle();
         return clicked;
+    }
+
+    private void schedulePendingRetry(PendingType pending, long delayMs) {
+        if (pending == null || pendingType != pending || pending.resumeScheduled) return;
+        pending.resumeScheduled = true;
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+            pending.resumeScheduled = false;
+            if (pendingType != pending || instance == null) return;
+            AccessibilityNodeInfo current = instance.getRootInActiveWindow();
+            if (current != null) {
+                String currentPackage = String.valueOf(current.getPackageName());
+                instance.processPendingAction(current, currentPackage);
+                current.recycle();
+            } else {
+                schedulePendingRetry(pending, 700L);
+            }
+        }, Math.max(250L, delayMs));
     }
 
 
@@ -436,19 +466,7 @@ public class AstraAccessibilityService extends AccessibilityService {
         if (pending == null) return;
         long waitMs = pending.nextActionAt - System.currentTimeMillis();
         if (waitMs > 0L) {
-            if (!pending.resumeScheduled) {
-                pending.resumeScheduled = true;
-                new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
-                    pending.resumeScheduled = false;
-                    if (pendingType != pending || instance == null) return;
-                    AccessibilityNodeInfo current = instance.getRootInActiveWindow();
-                    if (current != null) {
-                        String currentPackage = String.valueOf(current.getPackageName());
-                        instance.processPendingAction(current, currentPackage);
-                        current.recycle();
-                    }
-                }, waitMs);
-            }
+            schedulePendingRetry(pending, waitMs);
             return;
         }
         try {
@@ -478,7 +496,9 @@ public class AstraAccessibilityService extends AccessibilityService {
                         pending.nextActionAt = System.currentTimeMillis() + 2300L;
                     lastQueuedActionResult = "{\"ok\":true,\"status\":\"opening_create_menu\"}";
                 } else {
-                    lastQueuedActionResult = "{\"ok\":false,\"status\":\"plus_button_not_found\"}";
+                    lastQueuedActionResult = "{\"ok\":false,\"status\":\"plus_button_not_found_waiting\"}";
+                    if (++pending.retryCount <= 20) schedulePendingRetry(pending, 700L);
+                    else { lastQueuedActionResult = "{\"ok\":false,\"status\":\"plus_button_not_found_timeout\"}"; pendingType = null; }
                 }
                 return;
             }
@@ -488,11 +508,13 @@ public class AstraAccessibilityService extends AccessibilityService {
                     boolean clicked = clickNode(mode);
                     mode.recycle();
                     if (clicked) {
-                        pending.stage = 2;
-                        pending.nextActionAt = System.currentTimeMillis() + 2300L;
+                        pending.stage = 2; pending.retryCount = 0;
+                        pending.nextActionAt = System.currentTimeMillis() + 900L;
                         lastQueuedActionResult = "{\"ok\":true,\"status\":\"selecting_image_mode\"}";
-                    }
-                }
+                        schedulePendingRetry(pending, 900L);
+                    } else if (++pending.retryCount <= 20) schedulePendingRetry(pending, 700L);
+                } else if (++pending.retryCount <= 20) schedulePendingRetry(pending, 700L);
+                else { lastQueuedActionResult = "{\"ok\":false,\"status\":\"image_mode_not_found_timeout\"}"; pendingType = null; }
                 return;
             }
             if (pending.stage == 2) {
@@ -504,11 +526,13 @@ public class AstraAccessibilityService extends AccessibilityService {
                     String actual = String.valueOf(edit.getText());
                     edit.recycle();
                     if (typed) {
-                        pending.stage = 3;
-                        pending.nextActionAt = System.currentTimeMillis() + 2300L;
+                        pending.stage = 3; pending.retryCount = 0;
+                        pending.nextActionAt = System.currentTimeMillis() + 700L;
                         lastQueuedActionResult = "{\"ok\":true,\"status\":\"prompt_entered_waiting_submit\",\"text\":\"" + esc(actual) + "\"}";
-                    }
-                }
+                        schedulePendingRetry(pending, 700L);
+                    } else if (++pending.retryCount <= 20) schedulePendingRetry(pending, 700L);
+                } else if (++pending.retryCount <= 20) schedulePendingRetry(pending, 700L);
+                else { lastQueuedActionResult = "{\"ok\":false,\"status\":\"prompt_field_not_found_timeout\"}"; pendingType = null; }
                 return;
             }
             if (pending.stage == 3) {
@@ -517,11 +541,13 @@ public class AstraAccessibilityService extends AccessibilityService {
                     boolean clicked = clickNode(submit);
                     submit.recycle();
                     if (clicked) {
-                        pending.stage = 4;
-                        pending.nextActionAt = System.currentTimeMillis() + 2300L;
+                        pending.stage = 4; pending.retryCount = 0;
+                        pending.nextActionAt = System.currentTimeMillis() + 1200L;
                         lastQueuedActionResult = "{\"ok\":true,\"status\":\"generation_submitted_waiting_done\",\"package\":\"" + esc(pkg) + "\"}";
-                    }
-                }
+                        schedulePendingRetry(pending, 1200L);
+                    } else if (++pending.retryCount <= 40) schedulePendingRetry(pending, 1000L);
+                } else if (++pending.retryCount <= 40) schedulePendingRetry(pending, 1000L);
+                else { lastQueuedActionResult = "{\"ok\":false,\"status\":\"create_button_not_found_timeout\"}"; pendingType = null; }
                 return;
             }
             if (pending.stage == 4) {
@@ -535,8 +561,10 @@ public class AstraAccessibilityService extends AccessibilityService {
                         lastQueuedActionResult = "{\"ok\":true,\"status\":\"result_done_opening_share\",\"package\":\"" + esc(pkg) + "\"}";
                     } else {
                         lastQueuedActionResult = "{\"ok\":false,\"status\":\"done_button_click_failed\"}";
+                        if (++pending.retryCount <= 90) schedulePendingRetry(pending, 1500L);
                     }
-                }
+                } else if (++pending.retryCount <= 90) schedulePendingRetry(pending, 1500L);
+                else { lastQueuedActionResult = "{\"ok\":false,\"status\":\"result_done_timeout\"}"; pendingType = null; }
                 return;
             }
             if (pending.stage == 5) {
@@ -554,6 +582,8 @@ public class AstraAccessibilityService extends AccessibilityService {
                     }
                 } else {
                     lastQueuedActionResult = "{\"ok\":false,\"status\":\"post_share_button_not_found_waiting\"}";
+                    if (++pending.retryCount <= 20) schedulePendingRetry(pending, 700L);
+                    else { lastQueuedActionResult = "{\"ok\":false,\"status\":\"post_share_button_not_found_timeout\"}"; pendingType = null; }
                 }
             }
         } catch (Exception e) {
