@@ -87,8 +87,9 @@ public final class FlowBrowserPanel extends LinearLayout {
                     if (tail.contains("ошибка генерац") || tail.contains("generation failed")
                             || tail.contains("не удалось создать")) {
                         generationState = "failed";
-                    } else if (busy == 0 && baselineFlowTileCount >= 0
-                            && tiles > baselineFlowTileCount && !autoOpenCompleted) {
+                    } else if (baselineFlowTileCount >= 0
+                            && tiles > baselineFlowTileCount && !autoOpenCompleted
+                            && (busy == 0 || System.currentTimeMillis() - generationStartedAt > 12000L)) {
                         generationState = "completed_waiting_for_card";
                         Log.i("ASTRA-FLOW-OBSERVER", "New Flow result tile detected; opening from background observer");
                         main.post(FlowBrowserPanel.this::tryAutoOpenLatestFlowVideo);
@@ -983,7 +984,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
     // automatically. The existing video bridge then downloads video.currentSrc.
     private void tryAutoOpenLatestFlowVideo() {
         if (webView == null || host.isFinishing() || host.isDestroyed() || autoOpenCompleted) return;
-        if (++autoOpenAttempts > 8) {
+        if (++autoOpenAttempts > 20) {
             Log.w("ASTRA-FLOW-AUTOOPEN", "No ready video tile after resume; attempts=" + autoOpenAttempts);
             return;
         }
@@ -991,7 +992,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
             + "if(window.__astraFlowCardOpenPending)return 'CLICK_PENDING';const roots=[],seen=new Set();"
             + "function collect(r){if(!r||seen.has(r))return;seen.add(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)collect(f.contentDocument);}catch(e){}});}catch(e){}}collect(document);"
             + "const cards=[];roots.forEach(r=>{try{r.querySelectorAll('flow-grid-tile-container flow-video-tile,flow-video-tile').forEach(t=>{const b=t.getBoundingClientRect(),s=getComputedStyle(t);if(b.width>0&&b.height>0&&s.display!=='none'&&s.visibility!=='hidden')cards.push(t);});}catch(e){}});"
-            + "if(!cards.length)return 'NO_CARD';const t=cards[0],target=t.closest('button,[role=button]')||t;window.__astraFlowCardOpenPending=true;"
+            + "if(!cards.length)return 'NO_CARD';const t=cards[0],target=t.closest('button,[role=button]')||t;window.__astraFlowCardOpenPending=true;setTimeout(()=>{window.__astraFlowCardOpenPending=false;},4000);"
             + "target.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,view:window}));return 'OPENED:'+cards.length;"
             + "}catch(e){window.__astraFlowCardOpenPending=false;return 'ERROR:'+String(e);}})()";
         webView.evaluateJavascript(js, value -> {
