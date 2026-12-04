@@ -1001,7 +1001,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         }
         String js = "(function(){try{if(!location.href.includes('/project/'))return 'NOT_PROJECT';"
             + "if(window.__astraFlowCardOpenPending)return 'CLICK_PENDING';const roots=[],seen=new Set();"
-            + "function collect(r){if(!r||seen.has(r))return;seen.add(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)collect(f.contentDocument);}catch(e){}});}catch(e){}}collect(document);"
+            + "function collect(r){if(!r||seen.has(r))return;seen.add(r);roots.push(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)collect(f.contentDocument);}catch(e){}});}catch(e){}}collect(document);"
             + "const cards=[];roots.forEach(r=>{try{r.querySelectorAll('flow-grid-tile-container flow-video-tile,flow-video-tile').forEach(t=>{const b=t.getBoundingClientRect(),s=getComputedStyle(t);if(b.width>0&&b.height>0&&s.display!=='none'&&s.visibility!=='hidden')cards.push(t);});}catch(e){}});"
             + "if(!cards.length)return 'NO_CARD';const t=cards[0],target=t.closest('button,[role=button]')||t;window.__astraFlowCardOpenPending=true;setTimeout(()=>{window.__astraFlowCardOpenPending=false;},4000);"
             + "try{target.click();}catch(e){}if(!target.matches('button,[role=button]')){try{t.click();}catch(e){}}return 'OPENED:'+cards.length;"
