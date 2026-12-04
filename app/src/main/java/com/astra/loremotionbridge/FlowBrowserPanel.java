@@ -65,6 +65,8 @@ public final class FlowBrowserPanel extends LinearLayout {
     private int autoOpenAttempts = 0;
     private boolean autoOpenCompleted = false;
     private int baselineFlowTileCount = -1;
+    // Preserve the project composer route while the newly generated card is opened for MP4 capture.
+    private String flowProjectUrlBeforeAutoOpen = "";
     private String flowUserAgent = "";
     private final Runnable generationObserver = new Runnable() {
         @Override public void run() {
@@ -658,6 +660,9 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 ChatActivity.onFlowVideoReady(host, target);
                 reportVideoDownloadResult(videoUrl, true);
                 publishFlowDownloadProgress("Готово · MP4 сохранён в Movies/ASTRA/Flow и отправлен в чат");
+                // Return Flow to its project composer after capture so the next prompt can run
+                // in the same authenticated WebView without closing or recreating the chat.
+                main.postDelayed(FlowBrowserPanel.this::restoreFlowProjectComposer, 1800L);
             } catch (Exception e) {
                 reportVideoDownloadResult(videoUrl, false);
                 Log.e("ASTRA-FLOW-DOWNLOAD", "Direct Flow MP4 download failed media=" + mediaId, e);
@@ -994,6 +999,10 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
     // When the user returns to Flow after generation, open the newest project tile
     // automatically. The existing video bridge then downloads video.currentSrc.
     private void tryAutoOpenLatestFlowVideo() {
+        String currentProjectUrl = webView == null ? null : webView.getUrl();
+        if (currentProjectUrl != null && currentProjectUrl.contains("/project/")) {
+            flowProjectUrlBeforeAutoOpen = currentProjectUrl;
+        }
         if (webView == null || host.isFinishing() || host.isDestroyed() || autoOpenCompleted) return;
         if (++autoOpenAttempts > 20) {
             Log.w("ASTRA-FLOW-AUTOOPEN", "No ready video tile after resume; attempts=" + autoOpenAttempts);
@@ -1022,6 +1031,54 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
             } else if (autoOpenAttempts < 20) {
                 main.postDelayed(FlowBrowserPanel.this::tryAutoOpenLatestFlowVideo, 1500L);
             }
+        });
+    }
+
+
+    /**
+     * The result-card click can leave Flow on its video viewer. Restore the
+     * same project composer after the MP4 has been safely published so the
+     * next submitPrompt() sees the same controls as the first generation.
+     * This deliberately keeps the existing WebView, cookies and download bridge.
+     */
+    private void restoreFlowProjectComposer() {
+        if (webView == null || host.isFinishing() || host.isDestroyed()) return;
+        final String projectUrl = flowProjectUrlBeforeAutoOpen;
+        String inspect = "(function(){try{"
+            + "const e=Array.from(document.querySelectorAll('[role=textbox]')).find(x=>x.getAttribute('aria-label')==='Что вы хотите создать?')||document.querySelector('.ProseMirror[contenteditable=true]');"
+            + "return e?'COMPOSER_READY':'COMPOSER_MISSING';"
+            + "}catch(e){return 'CHECK_ERROR:'+String(e);}})()";
+        webView.evaluateJavascript(inspect, value -> {
+            if (webView == null || host.isFinishing() || host.isDestroyed()) return;
+            String state = value == null ? "" : value;
+            if (state.contains("COMPOSER_READY")) {
+                Log.i("ASTRA-FLOW-SESSION", "Project composer already ready for next generation");
+                return;
+            }
+            String currentUrl = webView.getUrl();
+            if (projectUrl != null && !projectUrl.isEmpty()
+                    && currentUrl != null && !currentUrl.equals(projectUrl)) {
+                Log.i("ASTRA-FLOW-SESSION", "Returning from result viewer to saved Flow project route");
+                webView.loadUrl(projectUrl);
+                return;
+            }
+            String backScript = "(function(){try{"
+                + "const buttons=Array.from(document.querySelectorAll('button,[role=button]'));"
+                + "const back=buttons.find(b=>{const v=((b.getAttribute('aria-label')||'')+' '+(b.getAttribute('title')||'')+' '+(b.innerText||'')).toLowerCase().trim();return v==='back'||v==='назад'||v.includes('go back')||v.includes('вернуться к проекту');});"
+                + "if(back){back.click();return 'BACK_BUTTON_CLICKED';}"
+                + "if(history.length>1){history.back();return 'HISTORY_BACK';}"
+                + "return 'NO_BACK_CONTROL';"
+                + "}catch(e){return 'BACK_ERROR:'+String(e);}})()";
+            webView.evaluateJavascript(backScript, result -> {
+                Log.i("ASTRA-FLOW-SESSION", "Composer restore fallback=" + result);
+                main.postDelayed(() -> {
+                    if (webView != null && !host.isFinishing() && !host.isDestroyed()) {
+                        webView.evaluateJavascript(inspect, check -> {
+                            Log.i("ASTRA-FLOW-SESSION", "Composer after restore=" + check);
+                        });
+                    }
+                }, 1200L);
+            });
         });
     }
 
