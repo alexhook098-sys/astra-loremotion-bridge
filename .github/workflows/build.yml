@@ -36,6 +36,7 @@ on:
       - feature/astra-dynamic-workspace-791
       - feature/astra-provider-menus-793
       - feature/astra-unified-dialogs-794
+      - fix/astra-flow-background-autocapture-796
 
 jobs:
   build:
