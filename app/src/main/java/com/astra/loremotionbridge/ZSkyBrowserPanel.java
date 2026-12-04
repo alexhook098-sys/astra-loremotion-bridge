@@ -135,8 +135,31 @@ public final class ZSkyBrowserPanel extends LinearLayout {
 
     public void submitPrompt(String prompt){
         if(prompt==null||prompt.trim().isEmpty()||disposed)return;
-        pendingPrompt=prompt.trim();promptInjected=false;automationAttempts=0;generationState="queued";generationStartedAt=0L;
-        if(pageLoaded)main.postDelayed(this::runPendingPrompt,300L);
+        pendingPrompt=prompt.trim();
+        promptInjected=false;
+        automationAttempts=0;
+        observerPolls=0;
+        baselineVideoCount=-1;
+        generationState="queued";
+        generationEvidence="New ZSky generation queued; previous run flags cleared";
+        generationStartedAt=0L;
+        main.removeCallbacks(generationObserver);
+        // Reset only per-generation page flags. Keep this WebView, cookies,
+        // capture bridge and any native download already in progress alive.
+        if(webView!=null){
+            String reset="(function(){try{"
+                + "window.__astraZSkyFinalResult=false;"
+                + "window.__astraZSkyDownloadButtonClicked=false;"
+                + "window.__astraZSkyNativeDownloadSince=0;"
+                + "window.__astraZSkyDownloadSeen=new Set();"
+                + "window.__astraZSkyCaptureDone=window.__astraZSkyCaptureDone||new Set();"
+                + "window.__astraZSkyCaptureBusy=window.__astraZSkyCaptureBusy||new Set();"
+                + "return 'ZSKY_RUN_FLAGS_RESET';"
+                + "}catch(e){return 'ZSKY_RESET_ERROR:'+String(e);}})()";
+            webView.evaluateJavascript(reset,value->Log.i("ASTRA-ZSKY-SESSION","Per-run flags reset="+value));
+        }
+        Log.i("ASTRA-ZSKY-SESSION","Fresh generation queued in existing authenticated WebView");
+        if(pageLoaded)main.postDelayed(this::runPendingPrompt,450L);
     }
 
     public void onHostResume(){if(webView!=null){webView.onResume();webView.resumeTimers();}}
