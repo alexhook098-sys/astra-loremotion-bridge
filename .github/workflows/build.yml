@@ -37,6 +37,7 @@ on:
       - feature/astra-provider-menus-793
       - feature/astra-unified-dialogs-794
       - fix/astra-flow-background-autocapture-796
+      - fix/astra-flow-return-after-download-803
 
 jobs:
   build:
