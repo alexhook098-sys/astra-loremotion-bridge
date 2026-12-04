@@ -42,15 +42,18 @@ public final class ZSkyBrowserPanel extends LinearLayout {
             if (disposed || webView == null || generationStartedAt == 0L
                     || host.isFinishing() || host.isDestroyed()) return;
             String js = "(function(){const t=(document.body&&document.body.innerText)||'';"
-                + "const final=/rendered on the free lane/i.test(t)&&/\\bdownload\\b/i.test(t);"
-                + "let clicked=false;if(final&&!window.__astraZSkyDownloadButtonClicked){"
-                + "const b=[...document.querySelectorAll('button,[role=button],a')].find(x=>{"
-                + "const q=((x.innerText||x.textContent||'')+' '+(x.getAttribute('aria-label')||'')).replace(/\\s+/g,' ').trim().toLowerCase();"
-                + "return q==='download'&&!x.disabled&&x.getAttribute('aria-disabled')!=='true';});"
-                + "if(b){window.__astraZSkyDownloadButtonClicked=true;window.__astraZSkyNativeDownloadSince=performance.now();b.click();clicked=true;}}"
+                + "const run=window.__astraZSkyRun||{};"
+                + "const busyNow=document.querySelectorAll('[aria-busy=true],[role=progressbar]').length>0||/(generating|rendering|processing|queued|созда(ю|ется)|генерац|обработк)/i.test(t.slice(-1800));"
+                + "if(busyNow)run.sawBusy=true;"
+                + "const b=[...document.querySelectorAll('button,[role=button],a')].find(x=>{const q=((x.innerText||x.textContent||'')+' '+(x.getAttribute('aria-label')||'')).replace(/\\s+/g,' ').trim().toLowerCase();return q==='download'&&!x.disabled&&x.getAttribute('aria-disabled')!=='true';});"
+                + "const media=[...document.querySelectorAll('video')].map(v=>v.currentSrc||v.src||'').concat([...document.querySelectorAll('a[href]')].map(a=>a.href)).filter(Boolean);"
+                + "const freshButton=!!b&&!(run.baselineButtons||[]).includes(b);"
+                + "const freshMedia=media.some(u=>!(run.baselineMedia||[]).includes(u));"
+                + "const final=/rendered on the free lane/i.test(t)&&/\\bdownload\\b/i.test(t)&&(!!run.sawBusy||freshButton||freshMedia);"
+                + "let clicked=false;if(final){window.__astraZSkyFinalResult=true;if(!window.__astraZSkyDownloadButtonClicked&&b){window.__astraZSkyDownloadButtonClicked=true;window.__astraZSkyNativeDownloadSince=performance.now();b.click();clicked=true;}}"
                 + "const since=window.__astraZSkyNativeDownloadSince||Infinity;"
                 + "const urls=final?performance.getEntriesByType('resource').filter(x=>x.startTime>=since).map(x=>x.name).filter(x=>/^https:\\/\\//i.test(x)&&/\\.mp4(?:$|[?#])/i.test(x)):[];"
-                + "return JSON.stringify({tail:t.slice(-1400),videos:document.querySelectorAll('video').length,busy:document.querySelectorAll('[aria-busy=true],[role=progressbar]').length,final,clicked,urls});})()";
+                + "return JSON.stringify({tail:t.slice(-1400),videos:document.querySelectorAll('video').length,busy:document.querySelectorAll('[aria-busy=true],[role=progressbar]').length,final,staleFinal:/rendered on the free lane/i.test(t)&&!final,clicked,urls});})()";
             webView.evaluateJavascript(js, value -> {
                 observerPolls++;
                 generationEvidence = value == null ? "" : value;
@@ -135,7 +138,11 @@ public final class ZSkyBrowserPanel extends LinearLayout {
 
     public void submitPrompt(String prompt){
         if(prompt==null||prompt.trim().isEmpty()||disposed)return;
-        pendingPrompt=prompt.trim();promptInjected=false;automationAttempts=0;generationState="queued";generationStartedAt=0L;
+        pendingPrompt=prompt.trim();promptInjected=false;automationAttempts=0;
+        generationState="queued";generationStartedAt=0L;baselineVideoCount=-1;
+        main.removeCallbacks(generationObserver);
+        if(webView!=null)webView.evaluateJavascript("(function(){window.__astraZSkyFinalResult=false;window.__astraZSkyDownloadButtonClicked=false;window.__astraZSkyNativeDownloadSince=0;window.__astraZSkyRun=null;return 'ZSKY_NEW_PROMPT_ARMED';})()",v->Log.i("ASTRA-ZSKY-SESSION","New prompt armed="+v));
+        Log.i("ASTRA-ZSKY-SESSION","New prompt queued; old result is no longer eligible for capture");
         if(pageLoaded)main.postDelayed(this::runPendingPrompt,300L);
     }
 
@@ -192,6 +199,10 @@ public final class ZSkyBrowserPanel extends LinearLayout {
                         + "||((x.innerText||x.textContent||'').trim().toLowerCase()==='generate'));"
                         + "if(!b||b.disabled||b.getAttribute('aria-disabled')==='true')return 'BUTTON_NOT_READY';"
                         + "const n=document.querySelectorAll('video').length;"
+                        + "const baselineButtons=[...document.querySelectorAll('button,[role=button],a')].filter(x=>{const q=((x.innerText||x.textContent||'')+' '+(x.getAttribute('aria-label')||'')).replace(/\\s+/g,' ').trim().toLowerCase();return q==='download';});"
+                        + "const baselineMedia=[...document.querySelectorAll('video')].map(v=>v.currentSrc||v.src||'').concat([...document.querySelectorAll('a[href]')].map(a=>a.href)).filter(Boolean);"
+                        + "window.__astraZSkyRun={startedAt:Date.now(),sawBusy:false,baselineButtons,baselineMedia};"
+                        + "window.__astraZSkyFinalResult=false;window.__astraZSkyDownloadButtonClicked=false;window.__astraZSkyNativeDownloadSince=0;"
                         + "b.click();return 'GENERATE_CLICKED:'+n;})()";
                 webView.evaluateJavascript(click, clicked -> {
                     String clickResult = clicked == null ? "" : clicked;
@@ -222,12 +233,12 @@ public final class ZSkyBrowserPanel extends LinearLayout {
             + "window.__astraZSkyCaptureDone=window.__astraZSkyCaptureDone||new Set();"
             + "window.__astraZSkyCaptureBusy=window.__astraZSkyCaptureBusy||new Set();"
             + "const roots=new WeakSet(),videos=new WeakSet();"
-            + "function finalResultVisible(){if(window.__astraZSkyFinalResult)return true;const t=(document.body&&document.body.innerText||'').toLowerCase();if(t.includes('rendered on the free lane')&&t.includes('download')){window.__astraZSkyFinalResult=true;console.info('ASTRA_ZSKY_FINAL_STAGE_CONFIRMED');return true;}return false;}"
-            + "function queueDownloadUrl(u,source){try{if(!u||!/^https:\\/\\//i.test(u))return false;const x=new URL(u,location.href);if(!/\\.mp4(?:$|[?#])/i.test(x.href))return false;if(window.__astraZSkyDownloadSeen.has(x.href))return true;window.__astraZSkyDownloadSeen.add(x.href);const ok=window.ASTRAZSkyVideo.downloadRemoteVideo(x.href,navigator.userAgent,location.href);console.info('ASTRA_ZSKY_DOWNLOAD_URL',source,ok,x.href);return !!ok;}catch(e){console.warn('ASTRA_ZSKY_DOWNLOAD_URL_ERROR',String(e));return false;}}"
+            + "function finalResultVisible(){return !!window.__astraZSkyFinalResult;}"
+            + "function queueDownloadUrl(u,source){try{if(!u||!/^https:\\/\\//i.test(u))return false;const x=new URL(u,location.href);if(!/\\.mp4(?:$|[?#])/i.test(x.href))return false;if(window.__astraZSkyDownloadSeen.has(x.href))return false;const run=window.__astraZSkyRun||{};if((run.baselineMedia||[]).includes(x.href))return false;window.__astraZSkyDownloadSeen.add(x.href);const ok=window.ASTRAZSkyVideo.downloadRemoteVideo(x.href,navigator.userAgent,location.href);console.info('ASTRA_ZSKY_DOWNLOAD_URL',source,ok,x.href);return !!ok;}catch(e){console.warn('ASTRA_ZSKY_DOWNLOAD_URL_ERROR',String(e));return false;}}"
             + "window.__astraZSkyDownloadSeen=window.__astraZSkyDownloadSeen||new Set();"
             + "function inspectDownloadResult(since){const links=[...document.querySelectorAll('a[href]')].map(a=>a.href);for(const u of links)if(queueDownloadUrl(u,'download-anchor'))return true;const entries=performance.getEntriesByType('resource').filter(e=>e.startTime>=since).map(e=>e.name);for(const u of entries)if(queueDownloadUrl(u,'post-download-resource'))return true;return false;}"
             + "if(!window.__astraZSkyDownloadClickHook){window.__astraZSkyDownloadClickHook=true;document.addEventListener('click',e=>{const b=e.target&&e.target.closest?e.target.closest('button,[role=button],a'):null;if(!b||!finalResultVisible())return;const label=((b.innerText||b.textContent||'')+' '+(b.getAttribute('aria-label')||'')).replace(/\\s+/g,' ').trim().toLowerCase();if(!/(^|\\b)download(\\b|$)/.test(label))return;const since=performance.now();console.info('ASTRA_ZSKY_DOWNLOAD_BUTTON_CLICKED');[100,350,900,1800,3200].forEach(ms=>setTimeout(()=>inspectDownloadResult(since),ms));},true);}"
-            + "if(!window.__astraZSkyAutoDownloadTimer){window.__astraZSkyAutoDownloadTimer=setInterval(()=>{if(!finalResultVisible()||window.__astraZSkyDownloadButtonClicked)return;const b=[...document.querySelectorAll('button,[role=button],a')].find(x=>{const t=((x.innerText||x.textContent||'')+' '+(x.getAttribute('aria-label')||'')).replace(/\\s+/g,' ').trim().toLowerCase();return t==='download'&&!x.disabled&&x.getAttribute('aria-disabled')!=='true';});if(b){window.__astraZSkyDownloadButtonClicked=true;console.info('ASTRA_ZSKY_AUTO_CLICK_DOWNLOAD');b.click();}},1000);}"
+            + "// Native generation observer owns automatic download clicks; no stale-result timer."
             + "async function capture(v){if(!finalResultVisible())return;let u='';try{u=v.currentSrc||v.src||'';if(!u){const q=v.querySelector('source[src]');u=q?q.src:'';}"
             + "if(!u)return;"
             + "if(window.__astraZSkyCaptureDone.has(u)||window.__astraZSkyCaptureBusy.has(u))return;"
