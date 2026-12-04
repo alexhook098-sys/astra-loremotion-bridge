@@ -1456,34 +1456,85 @@ public class ChatActivity extends Activity {
     }
 
     private void showOpenRouterSetup() {
+        Dialog dialog = new Dialog(this);
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(19), dp(18), dp(19), dp(15));
+        card.setBackground(round(Color.argb(250, 11, 16, 32), withAlpha(CYAN, 205), 19));
+        card.setElevation(dp(18));
+
+        TextView heading = label("ASTRA CONNECT · OPENROUTER", 18, WHITE, true);
+        card.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+        TextView description = label("Вставь API-ключ. Он будет сохранён на этом устройстве. По умолчанию используется маршрутизатор openrouter/free.", 13, Color.rgb(177, 188, 214), false);
+        description.setPadding(dp(2), dp(9), dp(2), dp(13));
+        card.addView(description, new LinearLayout.LayoutParams(-1, -2));
+
         EditText keyInput = new EditText(this);
         keyInput.setSingleLine(true);
         keyInput.setHint("sk-or-v1-…");
         keyInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         keyInput.setTextColor(WHITE);
         keyInput.setHintTextColor(Color.GRAY);
-        LinearLayout box = new LinearLayout(this);
-        box.setPadding(dp(20), dp(8), dp(20), 0);
-        box.addView(keyInput, new LinearLayout.LayoutParams(-1, dp(54)));
-        new AlertDialog.Builder(this)
-                .setTitle("Подключить OpenRouter")
-                .setMessage("Вставь API-ключ. Он будет сохранён зашифрованным на этом устройстве. По умолчанию используется бесплатный маршрутизатор openrouter/free.")
-                .setView(box)
-                .setPositiveButton("СОХРАНИТЬ", (dialog, which) -> {
-                    try {
-                        OpenRouterClient.saveKey(keyInput.getText().toString());
-                        updateProviderStatus();
-                        addMessage("OpenRouter подключён. Теперь можно общаться без загрузки GGUF-модели. ✦", false, true);
-                    } catch (Exception e) {
-                        modelStatus.setText("Ключ не сохранён: " + e.getMessage());
-                    }
-                })
-                .setNeutralButton("УДАЛИТЬ КЛЮЧ", (dialog, which) -> {
-                    OpenRouterClient.clearKey();
-                    updateProviderStatus();
-                })
-                .setNegativeButton("ОТМЕНА", null)
-                .show();
+        keyInput.setPadding(dp(13), dp(8), dp(13), dp(8));
+        keyInput.setBackground(round(Color.rgb(20, 27, 49), withAlpha(CYAN, 170), 13));
+        LinearLayout.LayoutParams inputParams = new LinearLayout.LayoutParams(-1, dp(54));
+        inputParams.bottomMargin = dp(14);
+        card.addView(keyInput, inputParams);
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.VERTICAL);
+        Button save = new Button(this);
+        save.setText("СОХРАНИТЬ КЛЮЧ");
+        save.setTextColor(WHITE);
+        save.setAllCaps(false);
+        save.setBackground(round(Color.rgb(54, 68, 116), withAlpha(CYAN, 220), 13));
+        Button clear = new Button(this);
+        clear.setText("УДАЛИТЬ СОХРАНЁННЫЙ КЛЮЧ");
+        clear.setTextColor(Color.rgb(211, 177, 255));
+        clear.setAllCaps(false);
+        clear.setBackground(round(Color.rgb(25, 31, 52), withAlpha(LILAC, 170), 13));
+        TextView cancel = label("ОТМЕНА", 13, CYAN, true);
+        cancel.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        cancel.setPadding(dp(8), dp(12), dp(4), dp(2));
+        actions.addView(save, new LinearLayout.LayoutParams(-1, dp(48)));
+        LinearLayout.LayoutParams clearParams = new LinearLayout.LayoutParams(-1, dp(46));
+        clearParams.topMargin = dp(8);
+        actions.addView(clear, clearParams);
+        actions.addView(cancel, new LinearLayout.LayoutParams(-1, dp(36)));
+        card.addView(actions);
+
+        save.setOnClickListener(v -> {
+            try {
+                OpenRouterClient.saveKey(keyInput.getText().toString());
+                updateProviderStatus();
+                dialog.dismiss();
+                addMessage("OpenRouter подключён. Теперь можно общаться без загрузки GGUF-модели. ✦", false, true);
+            } catch (Exception e) {
+                keyInput.setError("Не удалось сохранить ключ");
+                modelStatus.setText("Ключ не сохранён: " + e.getMessage());
+            }
+        });
+        clear.setOnClickListener(v -> {
+            OpenRouterClient.clearKey();
+            updateProviderStatus();
+            dialog.dismiss();
+            addMessage("Сохранённый ключ OpenRouter удалён.", false, true);
+        });
+        cancel.setOnClickListener(v -> dialog.dismiss());
+
+        dialog.setContentView(card);
+        dialog.setCancelable(true);
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+            dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            android.view.WindowManager.LayoutParams window = dialog.getWindow().getAttributes();
+            window.width = getResources().getDisplayMetrics().widthPixels - dp(42);
+            window.height = android.view.WindowManager.LayoutParams.WRAP_CONTENT;
+            window.gravity = Gravity.CENTER;
+            window.dimAmount = 0.76f;
+            dialog.getWindow().setAttributes(window);
+        }
     }
 
     private void launchBrowser() {
@@ -1633,26 +1684,13 @@ public class ChatActivity extends Activity {
     }
 
     private void chooseAliceImage() {
-        EditText promptInput = new EditText(this);
-        promptInput.setHint("Опиши движение для Alice");
-        promptInput.setTextColor(WHITE);
-        promptInput.setHintTextColor(Color.GRAY);
-        LinearLayout box = new LinearLayout(this);
-        box.setPadding(dp(18), dp(8), dp(18), 0);
-        box.addView(promptInput, new LinearLayout.LayoutParams(-1, dp(82)));
-        new AlertDialog.Builder(this)
-                .setTitle("ASTRA · Оживить фото через Alice")
-                .setView(box)
-                .setPositiveButton("ПРОДОЛЖИТЬ", (dialog, which) -> {
-                    String prompt = promptInput.getText().toString().trim();
-                    if (prompt.isEmpty()) { addMessage("Сначала напиши промпт для Alice.", false, true); return; }
+        showAstraPromptDialog("ALICE MEDIA · ОЖИВИТЬ ФОТО",
+                "Опиши движение для Alice…", "ПРОДОЛЖИТЬ", prompt -> {
                     addMessage("✦ ASTRA · открываю Alice и подготавливаю промпт…", false, true);
                     ensureAliceWorker();
                     if (aliceBrowserPanel != null) aliceBrowserPanel.startAutomaticAnimation(prompt);
                     else addMessage("Не удалось открыть Alice Media.", false, true);
-                })
-                .setNegativeButton("ОТМЕНА", null)
-                .show();
+                });
     }
 
     private void chooseAliceGalleryPhotoForPendingChooser() {
@@ -1699,60 +1737,100 @@ public class ChatActivity extends Activity {
     }
 
     private void showAliceImagePrompt(Uri image, boolean pendingChooser) {
-        EditText promptInput = new EditText(this);
-        promptInput.setHint("Опиши движение для Alice");
-        promptInput.setTextColor(WHITE);
-        promptInput.setHintTextColor(Color.GRAY);
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(18), dp(8), dp(18), 0);
+        Dialog dialog = new Dialog(this);
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(18), dp(17), dp(18), dp(14));
+        card.setBackground(round(Color.argb(250, 11, 16, 32), withAlpha(LILAC, 205), 19));
+        card.setElevation(dp(18));
+
+        TextView heading = label("ALICE MEDIA · ОЖИВИТЬ ФОТО", 18, WHITE, true);
+        heading.setPadding(dp(2), dp(1), dp(2), dp(11));
+        card.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+
         ImageView preview = new ImageView(this);
         preview.setImageURI(image);
         preview.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        preview.setBackground(round(Color.rgb(29, 34, 58), LILAC, 16));
+        preview.setBackground(round(Color.rgb(29, 34, 58), LILAC, 14));
         preview.setClipToOutline(true);
-        box.addView(preview, new LinearLayout.LayoutParams(-1, dp(150)));
+        LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(-1, dp(154));
+        previewParams.bottomMargin = dp(10);
+        card.addView(preview, previewParams);
+
         TextView selectedLabel = label("✦  ФОТО ВЫБРАНО · ASTRA GALLERY", 11, CYAN, true);
-        selectedLabel.setPadding(dp(2), dp(8), dp(2), dp(5));
-        box.addView(selectedLabel, new LinearLayout.LayoutParams(-1, -2));
-        box.addView(promptInput, new LinearLayout.LayoutParams(-1, dp(76)));
-        AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("ASTRA · Оживить картину")
-                .setView(box)
-                .setPositiveButton("ЗАПУСТИТЬ", (d, which) -> {
-                    String prompt = promptInput.getText().toString().trim();
-                    if (prompt.isEmpty()) {
-                        addMessage("Напиши описание движения для Alice.", false, true);
-                        if (pendingChooser && aliceBrowserPanel != null) {
-                            aliceBrowserPanel.cancelPendingFileChooser();
-                        }
-                        return;
-                    }
-                    addMessage("✦ ASTRA · передаю картину и промпт в Alice…", false, true);
-                    if (pendingChooser) {
-                        if (aliceBrowserPanel != null) {
-                            aliceBrowserPanel.provideFileToAlice(image, prompt);
-                        } else {
-                            addMessage("Alice больше не подключена. Открой её заново и повтори выбор.", false, true);
-                        }
-                    } else {
-                        ensureAliceWorker();
-                        if (aliceBrowserPanel != null) aliceBrowserPanel.submitImageAndPrompt(image, prompt);
-                    }
-                })
-                .setNegativeButton("ОТМЕНА", (d, which) -> {
-                    if (pendingChooser && aliceBrowserPanel != null) {
-                        aliceBrowserPanel.cancelPendingFileChooser();
-                    }
-                })
-                .create();
-        dialog.setOnCancelListener(d -> {
-            if (pendingChooser && aliceBrowserPanel != null) {
-                aliceBrowserPanel.cancelPendingFileChooser();
+        selectedLabel.setPadding(dp(2), 0, dp(2), dp(8));
+        card.addView(selectedLabel, new LinearLayout.LayoutParams(-1, -2));
+
+        EditText promptInput = new EditText(this);
+        promptInput.setHint("Опиши движение для Alice…");
+        promptInput.setTextColor(WHITE);
+        promptInput.setHintTextColor(Color.GRAY);
+        promptInput.setGravity(Gravity.TOP | Gravity.LEFT);
+        promptInput.setMinLines(2);
+        promptInput.setMaxLines(4);
+        promptInput.setPadding(dp(12), dp(10), dp(12), dp(10));
+        promptInput.setBackground(round(Color.rgb(20, 27, 49), withAlpha(CYAN, 160), 12));
+        LinearLayout.LayoutParams promptParams = new LinearLayout.LayoutParams(-1, dp(88));
+        promptParams.bottomMargin = dp(12);
+        card.addView(promptInput, promptParams);
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        Button cancel = new Button(this);
+        cancel.setText("ОТМЕНА");
+        cancel.setTextColor(Color.rgb(190, 198, 220));
+        cancel.setAllCaps(false);
+        cancel.setBackground(round(Color.rgb(25, 31, 52), withAlpha(LILAC, 100), 12));
+        Button launch = new Button(this);
+        launch.setText("ЗАПУСТИТЬ");
+        launch.setTextColor(WHITE);
+        launch.setAllCaps(false);
+        launch.setBackground(round(Color.rgb(73, 57, 126), withAlpha(LILAC, 230), 12));
+        LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, dp(47), 1f);
+        left.rightMargin = dp(6);
+        actions.addView(cancel, left);
+        LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, dp(47), 1f);
+        right.leftMargin = dp(6);
+        actions.addView(launch, right);
+        card.addView(actions);
+
+        Runnable cancelPending = () -> {
+            if (pendingChooser && aliceBrowserPanel != null) aliceBrowserPanel.cancelPendingFileChooser();
+        };
+        cancel.setOnClickListener(v -> { dialog.dismiss(); cancelPending.run(); });
+        launch.setOnClickListener(v -> {
+            String prompt = promptInput.getText().toString().trim();
+            if (prompt.isEmpty()) {
+                promptInput.setError("Напиши описание движения");
+                return;
+            }
+            dialog.dismiss();
+            addMessage("✦ ASTRA · передаю картину и промпт в Alice…", false, true);
+            if (pendingChooser) {
+                if (aliceBrowserPanel != null) aliceBrowserPanel.provideFileToAlice(image, prompt);
+                else addMessage("Alice больше не подключена. Открой её заново и повтори выбор.", false, true);
+            } else {
+                ensureAliceWorker();
+                if (aliceBrowserPanel != null) aliceBrowserPanel.submitImageAndPrompt(image, prompt);
             }
         });
+
+        dialog.setOnCancelListener(d -> cancelPending.run());
+        dialog.setContentView(card);
+        dialog.setCancelable(true);
         dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+            dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            android.view.WindowManager.LayoutParams window = dialog.getWindow().getAttributes();
+            window.width = getResources().getDisplayMetrics().widthPixels - dp(42);
+            window.height = android.view.WindowManager.LayoutParams.WRAP_CONTENT;
+            window.gravity = Gravity.CENTER;
+            window.dimAmount = 0.76f;
+            dialog.getWindow().setAttributes(window);
+        }
     }
+
     public void requestAliceGalleryForPendingChooser() {
         runOnUiThread(() -> {
             // Repeated WebView callbacks must not append duplicate Gallery cards.
