@@ -40,6 +40,8 @@ public final class FlowBrowserPanel extends LinearLayout {
     private WebView webView;
     private FlowVideoCaptureBridge videoCaptureBridge;
     private final Set<String> directDownloads = Collections.synchronizedSet(new HashSet<>());
+    private final Set<String> successfulDownloads = Collections.synchronizedSet(new HashSet<>());
+    private volatile long lastSuccessfulFlowDownloadAt = 0L;
     private final ExecutorService flowDownloadExecutor = Executors.newSingleThreadExecutor();
     private PowerManager.WakeLock flowWakeLock;
     private TextView status;
@@ -68,12 +70,9 @@ public final class FlowBrowserPanel extends LinearLayout {
         @Override public void run() {
             if (webView == null || host.isFinishing() || host.isDestroyed()
                     || generationStartedAt == 0L) return;
-            String script = "(function(){try{const t=(document.body&&document.body.innerText)||'';"
-                + "const videos=[...document.querySelectorAll('video')].filter(x=>x.getBoundingClientRect().width>0).length;"
-                + "const busy=document.querySelectorAll('[aria-busy=true],[role=progressbar]').length;"
-                + "const tiles=document.querySelectorAll('flow-grid-tile-container flow-video-tile').length;"
-                + "const baseline=Number.isFinite(window.__astraFlowBaselineTiles)?window.__astraFlowBaselineTiles:-1;"
-                + "return {tail:t.slice(-1400),videos:videos,busy:busy,tiles:tiles,baseline:baseline};"
+            String script = "(function(){try{const roots=[],seen=new Set();function collect(r){if(!r||seen.has(r))return;seen.add(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)collect(f.contentDocument);}catch(e){}});}catch(e){}}collect(document);"
+                + "const t=(document.body&&document.body.innerText)||'';let videos=0,busy=0,tiles=0;roots.forEach(r=>{try{videos+=Array.from(r.querySelectorAll('video')).filter(x=>x.getBoundingClientRect().width>0).length;busy+=r.querySelectorAll('[aria-busy=true],[role=progressbar]').length;tiles+=r.querySelectorAll('flow-grid-tile-container flow-video-tile,flow-video-tile').length;}catch(e){}});"
+                + "const baseline=Number.isFinite(window.__astraFlowBaselineTiles)?window.__astraFlowBaselineTiles:-1;return {tail:t.slice(-1400),videos:videos,busy:busy,tiles:tiles,baseline:baseline,roots:roots.length};"
                 + "}catch(e){return {error:String(e)};}})()";
             webView.evaluateJavascript(script, value -> {
                 generationObserverPolls++;
@@ -416,7 +415,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 + "const b=Array.from(document.querySelectorAll('button,[role=button]')).find(x=>x.getAttribute('aria-label')==='Начать генерацию');"
                 + "if(!b)return 'GENERATE_BUTTON_NOT_FOUND';"
                 + "if(b.disabled||b.getAttribute('aria-disabled')==='true')return 'GENERATE_BUTTON_DISABLED';"
-                + "window.__astraFlowBaselineTiles=document.querySelectorAll('flow-grid-tile-container flow-video-tile').length;"
+                + "const roots=[],seen=new Set();function collect(r){if(!r||seen.has(r))return;seen.add(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)collect(f.contentDocument);}catch(e){}});}catch(e){}}collect(document);window.__astraFlowBaselineTiles=roots.reduce((n,r)=>{try{return n+r.querySelectorAll('flow-grid-tile-container flow-video-tile,flow-video-tile').length;}catch(e){return n;}},0);
                 + "b.click();return 'GENERATE_CLICKED';"
                 + "}catch(e){return 'ERROR:'+e.message;}})()";
         }
@@ -469,7 +468,8 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         // Never log or persist the temporary signature/query string.
         @JavascriptInterface
         public void reportNetworkCandidate(String videoUrl, String source) {
-            if (videoUrl == null || videoUrl.length() > 8192) return;
+            if (videoUrl == null || videoUrl.length() > 8192 || successfulDownloads.contains(videoUrl)
+                    || directDownloads.contains(videoUrl)) return;
             try {
                 Uri parsed = Uri.parse(videoUrl);
                 if (!"https".equalsIgnoreCase(parsed.getScheme())
@@ -504,7 +504,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                     publishFlowDownloadProgress("Ошибка: Flow не выдал прямую ссылку на MP4");
                     return false;
                 }
-                if (!directDownloads.add(mediaId)) return true;
+                if (successfulDownloads.contains(mediaId) || !directDownloads.add(mediaId)) return true;
                 publishFlowDownloadProgress("Прямая ссылка получена. Подключаюсь к видеохранилищу…");
                 flowDownloadExecutor.execute(() -> downloadSignedFlowVideo(videoUrl, mediaId, title));
                 return true;
@@ -540,7 +540,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
             } catch (Exception e) {
                 return false;
             }
-            if (!directDownloads.add(videoUrl)) return true;
+            if (successfulDownloads.contains(videoUrl) || !directDownloads.add(videoUrl)) return true;
             flowDownloadExecutor.execute(() -> downloadSignedFlowVideo(videoUrl, videoUrl,
                     "flow_" + System.currentTimeMillis() + ".mp4"));
             return true;
@@ -574,8 +574,16 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                     connection.setRequestProperty("User-Agent", flowUserAgent);
                 connection.setRequestProperty("Referer", "https://flow.google.com/");
                 int code = connection.getResponseCode();
-                if (code == 401 || code == 403)
-                    throw new java.io.IOException("CDN отклонил подписанную ссылку (HTTP " + code + "). Запроси новую ссылку и повтори");
+                if (code == 401 || code == 403) {
+                    long sinceSuccess = System.currentTimeMillis() - lastSuccessfulFlowDownloadAt;
+                    if (lastSuccessfulFlowDownloadAt > 0L && sinceSuccess >= 0L && sinceSuccess < 120000L) {
+                        successfulDownloads.add(mediaId);
+                        Log.w("ASTRA-FLOW-DOWNLOAD", "Ignoring expired duplicate Flow URL after a valid MP4 was already saved");
+                        reportVideoDownloadResult(videoUrl, true);
+                        return;
+                    }
+                    throw new java.io.IOException("CDN отклонил подписанную ссылку (HTTP " + code + "). Запрашиваю актуальную ссылку Flow");
+                }
                 if (code != HttpURLConnection.HTTP_OK && code != HttpURLConnection.HTTP_PARTIAL)
                     throw new java.io.IOException("Видеохранилище Flow вернуло HTTP " + code);
                 String mime = connection.getContentType();
@@ -641,6 +649,8 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                         throw new java.io.IOException("MediaStore publish failed");
                 }
                 published = true;
+                successfulDownloads.add(mediaId);
+                lastSuccessfulFlowDownloadAt = System.currentTimeMillis();
                 Log.i("ASTRA-FLOW-DOWNLOAD", "Direct MP4 saved: " + target + " bytes=" + written);
                 ChatActivity.onFlowVideoReady(host, target);
                 reportVideoDownloadResult(videoUrl, true);
@@ -840,7 +850,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
             + "root.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)scanRoot(n.shadowRoot);});"
             + "root.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)scanRoot(f.contentDocument);}catch(e){}});"
             + "}catch(e){console.warn('ASTRA_FLOW_SCAN_ROOT:'+e);}}"
-            + "window.__astraFlowVideoScan=function(){scanRoot(document);try{performance.getEntriesByType('resource').forEach(e=>{const u=e.name||'';if(u.startsWith('https://flow-content.google/video/'))window.ASTRAFlowVideo.reportNetworkCandidate(u,'performance-resource');});}catch(e){}};"
+            + "window.__astraFlowVideoScan=function(){scanRoot(document);try{performance.getEntriesByType('resource').forEach(e=>{const u=e.name||'';if(u.startsWith('https://flow-content.google/video/')&&!window.__astraFlowCaptureDone.has(u)&&!window.__astraFlowCaptureBusy.has(u)){window.__astraFlowCaptureBusy.add(u);window.ASTRAFlowVideo.reportNetworkCandidate(u,'performance-resource');}});}catch(e){}};"
             + "window.__astraFlowVideoDownloadResult=function(u,ok){if(!u)return;if(window.__astraFlowCaptureBusy)window.__astraFlowCaptureBusy.delete(u);"
             + "if(ok)window.__astraFlowCaptureDone.add(u);else console.warn('ASTRA_FLOW_DIRECT_DOWNLOAD_FAILED; retrying');};"
             + "window.__astraFlowVideoScan();setInterval(window.__astraFlowVideoScan,2500);"
@@ -856,6 +866,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         backgroundRequested = true;
         generationState = "queued";
         generationStartedAt = 0L;
+        lastSuccessfulFlowDownloadAt = 0L;
         autoOpenAttempts = 0;
         autoOpenCompleted = false;
         baselineFlowTileCount = -1;
@@ -976,14 +987,13 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
             Log.w("ASTRA-FLOW-AUTOOPEN", "No ready video tile after resume; attempts=" + autoOpenAttempts);
             return;
         }
-        String js = "(function(){try{"
-            + "if(!location.href.includes('/project/'))return 'NOT_PROJECT';"
-            + "const v=document.querySelector('video');"
-            + "if(v&&(v.currentSrc||v.src)){return 'ALREADY_OPEN';}"
-            + "const t=document.querySelector('flow-grid-tile-container flow-video-tile');"
-            + "if(!t)return 'NO_CARD';"
-            + "t.click();return 'OPENED';"
-            + "}catch(e){return 'ERROR:'+String(e);}})()";
+        String js = "(function(){try{if(!location.href.includes('/project/'))return 'NOT_PROJECT';"
+            + "if(window.__astraFlowCardOpenPending)return 'CLICK_PENDING';const roots=[],seen=new Set();"
+            + "function collect(r){if(!r||seen.has(r))return;seen.add(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)collect(f.contentDocument);}catch(e){}});}catch(e){}}collect(document);"
+            + "const cards=[];roots.forEach(r=>{try{r.querySelectorAll('flow-grid-tile-container flow-video-tile,flow-video-tile').forEach(t=>{const b=t.getBoundingClientRect(),s=getComputedStyle(t);if(b.width>0&&b.height>0&&s.display!=='none'&&s.visibility!=='hidden')cards.push(t);});}catch(e){}});"
+            + "if(!cards.length)return 'NO_CARD';const t=cards[0],target=t.closest('button,[role=button]')||t;window.__astraFlowCardOpenPending=true;"
+            + "target.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,view:window}));return 'OPENED:'+cards.length;"
+            + "}catch(e){window.__astraFlowCardOpenPending=false;return 'ERROR:'+String(e);}})()";
         webView.evaluateJavascript(js, value -> {
             String result = value == null ? "" : value;
             Log.i("ASTRA-FLOW-AUTOOPEN", "attempt=" + autoOpenAttempts + " result=" + result);
@@ -997,7 +1007,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 }, 1200L);
             } else if (result.contains("NOT_PROJECT")) {
                 Log.w("ASTRA-FLOW-AUTOOPEN", "Current page is not the Flow project grid");
-            } else if (autoOpenAttempts < 8) {
+            } else if (autoOpenAttempts < 20) {
                 main.postDelayed(FlowBrowserPanel.this::tryAutoOpenLatestFlowVideo, 1500L);
             }
         });
