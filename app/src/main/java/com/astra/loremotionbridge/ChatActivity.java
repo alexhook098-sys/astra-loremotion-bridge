@@ -1566,7 +1566,7 @@ public class ChatActivity extends Activity {
         if (flowPrompt != null && !flowPrompt.isEmpty()) {
             addMessage(value, true, true);
             input.setText("");
-            addMessage("✦ ASTRA · передаю запрос в Google Flow в фоне…", false, true);
+            addMessage("✦ ASTRA · создаю видео через Google Flow: " + flowPrompt, false, true);
             startFlowGeneration(flowPrompt);
             modelStatus.setText("● ASTRA · GOOGLE FLOW РАБОТАЕТ В ФОНЕ");
             return;
@@ -1618,7 +1618,6 @@ public class ChatActivity extends Activity {
 
     private void startFlowGeneration(String prompt) {
         if (prompt == null || prompt.trim().isEmpty() || isFinishing()) return;
-        addMessage("✦ ASTRA · создаю видео: " + prompt.trim(), false, true);
         if (flowBrowserPanel == null) {
             flowBrowserPanel = new FlowBrowserPanel(this, prompt.trim());
             if (workerHost != null) workerHost.addView(flowBrowserPanel,
