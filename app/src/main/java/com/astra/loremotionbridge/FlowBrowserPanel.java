@@ -416,18 +416,20 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 + "const b=Array.from(document.querySelectorAll('button,[role=button]')).find(x=>x.getAttribute('aria-label')==='Начать генерацию');"
                 + "if(!b)return 'GENERATE_BUTTON_NOT_FOUND';"
                 + "if(b.disabled||b.getAttribute('aria-disabled')==='true')return 'GENERATE_BUTTON_DISABLED';"
-                + "const roots=[],seen=new Set();function collect(r){if(!r||seen.has(r))return;seen.add(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)collect(f.contentDocument);}catch(e){}});}catch(e){}}collect(document);window.__astraFlowBaselineTiles=roots.reduce((n,r)=>{try{return n+r.querySelectorAll('flow-grid-tile-container flow-video-tile,flow-video-tile').length;}catch(e){return n;}},0);"
+                + "const roots=[],seen=new Set();function collect(r){if(!r||seen.has(r))return;seen.add(r);roots.push(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)collect(f.contentDocument);}catch(e){}});}catch(e){}}collect(document);window.__astraFlowBaselineTiles=roots.reduce((n,r)=>{try{return n+r.querySelectorAll('flow-grid-tile-container flow-video-tile,flow-video-tile').length;}catch(e){return n;}},0);"
                 + "b.click();return 'GENERATE_CLICKED';"
                 + "}catch(e){return 'ERROR:'+e.message;}})()";
         }
         return "(function(p){try{"
-            + "const e=Array.from(document.querySelectorAll('[role=textbox]')).find(x=>x.getAttribute('aria-label')==='Что вы хотите создать?')||document.querySelector('.ProseMirror[contenteditable=true]');"
+            + "const e=Array.from(document.querySelectorAll('[role=textbox],textarea,input,[contenteditable=true]')).find(x=>x.getAttribute('aria-label')==='Что вы хотите создать?'||x.getAttribute('placeholder')==='Что вы хотите создать?')||document.querySelector('.ProseMirror[contenteditable=true]');"
             + "if(!e)return 'PROMPT_FIELD_NOT_FOUND';"
-            + "e.focus();const setter=Object.getOwnPropertyDescriptor(HTMLElement.prototype,'innerText')?.set;"
-            + "if(setter)setter.call(e,p);else e.innerText=p;"
+            + "e.focus();"
+            + "if(e.isContentEditable){try{document.execCommand('selectAll',false,null);document.execCommand('insertText',false,p);}catch(x){}if((e.innerText||'').trim()!==p){e.textContent=p;}}"
+            + "else{const proto=e.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;const d=Object.getOwnPropertyDescriptor(proto,'value');if(d&&d.set)d.set.call(e,p);else e.value=p;}"
+            + "e.dispatchEvent(new InputEvent('beforeinput',{bubbles:true,inputType:'insertText',data:p}));"
             + "e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:p}));"
             + "e.dispatchEvent(new Event('change',{bubbles:true}));"
-            + "return 'FIELD_SET';"
+            + "return 'FIELD_SET:'+((e.innerText||e.value||'').trim().length);"
             + "}catch(e){return 'ERROR:'+e.message;}})(" + quoted + ")";
     }
 
@@ -877,12 +879,22 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         automationAttempts = 0;
         backgroundRequested = true;
         generationState = "queued";
+        generationEvidence = "New generation queued; previous run state cleared";
         generationStartedAt = 0L;
+        generationObserverPolls = 0;
         lastSuccessfulFlowDownloadAt = 0L;
         autoOpenAttempts = 0;
         autoOpenCompleted = false;
         baselineFlowTileCount = -1;
-        if (pageLoaded) main.postDelayed(FlowBrowserPanel.this::attemptFlowAutomation, 500L);
+        main.removeCallbacks(generationObserver);
+        if (webView != null) {
+            webView.evaluateJavascript(
+                    "window.__astraFlowBaselineTiles=-1;window.__astraFlowCardOpenPending=false;"
+                    + "window.__astraFlowRpcBusy=false;window.__astraFlowVideoScan&&window.__astraFlowVideoScan();'ASTRA_FLOW_RUN_RESET'",
+                    value -> Log.i("ASTRA-FLOW-AUTO", "Previous run state reset=" + value));
+        }
+        Log.i("ASTRA-FLOW-AUTO", "Fresh Flow run queued; pageLoaded=" + pageLoaded);
+        if (pageLoaded) main.postDelayed(FlowBrowserPanel.this::attemptFlowAutomation, 650L);
     }
 
     public void openUrl(String url) {
