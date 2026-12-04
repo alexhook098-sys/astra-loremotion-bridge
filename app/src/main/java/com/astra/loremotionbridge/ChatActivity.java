@@ -206,25 +206,14 @@ public class ChatActivity extends Activity {
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView mark = label("✦", 27, CYAN, true);
+        TextView mark = label("✦", 29, CYAN, true);
         mark.setGravity(Gravity.CENTER);
         mark.setBackground(round(Color.rgb(54, 43, 83), LILAC, 16));
+        mark.setOnClickListener(v -> showAstraNavigationDrawer());
+        mark.setContentDescription("Открыть меню ASTRA");
         header.addView(mark, new LinearLayout.LayoutParams(dp(48), dp(48)));
         TextView headerSpacer = label("", 10, WHITE, false);
         header.addView(headerSpacer, new LinearLayout.LayoutParams(0, 1, 1));
-        Button studio = smallButton("✦ STUDIO", LILAC);
-        studio.setOnClickListener(v -> showStudioPanel());
-        LinearLayout.LayoutParams studioParams = new LinearLayout.LayoutParams(dp(72), dp(42));
-        studioParams.rightMargin = dp(5);
-        header.addView(studio, studioParams);
-        Button other = smallButton("✧ ТЕМА", LILAC);
-        other.setOnClickListener(v -> showAppearanceMenu());
-        LinearLayout.LayoutParams otherParams = new LinearLayout.LayoutParams(dp(72), dp(42));
-        otherParams.rightMargin = dp(5);
-        header.addView(other, otherParams);
-        Button connect = smallButton("◈ СЕРВИСЫ", CYAN);
-        connect.setOnClickListener(v -> showConnectPanel());
-        header.addView(connect, new LinearLayout.LayoutParams(dp(86), dp(42)));
         root.addView(header);
 
 
@@ -259,7 +248,7 @@ public class ChatActivity extends Activity {
 
         LinearLayout composer = new LinearLayout(this);
         composer.setGravity(Gravity.CENTER_VERTICAL);
-        composer.setPadding(dp(13), dp(5), dp(6), dp(5));
+        composer.setPadding(dp(9), dp(5), dp(6), dp(5));
         composer.setBackground(round(PANEL, Color.rgb(56, 67, 98), 25));
         Button plus = composerActionButton("＋", LILAC, Color.rgb(119, 73, 190));
         plus.setOnClickListener(v -> showComposerPlusMenu());
@@ -306,6 +295,79 @@ public class ChatActivity extends Activity {
 
     private static int withAlpha(int color, int alpha) {
         return (color & 0x00FFFFFF) | ((alpha & 0xFF) << 24);
+    }
+
+    private void showAstraNavigationDrawer() {
+        Dialog drawer = new Dialog(this);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(19), dp(22), dp(16), dp(18));
+        panel.setBackground(round(Color.argb(252, 12, 17, 34), withAlpha(LILAC, 210), 0));
+        panel.setElevation(dp(20));
+
+        TextView brand = label("✦  ASTRA", 21, WHITE, true);
+        brand.setPadding(dp(3), dp(5), 0, dp(4));
+        panel.addView(brand, new LinearLayout.LayoutParams(-1, -2));
+        TextView subtitle = label("ПРОСТРАНСТВО УПРАВЛЕНИЯ", 10, CYAN, true);
+        subtitle.setPadding(dp(4), 0, 0, dp(20));
+        panel.addView(subtitle, new LinearLayout.LayoutParams(-1, -2));
+
+        View divider = new View(this);
+        divider.setBackgroundColor(withAlpha(CYAN, 90));
+        LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(-1, dp(1));
+        dividerParams.bottomMargin = dp(15);
+        panel.addView(divider, dividerParams);
+
+        addNavigationDrawerItem(panel, "✦   STUDIO", "Творческие инструменты и рабочее пространство", LILAC,
+                () -> { drawer.dismiss(); showStudioPanel(); });
+        addNavigationDrawerItem(panel, "✧   ТЕМА", "Оформление и цвета интерфейса", LILAC,
+                () -> { drawer.dismiss(); showAppearanceMenu(); });
+        addNavigationDrawerItem(panel, "◈   СЕРВИСЫ", "Подключения, аккаунты и Browser Bridge", CYAN,
+                () -> { drawer.dismiss(); showConnectPanel(); });
+
+        View spacer = new View(this);
+        panel.addView(spacer, new LinearLayout.LayoutParams(1, 0, 1));
+        TextView close = label("×   ЗАКРЫТЬ", 13, CYAN, true);
+        close.setGravity(Gravity.CENTER_VERTICAL);
+        close.setPadding(dp(4), dp(14), 0, dp(4));
+        panel.addView(close, new LinearLayout.LayoutParams(-1, dp(46)));
+        close.setOnClickListener(v -> drawer.dismiss());
+
+        drawer.setContentView(panel);
+        drawer.setCancelable(true);
+        drawer.show();
+        if (drawer.getWindow() != null) {
+            android.view.Window window = drawer.getWindow();
+            window.setBackgroundDrawableResource(android.R.color.transparent);
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            android.view.WindowManager.LayoutParams params = window.getAttributes();
+            params.width = dp(286);
+            params.height = ViewGroup.LayoutParams.MATCH_PARENT;
+            params.gravity = Gravity.LEFT | Gravity.TOP;
+            params.dimAmount = 0.58f;
+            window.setAttributes(params);
+            window.setWindowAnimations(android.R.style.Animation_Dialog);
+        }
+    }
+
+    private void addNavigationDrawerItem(LinearLayout parent, String title, String description,
+                                         int accent, Runnable action) {
+        LinearLayout item = new LinearLayout(this);
+        item.setOrientation(LinearLayout.VERTICAL);
+        item.setGravity(Gravity.CENTER_VERTICAL);
+        item.setPadding(dp(14), dp(12), dp(10), dp(12));
+        item.setBackground(round(Color.rgb(25, 34, 60), withAlpha(accent, 190), 15));
+        TextView heading = label(title, 15, accent, true);
+        item.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+        TextView detail = label(description, 11, Color.rgb(177, 191, 218), false);
+        detail.setPadding(0, dp(5), 0, 0);
+        item.addView(detail, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams itemParams = new LinearLayout.LayoutParams(-1, -2);
+        itemParams.bottomMargin = dp(11);
+        parent.addView(item, itemParams);
+        item.setOnClickListener(v -> action.run());
+        item.setClickable(true);
+        item.setFocusable(true);
     }
 
     private void showAstraMenu(String title, String[] entries, MenuAction action) {
