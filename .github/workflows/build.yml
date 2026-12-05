@@ -41,6 +41,7 @@ on:
       - feature/astra-star-drawer-plus-align-806
       - fix/astra-zsky-session-restart-plus-align-807
       - fix/astra-zsky-identical-prompt-rearm-808
+      - fix/astra-alice-return-after-generation-812
 
 jobs:
   build:
