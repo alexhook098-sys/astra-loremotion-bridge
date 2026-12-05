@@ -707,6 +707,10 @@ public class AstraAccessibilityService extends AccessibilityService {
         }
     }
 
+    public static void reportShareReceived(boolean hasText) {
+        lastQueuedActionResult = "{\\"ok\\":true,\\"status\\":\\"action_send_received_by_chat\\",\\"has_text\\":" + hasText + "}";
+    }
+
     public static String queuedActionStatus() { return lastQueuedActionResult; }
 
     public static String dumpForPackage(String packageName) {
