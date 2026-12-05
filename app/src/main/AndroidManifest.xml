@@ -39,11 +39,11 @@
         <activity android:name=".RadioActivity" android:exported="false" />
         <activity android:name=".AliceMediaActivity" android:exported="false"
             android:launchMode="singleTask" android:taskAffinity="com.astra.loremotionbridge.alice"
-            android:excludeFromRecents="false" android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize"
+            android:excludeFromRecents="true" android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize"
             android:hardwareAccelerated="true" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".PerchanceBrowserActivity" android:exported="false"
             android:launchMode="singleTask" android:taskAffinity="com.astra.loremotionbridge.perchance"
-            android:excludeFromRecents="false" android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize"
+            android:excludeFromRecents="true" android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize"
             android:hardwareAccelerated="true" android:windowSoftInputMode="adjustResize" />
 
         <activity
@@ -90,7 +90,7 @@
             android:exported="false"
             android:launchMode="singleTask"
             android:taskAffinity="com.astra.loremotionbridge.flow"
-            android:excludeFromRecents="false"
+            android:excludeFromRecents="true"
             android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize"
             android:hardwareAccelerated="true"
             android:windowSoftInputMode="adjustResize" />
@@ -100,7 +100,7 @@
             android:exported="false"
             android:launchMode="singleTask"
             android:taskAffinity="com.astra.loremotionbridge.zsky"
-            android:excludeFromRecents="false"
+            android:excludeFromRecents="true"
             android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize"
             android:hardwareAccelerated="true"
             android:windowSoftInputMode="adjustResize" />
