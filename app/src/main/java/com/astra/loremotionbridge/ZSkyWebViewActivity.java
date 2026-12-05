@@ -174,12 +174,22 @@ public final class ZSkyWebViewActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(0xFF080B18);
+        LinearLayout toolbar = new LinearLayout(this);
+        toolbar.setOrientation(LinearLayout.HORIZONTAL);
+        toolbar.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        toolbar.setPadding(10, 2, 10, 2);
+        Button backToChat = new Button(this);
+        backToChat.setText("‹ В ЧАТ");
+        backToChat.setAllCaps(false);
+        backToChat.setOnClickListener(v -> minimizeStudio());
+        toolbar.addView(backToChat, new LinearLayout.LayoutParams(-2, -2));
         status = new TextView(this);
         status.setTextColor(0xFFE5C7FF);
         status.setTextSize(12);
-        status.setPadding(18, 12, 18, 12);
+        status.setPadding(12, 8, 8, 8);
         status.setText("ASTRA ZSky: открываю студию…");
-        root.addView(status, new LinearLayout.LayoutParams(-1, -2));
+        toolbar.addView(status, new LinearLayout.LayoutParams(0, -2, 1f));
+        root.addView(toolbar, new LinearLayout.LayoutParams(-1, -2));
 
         webView = new WebView(this);
         videoCaptureBridge = new ZSkyVideoCaptureBridge(this);
