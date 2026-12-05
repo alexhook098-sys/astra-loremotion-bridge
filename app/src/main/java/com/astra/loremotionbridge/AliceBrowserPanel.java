@@ -69,6 +69,7 @@ public final class AliceBrowserPanel extends LinearLayout {
     // Serialize upload startup and prompt continuation across asynchronous picker callbacks.
     private boolean uploadControlRequested;
     private boolean photoMenuTapStarted;
+    private int photoMenuSearchAttempts;
     private boolean promptContinuationStarted;
 
     private final Runnable monitor = new Runnable() {
@@ -292,6 +293,7 @@ public final class AliceBrowserPanel extends LinearLayout {
         automationUploadStarted = true;
         uploadControlRequested = false;
         photoMenuTapStarted = false;
+        photoMenuSearchAttempts = 0;
         promptContinuationStarted = false;
         progress("Готовлю Alice: сначала загружаю фотографию…");
         if (!pageLoaded || webView == null) { progress("Жду загрузки Alice…"); return; }
@@ -435,11 +437,23 @@ public final class AliceBrowserPanel extends LinearLayout {
                             : parsed instanceof JSONObject ? (JSONObject) parsed : null;
                 } catch (Exception e) { Log.w(TAG, "Alice Photo target parse failed: " + raw, e); }
                 if (found == null || !found.optBoolean("ok", false)) {
-                    Log.w(TAG, "Alice Photo DOM target not found; checking whether the photo is already attached: " + raw);
-                    progress("Пункт меню Alice не найден. Проверяю, не прикрепилось ли фото уже…");
-                    main.postDelayed(() -> continueIfPhotoAlreadyAttached(), 900L);
+                    photoMenuSearchAttempts++;
+                    Log.w(TAG, "Alice Photo DOM target not found; attempt="
+                            + photoMenuSearchAttempts + " details=" + raw);
+                    if (photoMenuSearchAttempts < 12 && automationUploadStarted
+                            && queuedAutomationImage != null) {
+                        // Alice's source sheet animates in after the upload button is tapped.
+                        // Keep looking while it becomes visible instead of abandoning the tap
+                        // after a single 180 ms DOM snapshot.
+                        photoMenuTapStarted = false;
+                        main.postDelayed(() -> clickPhotoMenuOption(), 400L);
+                    } else {
+                        progress("Пункт «Фото» не появился в меню Alice. Проверяю прикрепление изображения…");
+                        main.postDelayed(() -> continueIfPhotoAlreadyAttached(), 900L);
+                    }
                     return;
                 }
+                photoMenuSearchAttempts = 0;
                 int width=webView.getWidth(), height=webView.getHeight();
                 double vw=found.optDouble("vw",0), vh=found.optDouble("vh",0);
                 if(width<=0||height<=0||vw<=0||vh<=0){
