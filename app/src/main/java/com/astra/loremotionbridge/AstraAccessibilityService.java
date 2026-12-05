@@ -477,6 +477,22 @@ public class AstraAccessibilityService extends AccessibilityService {
                         return;
                     }
                 }
+                String chooserPackage = String.valueOf(root.getPackageName());
+                boolean knownSystemChooser = chooserPackage.contains("intentresolver")
+                        || chooserPackage.contains("permissioncontroller");
+                if (knownSystemChooser) {
+                    AccessibilityNodeInfo more = findExactClickableText(root, "Ещё");
+                    if (more == null) more = findExactClickableText(root, "More");
+                    if (more != null) {
+                        boolean expanded = clickNode(more);
+                        more.recycle();
+                        if (expanded) {
+                            pending.nextActionAt = System.currentTimeMillis() + 900L;
+                            lastQueuedActionResult = "{\"ok\":true,\"status\":\"share_targets_expanded_rescanning_astra\"}";
+                            return;
+                        }
+                    }
+                }
                 // Safe fallback: copy the post URL, then validate it before downloading.
                 AccessibilityNodeInfo copy = findInPackage(root, "Копировать URL", false);
                 if (copy == null) copy = findInPackage(root, "Копировать ссылку", false);
