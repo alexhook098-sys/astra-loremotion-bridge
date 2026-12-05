@@ -455,6 +455,20 @@ public class AstraAccessibilityService extends AccessibilityService {
             // Android's share sheet belongs to the system package, not Shedevrum.
             // Handle it before enforcing the target-app package scope.
             if (pending.stage == 6) {
+                // Prefer the explicit ASTRA receiver in Android's share sheet.
+                // Match only the exact app label; never tap an arbitrary suggested target.
+                AccessibilityNodeInfo astraTarget = findExactClickableText(root, "ASTRA");
+                if (astraTarget != null) {
+                    boolean clicked = clickNode(astraTarget);
+                    astraTarget.recycle();
+                    if (clicked) {
+                        pending.stage = 7;
+                        pendingType = null;
+                        lastQueuedActionResult = "{\"ok\":true,\"status\":\"astra_share_target_selected\"}";
+                        return;
+                    }
+                }
+                // Safe fallback: copy the post URL, then validate it before downloading.
                 AccessibilityNodeInfo copy = findInPackage(root, "Копировать URL", false);
                 if (copy == null) copy = findInPackage(root, "Копировать ссылку", false);
                 if (copy != null) {
@@ -466,6 +480,8 @@ public class AstraAccessibilityService extends AccessibilityService {
                         new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
                                 () -> readCopiedShedevrumUrl(pending, 0), 700);
                     }
+                } else {
+                    lastQueuedActionResult = "{\"ok\":true,\"status\":\"waiting_for_astra_share_target_or_copy_url\"}";
                 }
                 return;
             }
