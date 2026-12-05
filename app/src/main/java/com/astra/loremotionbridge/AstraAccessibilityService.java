@@ -497,11 +497,23 @@ public class AstraAccessibilityService extends AccessibilityService {
                 new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
                     pending.resumeScheduled = false;
                     if (pendingType != pending || instance == null) return;
-                    AccessibilityNodeInfo current = instance.getRootInActiveWindow();
-                    if (current != null) {
-                        String currentPackage = String.valueOf(current.getPackageName());
-                        instance.processPendingAction(current, currentPackage);
-                        current.recycle();
+                    if (pending.stage == 6) {
+                        java.util.List<android.view.accessibility.AccessibilityWindowInfo> windows = instance.getWindows();
+                        for (android.view.accessibility.AccessibilityWindowInfo window : windows) {
+                            AccessibilityNodeInfo current = window.getRoot();
+                            if (current != null) {
+                                instance.processPendingAction(current, String.valueOf(current.getPackageName()));
+                                current.recycle();
+                            }
+                            window.recycle();
+                            if (pendingType == null) break;
+                        }
+                    } else {
+                        AccessibilityNodeInfo current = instance.getRootInActiveWindow();
+                        if (current != null) {
+                            instance.processPendingAction(current, String.valueOf(current.getPackageName()));
+                            current.recycle();
+                        }
                     }
                 }, waitMs);
             }
