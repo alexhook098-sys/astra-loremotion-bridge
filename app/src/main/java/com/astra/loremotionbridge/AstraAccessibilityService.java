@@ -464,7 +464,7 @@ public class AstraAccessibilityService extends AccessibilityService {
                         pending.stage = 7;
                         lastQueuedActionResult = "{\"ok\":true,\"status\":\"copy_clicked_waiting_clipboard\"}";
                         new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
-                                () -> readCopiedShedevrumUrl(pending, 0), 450);
+                                () -> readCopiedShedevrumUrl(pending, 0), 700);
                     }
                 }
                 return;
@@ -585,9 +585,10 @@ public class AstraAccessibilityService extends AccessibilityService {
                 ShedevrumResultDownloader.downloadAndDeliver(getApplicationContext(), copied);
                 return;
             }
-            if (attempt < 5) {
+            if (attempt < 11) {
+                lastQueuedActionResult = "{\"ok\":true,\"status\":\"waiting_for_clipboard_url\",\"attempt\":" + (attempt + 1) + "}";
                 new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(
-                        () -> readCopiedShedevrumUrl(pending, attempt + 1), 350);
+                        () -> readCopiedShedevrumUrl(pending, attempt + 1), 650);
             } else {
                 lastQueuedActionResult = "{\"ok\":false,\"status\":\"clipboard_url_not_found\",\"hint\":\"Не удалось получить ссылку Shedevrum из буфера обмена\"}";
                 pendingType = null;
