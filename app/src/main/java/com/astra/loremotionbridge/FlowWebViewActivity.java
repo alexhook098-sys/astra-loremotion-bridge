@@ -30,6 +30,7 @@ import android.webkit.DownloadListener;
 import android.app.DownloadManager;
 import android.net.Uri;
 import android.os.Environment;
+import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
