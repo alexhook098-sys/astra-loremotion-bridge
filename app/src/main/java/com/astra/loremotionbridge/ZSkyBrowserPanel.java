@@ -169,9 +169,13 @@ public final class ZSkyBrowserPanel extends LinearLayout {
                     + "||document.querySelector('textarea[placeholder=\\\"Describe the scene...\\\"]');"
                     + "if(!e)return 'FIELD_NOT_FOUND';if(e.disabled)return 'FIELD_DISABLED';"
                     + "e.focus();const proto=e.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;"
-                    + "Object.getOwnPropertyDescriptor(proto,'value').set.call(e,p);"
-                    + "e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));"
-                    + "return e.value===p?'PROMPT_SET':'PROMPT_VERIFY_FAILED';"
+                    + "const setter=Object.getOwnPropertyDescriptor(proto,'value').set;"
+                    + "const fire=()=>{e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));};"
+                    + "const previous=e.value||'';"
+                    + "if(previous){setter.call(e,'');fire();}"
+                    + "setter.call(e,p);fire();"
+                    + "if(e.value!==p)return 'PROMPT_VERIFY_FAILED';"
+                    + "return 'PROMPT_SET:'+ (previous===p?'same-text-rearmed':'changed');"
                     + "}catch(x){return 'ERROR:'+x.message;}})(" + org.json.JSONObject.quote(pendingPrompt) + ")";
         } else {
             script = "(function(){const b=Array.from(document.querySelectorAll('button,[role=button]'))"
