@@ -19,6 +19,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -120,11 +121,25 @@ public final class AliceMediaActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.rgb(8, 11, 24));
         root.setPadding(dp(12), dp(10), dp(12), dp(8));
+        LinearLayout toolbar = new LinearLayout(this);
+        toolbar.setOrientation(LinearLayout.HORIZONTAL);
+        toolbar.setGravity(android.view.Gravity.CENTER_VERTICAL);
+
+        Button backToChat = new Button(this);
+        backToChat.setText("‹ В ЧАТ");
+        backToChat.setTextColor(Color.WHITE);
+        backToChat.setAllCaps(false);
+        backToChat.setOnClickListener(v -> returnToChat());
+        toolbar.addView(backToChat, new LinearLayout.LayoutParams(-2, dp(42)));
+
         TextView title = new TextView(this);
-        title.setText("✦  ASTRA · ALICE MEDIA");
+        title.setText("✦  ALICE MEDIA");
         title.setTextColor(Color.rgb(229, 199, 255));
-        title.setTextSize(18);
-        root.addView(title, new LinearLayout.LayoutParams(-1, dp(42)));
+        title.setTextSize(16);
+        title.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        title.setPadding(dp(10), 0, 0, 0);
+        toolbar.addView(title, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        root.addView(toolbar, new LinearLayout.LayoutParams(-1, dp(42)));
         TextView hint = new TextView(this);
         hint.setText("Вернуться в чат можно кнопкой «Назад». Страница и генерация сохраняются.");
         hint.setTextColor(Color.rgb(145, 160, 188));
@@ -314,9 +329,13 @@ public final class AliceMediaActivity extends Activity {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
     }
 
-    @Override public void onBackPressed() {
-        // Same dedicated-task return pattern as Flow: keep the WebView Activity alive behind ASTRA.
+    private void returnToChat() {
+        Log.i(TAG, "Explicit return to ASTRA chat; keeping Alice WebView session alive");
         moveTaskToBack(true);
+    }
+
+    @Override public void onBackPressed() {
+        returnToChat();
     }
 
     @Override protected void onPause() {
