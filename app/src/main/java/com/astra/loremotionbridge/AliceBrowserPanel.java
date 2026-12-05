@@ -530,11 +530,12 @@ public final class AliceBrowserPanel extends LinearLayout {
                 + "||fields.find(e=>e.matches('[contenteditable=true],[role=textbox]'))||fields.find(e=>e.tagName==='TEXTAREA')||fields[0];"
                 + "if(!field)return JSON.stringify({ok:false,stage:'prompt-field-not-found',fields:fields.length});"
                 + "field.focus();"
-                + "if(field.isContentEditable||field.getAttribute('role')==='textbox'){field.textContent=" + quoted + ";}"
+                + "var setField=function(value){if(field.isContentEditable||field.getAttribute('role')==='textbox'){field.textContent=value;}"
                 + "else{var proto=field.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;"
-                + "var setter=Object.getOwnPropertyDescriptor(proto,'value');if(setter&&setter.set)setter.set.call(field," + quoted + ");else field.value=" + quoted + ";}"
-                + "field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:" + quoted + "}));"
-                + "field.dispatchEvent(new Event('change',{bubbles:true}));"
+                + "var setter=Object.getOwnPropertyDescriptor(proto,'value');if(setter&&setter.set)setter.set.call(field,value);else field.value=value;}"
+                + "field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:value}));"
+                + "field.dispatchEvent(new Event('change',{bubbles:true}));};"
+                + "setField('');setField(" + quoted + ");"
                 + "var panel=null,node=field;"
                 + "for(var i=0;i<12&&node;i++,node=node.parentElement){var t=(node.innerText||'').toLowerCase(),r=node.getBoundingClientRect();"
                 + "if(t.includes('что сделать')&&r.width>260&&r.height>180){panel=node;break;}}"
@@ -791,6 +792,7 @@ public final class AliceBrowserPanel extends LinearLayout {
                 Uri video = Uri.parse(result.getString("uri"));
                 ChatActivity.onAliceVideoReady(MainApplication.context(), video);
                 Log.i(TAG, "MP4 downloaded and delivered: " + id);
+                main.post(() -> restoreComposerAfterResult(id));
             } else {
                 downloadedIds.remove(id);
                 Log.w(TAG, "MP4 download failed id=" + id + " error=" + result.optString("error"));
@@ -799,6 +801,42 @@ public final class AliceBrowserPanel extends LinearLayout {
             downloadedIds.remove(id);
             Log.e(TAG, "MP4 download/delivery failed", e);
         }
+    }
+
+    /**
+     * Alice can leave the media composer on a generated-result/player route after the
+     * MP4 is captured. Return through the same WebView history only when a visible
+     * result player is present and the composer is absent; keep cookies and SPA state.
+     */
+    private void restoreComposerAfterResult(String id) {
+        if (destroyed || webView == null || id == null || id.isEmpty()) return;
+        String script = "(function(){"
+                + "var vis=e=>!!(e&&e.getClientRects().length&&getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden');"
+                + "var fields=[...document.querySelectorAll('textarea,input:not([type=file]),[contenteditable=true],[role=textbox]')].filter(vis);"
+                + "var players=[...document.querySelectorAll('video')].filter(vis);"
+                + "if(fields.length||!players.length)return JSON.stringify({returned:false,fields:fields.length,players:players.length,url:location.href});"
+                + "if(window.__astraAliceHistoryReturnFor==='"+id+"')return JSON.stringify({returned:false,duplicate:true,url:location.href});"
+                + "window.__astraAliceHistoryReturnFor='"+id+"';history.back();"
+                + "return JSON.stringify({returned:true,url:location.href});})()";
+        progress("Видео сохранено. Проверяю возврат Alice к редактору…");
+        webView.evaluateJavascript(script, raw -> {
+            Log.i(TAG, "Alice result-to-composer navigation: " + raw);
+            if (raw == null || !raw.contains("\\\"returned\\\":true")) return;
+            main.postDelayed(() -> {
+                if (destroyed || webView == null) return;
+                webView.evaluateJavascript("(function(){var v=e=>e&&e.getClientRects().length&&getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden';"
+                        + "var f=[...document.querySelectorAll('textarea,input:not([type=file]),[contenteditable=true],[role=textbox]')].filter(v);"
+                        + "return JSON.stringify({composerReady:f.length>0,url:location.href,fields:f.length});})()", state -> {
+                    Log.i(TAG, "Alice composer readiness after history return: " + state);
+                    if (state != null && state.contains("\\\"composerReady\\\":true")) {
+                        progress("Alice вернулась в редактор. Можно запускать следующую генерацию.");
+                    } else {
+                        Log.w(TAG, "Alice history return did not expose a composer; preserving current page and session");
+                        progress("Результат сохранён. Возврат к редактору не подтверждён — сессию не перезагружаю.");
+                    }
+                });
+            }, 1800L);
+        });
     }
 
     private static String safeUrl(String raw) {
