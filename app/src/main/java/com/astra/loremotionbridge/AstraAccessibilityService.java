@@ -413,14 +413,23 @@ public class AstraAccessibilityService extends AccessibilityService {
             CharSequence value = node.getText();
             Rect bounds = new Rect();
             node.getBoundsInScreen(bounds);
-            boolean match = node.isVisibleToUser() && node.isClickable()
-                    && value != null && label.contentEquals(value.toString().trim())
-                    && !bounds.isEmpty() && bounds.width() > 20 && bounds.height() > 20;
-            if (match) {
-                AccessibilityNodeInfo result = AccessibilityNodeInfo.obtain(node);
-                while (!stack.isEmpty()) stack.pop().recycle();
-                node.recycle();
-                return result;
+            CharSequence description = node.getContentDescription();
+            boolean labelMatch = (value != null && label.contentEquals(value.toString().trim()))
+                    || (description != null && label.contentEquals(description.toString().trim()));
+            if (node.isVisibleToUser() && labelMatch
+                    && !bounds.isEmpty() && bounds.width() > 20 && bounds.height() > 20) {
+                AccessibilityNodeInfo target = AccessibilityNodeInfo.obtain(node);
+                for (int depth = 0; depth < 4 && target != null && !target.isClickable(); depth++) {
+                    AccessibilityNodeInfo parent = target.getParent();
+                    target.recycle();
+                    target = parent;
+                }
+                if (target != null && target.isClickable()) {
+                    while (!stack.isEmpty()) stack.pop().recycle();
+                    node.recycle();
+                    return target;
+                }
+                if (target != null) target.recycle();
             }
             for (int i = 0; i < node.getChildCount(); i++) {
                 AccessibilityNodeInfo child = node.getChild(i);
