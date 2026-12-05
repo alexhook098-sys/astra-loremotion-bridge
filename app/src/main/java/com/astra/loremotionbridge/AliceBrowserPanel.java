@@ -508,14 +508,39 @@ public final class AliceBrowserPanel extends LinearLayout {
     }
 
     private void verifyImageAndContinue() {
+        verifyAlicePhotoPreview(0);
+    }
+
+    private void verifyAlicePhotoPreview(int attempt) {
         if (destroyed || webView == null || queuedAutomationPrompt == null || !automationUploadStarted
                 || promptContinuationStarted) return;
-        promptContinuationStarted = true;
-        // Reaching this method means Alice's real WebChromeClient file-chooser callback
-        // received the selected content URI. Do not require input.files or a blob URL:
-        // Alice may clear the input after uploading and render its preview from a remote URL.
-        progress("Alice приняла выбранный файл. Ввожу промпт…");
-        main.postDelayed(() -> enterPromptAndStart(), 500L);
+        String js = "(function(){"
+                + "var vis=e=>!!(e&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&getComputedStyle(e).display!=='none');"
+                + "var fields=[...document.querySelectorAll('textarea,input:not([type=file]),[contenteditable=true],[role=textbox]')].filter(vis);"
+                + "for(var f of fields){var p=f;for(var i=0;i<10&&p;i++,p=p.parentElement){"
+                + "var imgs=[...p.querySelectorAll('img,video,canvas')].filter(e=>{var r=e.getBoundingClientRect();return vis(e)&&r.width>48&&r.height>48&&(e.currentSrc||e.src||e.tagName==='CANVAS'||e.tagName==='VIDEO')});"
+                + "if(imgs.length)return JSON.stringify({ok:true,count:imgs.length});}}"
+                + "return JSON.stringify({ok:false,fields:fields.length});})()";
+        webView.evaluateJavascript(js, raw -> {
+            boolean attached = false;
+            try {
+                Object parsed = new org.json.JSONTokener(raw).nextValue();
+                JSONObject state = parsed instanceof String ? new JSONObject((String) parsed)
+                        : parsed instanceof JSONObject ? (JSONObject) parsed : null;
+                attached = state != null && state.optBoolean("ok", false);
+            } catch (Exception e) { Log.w(TAG, "Alice preview verification parse failed: " + raw, e); }
+            if (attached) {
+                promptContinuationStarted = true;
+                progress("Фото появилось в редакторе Alice. Теперь ввожу промпт…");
+                main.postDelayed(() -> enterPromptAndStart(), 900L);
+            } else if (attempt < 12) {
+                if (attempt == 0) progress("Жду подтверждения миниатюры фото в Alice…");
+                main.postDelayed(() -> verifyAlicePhotoPreview(attempt + 1), 700L);
+            } else {
+                progress("Alice получила файл, но предпросмотр фото не подтвердился. Не нажимаю Generate вслепую.");
+                Log.w(TAG, "Alice photo preview was not confirmed after chooser callback");
+            }
+        });
     }
 
     private void enterPromptAndStart() {
@@ -535,6 +560,8 @@ public final class AliceBrowserPanel extends LinearLayout {
                 + "var setter=Object.getOwnPropertyDescriptor(proto,'value');if(setter&&setter.set)setter.set.call(field," + quoted + ");else field.value=" + quoted + ";}"
                 + "field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:" + quoted + "}));"
                 + "field.dispatchEvent(new Event('change',{bubbles:true}));"
+                + "var actual=(field.value||field.textContent||'').trim();"
+                + "if(actual!==" + quoted + ".trim())return JSON.stringify({ok:false,stage:'prompt-value-mismatch',length:actual.length});"
                 + "var panel=null,node=field;"
                 + "for(var i=0;i<12&&node;i++,node=node.parentElement){var t=(node.innerText||'').toLowerCase(),r=node.getBoundingClientRect();"
                 + "if(t.includes('что сделать')&&r.width>260&&r.height>180){panel=node;break;}}"
@@ -593,6 +620,10 @@ public final class AliceBrowserPanel extends LinearLayout {
     }
 
     private void verifyAliceGenerationStarted() {
+        verifyAliceGenerationStarted(0);
+    }
+
+    private void verifyAliceGenerationStarted(int attempt) {
         if (destroyed || webView == null || !automationUploadStarted) return;
         String js = "(function(){"
                 + "var text=(document.body&&document.body.innerText||'').toLowerCase();"
@@ -613,8 +644,9 @@ public final class AliceBrowserPanel extends LinearLayout {
                 state = parsed instanceof String ? new JSONObject((String) parsed)
                         : parsed instanceof JSONObject ? (JSONObject) parsed : null;
             } catch (Exception e) { Log.w(TAG, "Alice generation verification parse failed", e); }
-            boolean started = state != null && (state.optBoolean("busy") || state.optBoolean("generationText")
-                    || state.optBoolean("composerCleared"));
+            // An emptied composer alone is not proof: React can clear it even when
+            // the native tap missed the Generate control.
+            boolean started = state != null && (state.optBoolean("busy") || state.optBoolean("generationText"));
             if (started) {
                 progress("Alice приняла отправку: генерация, похоже, началась. Проверка завершена.");
                 queuedAutomationPrompt = null;
@@ -624,9 +656,12 @@ public final class AliceBrowserPanel extends LinearLayout {
                     revealedForPhotoTap = false;
                     minimizeAlice();
                 }
+            } else if (attempt < 6) {
+                if (attempt == 0) progress("Проверяю, приняла ли Alice команду Generate…");
+                main.postDelayed(() -> verifyAliceGenerationStarted(attempt + 1), 1200L);
             } else {
-                progress("Кнопка нажата, но запуск генерации пока не подтверждён. Задание сохранено — проверь Alice.");
-                Log.w(TAG, "Alice generation not confirmed; automation state retained");
+                progress("Alice не подтвердила запуск генерации. Оставила задание активным и не отправляю повторный клик.");
+                Log.w(TAG, "Alice generation not confirmed after bounded verification; automation state retained");
             }
         });
     }
