@@ -44,6 +44,7 @@ on:
       - feat/astra-service-workspace-return-813
       - fix/shedevrum-workspace-download-from-818
       - fix/astra-shedevrum-session-share-821
+      - fix/astra-shedevrum-chat-return-824
 
 jobs:
   build:
