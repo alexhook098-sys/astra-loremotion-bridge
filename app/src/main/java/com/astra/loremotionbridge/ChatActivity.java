@@ -248,7 +248,7 @@ public class ChatActivity extends Activity {
 
         LinearLayout composer = new LinearLayout(this);
         composer.setGravity(Gravity.CENTER_VERTICAL);
-        composer.setPadding(dp(9), dp(5), dp(6), dp(5));
+        composer.setPadding(dp(5), dp(5), dp(6), dp(5));
         composer.setBackground(round(PANEL, Color.rgb(56, 67, 98), 25));
         Button plus = composerActionButton("＋", LILAC, Color.rgb(119, 73, 190));
         plus.setOnClickListener(v -> showComposerPlusMenu());
@@ -1054,12 +1054,34 @@ public class ChatActivity extends Activity {
         catch (Exception e) { pending = new JSONArray(); }
         if (pending.length() == 0) return;
         prefs.edit().remove("zsky_pending_videos").apply();
+        boolean receivedVideo = false;
         for (int i = 0; i < pending.length(); i++) {
             JSONObject item = pending.optJSONObject(i);
             if (item == null) continue;
             String value = item.optString("uri", "");
-            if (!value.isEmpty()) addZSkyVideoMessage(Uri.parse(value), true);
+            if (!value.isEmpty()) {
+                addZSkyVideoMessage(Uri.parse(value), true);
+                receivedVideo = true;
+            }
         }
+        // Recreate only the hidden ZSky WebView, not ChatActivity. This gives the
+        // next request a clean /create page while preserving the visible chat,
+        // its history, and the authenticated WebView cookies.
+        if (receivedVideo) resetZSkyWorkerForNextGeneration();
+    }
+
+    private void resetZSkyWorkerForNextGeneration() {
+        if (zskyBrowserPanel == null) return;
+        try {
+            if (workerHost != null) workerHost.removeView(zskyBrowserPanel);
+            zskyBrowserPanel.dispose();
+        } catch (Exception e) {
+            android.util.Log.w("ASTRA-ZSKY-CHAT", "Could not recycle completed ZSky worker", e);
+        } finally {
+            zskyBrowserPanel = null;
+        }
+        android.util.Log.i("ASTRA-ZSKY-CHAT",
+                "Completed ZSky worker recycled; next prompt will open a fresh create session");
     }
 
     private void addZSkyVideoMessage(Uri video, boolean save) {
