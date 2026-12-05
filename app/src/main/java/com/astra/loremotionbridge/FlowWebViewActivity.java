@@ -196,10 +196,20 @@ public final class FlowWebViewActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
 
+        LinearLayout toolbar = new LinearLayout(this);
+        toolbar.setOrientation(LinearLayout.HORIZONTAL);
+        toolbar.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        toolbar.setPadding(10, 2, 10, 2);
+        Button backToChat = new Button(this);
+        backToChat.setText("‹ В ЧАТ");
+        backToChat.setAllCaps(false);
+        backToChat.setOnClickListener(v -> minimizeFlow());
+        toolbar.addView(backToChat, new LinearLayout.LayoutParams(-2, -2));
         status = new TextView(this);
         status.setText("ASTRA Flow: starting...");
-        status.setPadding(24, 18, 24, 18);
-        root.addView(status);
+        status.setPadding(12, 8, 8, 8);
+        toolbar.addView(status, new LinearLayout.LayoutParams(0, -2, 1f));
+        root.addView(toolbar, new LinearLayout.LayoutParams(-1, -2));
 
         webView = new WebView(this);
         videoCaptureBridge = new FlowVideoCaptureBridge();
