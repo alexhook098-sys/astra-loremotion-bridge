@@ -139,6 +139,7 @@ public class ChatActivity extends Activity {
     private void handleIncomingShedevrumShare(Intent intent) {
         if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
         String shared = intent.getStringExtra(Intent.EXTRA_TEXT);
+        AstraAccessibilityService.reportShareReceived(shared != null && !shared.trim().isEmpty());
         if (shared == null) shared = "";
         String postUrl = null;
         int start = shared.indexOf("https://shedevrum.ai/post/");
