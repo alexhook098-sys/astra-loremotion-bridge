@@ -105,7 +105,7 @@ public final class PerchanceBrowserPanel extends LinearLayout {
         bar.setPadding(10, 4, 10, 4);
 
         Button back = new Button(host);
-        back.setText("‹ ASTRA");
+        back.setText("‹ В ЧАТ");
         back.setTextColor(Color.WHITE);
         back.setOnClickListener(v -> minimizePerchance());
         bar.addView(back, new LinearLayout.LayoutParams(-2, -2));
