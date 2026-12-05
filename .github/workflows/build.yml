@@ -43,6 +43,7 @@ on:
       - fix/astra-zsky-identical-prompt-rearm-808
       - feat/astra-service-workspace-return-813
       - fix/shedevrum-workspace-download-from-818
+      - fix/astra-shedevrum-session-share-821
 
 jobs:
   build:
