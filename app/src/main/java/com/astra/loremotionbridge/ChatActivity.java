@@ -76,6 +76,8 @@ public class ChatActivity extends Activity {
     // One Gallery card and one Android picker per Alice upload task.
     private LinearLayout aliceGalleryCardRow;
     private boolean aliceGalleryPickerOpen = false;
+    // One live status bubble is updated in place; automation stages never flood chat history.
+    private TextView aliceProgressMessage;
     private Button installButton;
     private JSONArray history;
     private volatile boolean busy = false;
@@ -1945,11 +1947,33 @@ public class ChatActivity extends Activity {
         });
     }
 
+    private void renderAliceProgress(String message) {
+        if (messages == null || message == null) return;
+        if (aliceProgressMessage == null) {
+            aliceProgressMessage = new TextView(this);
+            aliceProgressMessage.setTextColor(WHITE);
+            aliceProgressMessage.setTextSize(13);
+            aliceProgressMessage.setPadding(dp(14), dp(10), dp(14), dp(10));
+            aliceProgressMessage.setBackground(round(Color.rgb(24, 32, 57), withAlpha(CYAN, 145), 14));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+            params.setMargins(dp(8), dp(5), dp(8), dp(5));
+            messages.addView(aliceProgressMessage, params);
+        }
+        aliceProgressMessage.setText("✦ Alice · " + message);
+        if (message.toLowerCase(java.util.Locale.ROOT).contains("ошиб")
+                || message.toLowerCase(java.util.Locale.ROOT).contains("не удалось")) {
+            aliceProgressMessage.setTextColor(Color.rgb(255, 190, 190));
+        } else {
+            aliceProgressMessage.setTextColor(WHITE);
+        }
+        if (messageScroll != null) messageScroll.post(() -> messageScroll.fullScroll(View.FOCUS_DOWN));
+    }
+
     private void ensureAliceWorker() {
         if (overlayHost == null || isFinishing()) return;
         if (aliceBrowserPanel == null) {
             aliceBrowserPanel = new AliceBrowserPanel(this, message ->
-                    runOnUiThread(() -> addMessage("✦ Alice · " + message, false, true)));
+                    runOnUiThread(() -> renderAliceProgress(message)));
             overlayHost.addView(aliceBrowserPanel, new FrameLayout.LayoutParams(-1, -1));
         }
         // Automation must never cover the chat. The attached WebView stays alive while GONE.
@@ -1962,7 +1986,7 @@ public class ChatActivity extends Activity {
         if (overlayHost == null || isFinishing()) return;
         if (aliceBrowserPanel == null) {
             aliceBrowserPanel = new AliceBrowserPanel(this, message ->
-                    runOnUiThread(() -> addMessage("✦ Alice · " + message, false, true)));
+                    runOnUiThread(() -> renderAliceProgress(message)));
             overlayHost.addView(aliceBrowserPanel, new FrameLayout.LayoutParams(-1, -1));
         }
         aliceBrowserPanel.setVisibility(View.VISIBLE);
