@@ -38,30 +38,30 @@ public class AstraAccessibilityService extends AccessibilityService {
         if (event == null || instance == null) return;
         CharSequence packageName = event.getPackageName();
         if (packageName == null) return;
-        String pkg = packageName.toString();
-        if (pkg.isEmpty() || pkg.equals(getPackageName())) return;
+        String eventPackage = packageName.toString();
+        if (eventPackage.isEmpty() || eventPackage.equals(getPackageName())) return;
         try {
+            boolean scanningShareSheet = pendingType != null && pendingType.stage == 6;
             java.util.List<android.view.accessibility.AccessibilityWindowInfo> windows = getWindows();
             for (android.view.accessibility.AccessibilityWindowInfo window : windows) {
                 AccessibilityNodeInfo root = window.getRoot();
                 if (root != null) {
-                    if (pkg.equals(String.valueOf(root.getPackageName()))) {
+                    String rootPackage = String.valueOf(root.getPackageName());
+                    if (scanningShareSheet || eventPackage.equals(rootPackage)) {
                         StringBuilder tree = new StringBuilder();
                         int[] count = new int[]{0};
                         appendSnapshot(root, tree, 0, count);
                         if (tree.length() > 0) {
-                            EVENT_SNAPSHOTS.put(pkg, tree.toString());
-                            SNAPSHOT_TIMES.put(pkg, System.currentTimeMillis());
+                            EVENT_SNAPSHOTS.put(rootPackage, tree.toString());
+                            SNAPSHOT_TIMES.put(rootPackage, System.currentTimeMillis());
                         }
-                        if ("com.yandex.shedevrus".equals(pkg)) maybeCaptureResultImage(root);
-                        processPendingAction(root, pkg);
-                        root.recycle();
-                        window.recycle();
-                        break;
+                        if ("com.yandex.shedevrus".equals(rootPackage)) maybeCaptureResultImage(root);
+                        processPendingAction(root, rootPackage);
                     }
                     root.recycle();
                 }
                 window.recycle();
+                if (pendingType == null && scanningShareSheet) break;
             }
         } catch (Exception ignored) {
             // Ignore transient window races; never interrupt the service.
@@ -403,6 +403,53 @@ public class AstraAccessibilityService extends AccessibilityService {
         return dispatchGesture(gesture, null, null);
     }
 
+    private boolean clickAstraShareTarget(AccessibilityNodeInfo root) {
+        if (root == null) return false;
+        java.util.ArrayDeque<AccessibilityNodeInfo> stack = new java.util.ArrayDeque<>();
+        stack.push(AccessibilityNodeInfo.obtain(root));
+        while (!stack.isEmpty()) {
+            AccessibilityNodeInfo node = stack.pop();
+            CharSequence text = node.getText();
+            CharSequence desc = node.getContentDescription();
+            String t = text == null ? "" : text.toString().trim();
+            String d = desc == null ? "" : desc.toString().trim();
+            boolean match = "ASTRA".equalsIgnoreCase(t) || "ASTRA".equalsIgnoreCase(d)
+                    || t.matches("(?i)^ASTRA(?:\\s*[·•|].*)?$")
+                    || d.matches("(?i)^ASTRA(?:\\s*[·•|].*)?$");
+            Rect bounds = new Rect();
+            node.getBoundsInScreen(bounds);
+            if (match && node.isVisibleToUser() && !bounds.isEmpty()
+                    && bounds.width() > 12 && bounds.height() > 12) {
+                AccessibilityNodeInfo target = AccessibilityNodeInfo.obtain(node);
+                for (int depth = 0; depth < 8 && target != null && !target.isClickable(); depth++) {
+                    AccessibilityNodeInfo parent = target.getParent();
+                    target.recycle();
+                    target = parent;
+                }
+                boolean clicked = target != null && target.isClickable()
+                        && target.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+                if (target != null) target.recycle();
+                if (!clicked) {
+                    Path path = new Path();
+                    path.moveTo(bounds.centerX(), bounds.centerY());
+                    GestureDescription gesture = new GestureDescription.Builder()
+                            .addStroke(new GestureDescription.StrokeDescription(path, 0, 90))
+                            .build();
+                    clicked = dispatchGesture(gesture, null, null);
+                }
+                while (!stack.isEmpty()) stack.pop().recycle();
+                node.recycle();
+                return clicked;
+            }
+            for (int i = 0; i < node.getChildCount(); i++) {
+                AccessibilityNodeInfo child = node.getChild(i);
+                if (child != null) stack.push(child);
+            }
+            node.recycle();
+        }
+        return false;
+    }
+
     // Match the actual visible button label; never bubble a tap to a nearby parent/container.
     private static AccessibilityNodeInfo findExactClickableText(AccessibilityNodeInfo root, String label) {
         if (root == null || label == null) return null;
@@ -466,16 +513,11 @@ public class AstraAccessibilityService extends AccessibilityService {
             if (pending.stage == 6) {
                 // Prefer the explicit ASTRA receiver in Android's share sheet.
                 // Match only the exact app label; never tap an arbitrary suggested target.
-                AccessibilityNodeInfo astraTarget = findExactClickableText(root, "ASTRA");
-                if (astraTarget != null) {
-                    boolean clicked = clickNode(astraTarget);
-                    astraTarget.recycle();
-                    if (clicked) {
-                        pending.stage = 7;
-                        pendingType = null;
-                        lastQueuedActionResult = "{\"ok\":true,\"status\":\"astra_share_target_selected\"}";
-                        return;
-                    }
+                if (clickAstraShareTarget(root)) {
+                    pending.stage = 7;
+                    pendingType = null;
+                    lastQueuedActionResult = "{\\"ok\\":true,\\"status\\":\\"astra_share_target_selected\\"}";
+                    return;
                 }
                 String chooserPackage = String.valueOf(root.getPackageName());
                 boolean knownSystemChooser = chooserPackage.contains("intentresolver")
