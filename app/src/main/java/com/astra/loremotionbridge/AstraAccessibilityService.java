@@ -620,10 +620,21 @@ public class AstraAccessibilityService extends AccessibilityService {
             if (copied.startsWith("https://") && host != null
                     && ("shedevrum.ai".equalsIgnoreCase(host) || "www.shedevrum.ai".equalsIgnoreCase(host))
                     && uri.getPath() != null && uri.getPath().startsWith("/post/")) {
-                lastQueuedActionResult = "{\"ok\":true,\"status\":\"url_copied_queued_and_downloading\",\"url\":\"" + esc(copied) + "\"}";
-                ChatActivity.onShedevrumUrlCopied(getApplicationContext(), copied);
+                // The chooser's ASTRA target may be absent from Samsung's accessibility
+                // tree even while its icon is visible. After copying, explicitly route the
+                // validated URL into the existing singleTask chat activity so it returns
+                // to the same conversation and handles ACTION_SEND exactly once.
+                android.content.Intent chatIntent = new android.content.Intent(
+                        AstraAccessibilityService.this, ChatActivity.class);
+                chatIntent.setAction(android.content.Intent.ACTION_SEND);
+                chatIntent.setType("text/plain");
+                chatIntent.putExtra(android.content.Intent.EXTRA_TEXT, copied);
+                chatIntent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                        | android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                startActivity(chatIntent);
                 pendingType = null;
-                ShedevrumResultDownloader.downloadAndDeliver(getApplicationContext(), copied);
+                lastQueuedActionResult = "{\"ok\":true,\"status\":\"copied_url_routed_to_chat\",\"url\":\"" + esc(copied) + "\"}";
                 return;
             }
             if (attempt < 11) {
