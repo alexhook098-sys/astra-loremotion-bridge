@@ -528,7 +528,7 @@ public class AstraAccessibilityService extends AccessibilityService {
                 if (clickAstraShareTarget(root)) {
                     pending.stage = 7;
                     pendingType = null;
-                    lastQueuedActionResult = "{\\"ok\\":true,\\"status\\":\\"astra_share_target_selected\\"}";
+                    lastQueuedActionResult = "{\"ok\":true,\"status\":\"astra_share_target_selected\"}";
                     return;
                 }
                 String chooserPackage = String.valueOf(root.getPackageName());
@@ -708,7 +708,7 @@ public class AstraAccessibilityService extends AccessibilityService {
     }
 
     public static void reportShareReceived(boolean hasText) {
-        lastQueuedActionResult = "{\\"ok\\":true,\\"status\\":\\"action_send_received_by_chat\\",\\"has_text\\":" + hasText + "}";
+        lastQueuedActionResult = "{\"ok\":true,\"status\":\"action_send_received_by_chat\",\"has_text\":" + hasText + "}";
     }
 
     public static String queuedActionStatus() { return lastQueuedActionResult; }
