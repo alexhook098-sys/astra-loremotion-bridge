@@ -124,7 +124,6 @@ public class ChatActivity extends Activity {
         consumePendingShedevrumUrls();
         consumePendingShedevrumImages();
         consumePendingShedevrumDownloadError();
-        consumeCopiedShedevrumUrl();
         consumePendingFlowVideos();
         consumePendingZSkyVideos();
         consumePendingAliceVideos();
@@ -1270,7 +1269,7 @@ public class ChatActivity extends Activity {
         return matcher.group().replaceAll("[.,;:!?)\\]]+$", "");
     }
 
-    /** Read a manually copied Shedevrum URL when ASTRA returns to the foreground. */
+    /** Clipboard is only a fallback inside the active Shedevrum automation task. */
     private void consumeCopiedShedevrumUrl() {
         if (isFinishing() || !chatResumed) return;
         try {
