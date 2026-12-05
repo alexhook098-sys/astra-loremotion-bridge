@@ -180,6 +180,19 @@ public class MainActivity extends Activity {
         layout.addView(start);
 
 
+        Button shedevrumWorkspaceButton = new Button(this);
+        shedevrumWorkspaceButton.setText("✦   ШЕДЕВРУМ");
+        styleButton(shedevrumWorkspaceButton, CYAN, true);
+        LinearLayout.LayoutParams workspaceButtonParams = matchWrap();
+        workspaceButtonParams.topMargin = dp(22);
+        layout.addView(shedevrumWorkspaceButton, workspaceButtonParams);
+
+        LinearLayout enginePanel = new LinearLayout(this);
+        enginePanel.setOrientation(LinearLayout.VERTICAL);
+        enginePanel.setPadding(dp(12), dp(12), dp(12), dp(12));
+        enginePanel.setBackground(panelBackground());
+        enginePanel.setVisibility(android.view.View.GONE);
+
         TextView engineTitle = new TextView(this);
         engineTitle.setText("03   /   UNIVERSAL APP ENGINE");
         engineTitle.setTextSize(11);
@@ -188,13 +201,13 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams engineTitleParams = matchWrap();
         engineTitleParams.topMargin = dp(22);
         engineTitleParams.bottomMargin = dp(10);
-        layout.addView(engineTitle, engineTitleParams);
+        enginePanel.addView(engineTitle, engineTitleParams);
 
         TextView engineHint = new TextView(this);
         engineHint.setText("Проверка интерфейса Android-приложений через Accessibility");
         engineHint.setTextSize(12);
         engineHint.setTextColor(MUTED);
-        layout.addView(engineHint, matchWrap());
+        enginePanel.addView(engineHint, matchWrap());
 
         packageInput = new EditText(this);
         packageInput.setSingleLine(true);
@@ -208,13 +221,13 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams inputParams = matchWrap();
         inputParams.topMargin = dp(10);
         inputParams.bottomMargin = dp(10);
-        layout.addView(packageInput, inputParams);
+        enginePanel.addView(packageInput, inputParams);
 
         Button windowsButton = new Button(this);
         windowsButton.setText("ПРОВЕРИТЬ ДОСТУПНЫЕ ОКНА");
         windowsButton.setOnClickListener(v -> requestAppEndpoint("/app/windows", "Окна Android"));
         styleButton(windowsButton, CYAN, false);
-        layout.addView(windowsButton);
+        enginePanel.addView(windowsButton);
 
         Button dumpButton = new Button(this);
         dumpButton.setText("ПОЛУЧИТЬ ДЕРЕВО ПРИЛОЖЕНИЯ");
@@ -232,7 +245,7 @@ public class MainActivity extends Activity {
             }
         });
         styleButton(dumpButton, PURPLE, false);
-        layout.addView(dumpButton);
+        enginePanel.addView(dumpButton);
 
         EditText testPromptInput = new EditText(this);
         testPromptInput.setText("Старинный зимний город, мягкий снег, кинематографический свет");
@@ -246,7 +259,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams promptParams = matchWrap();
         promptParams.topMargin = dp(12);
         promptParams.bottomMargin = dp(8);
-        layout.addView(testPromptInput, promptParams);
+        enginePanel.addView(testPromptInput, promptParams);
 
         Button queueTypeButton = new Button(this);
         queueTypeButton.setText("ЗАПУСТИТЬ И СОЗДАТЬ ИЗОБРАЖЕНИЕ");
@@ -267,27 +280,27 @@ public class MainActivity extends Activity {
             }
         });
         styleButton(queueTypeButton, PURPLE, false);
-        layout.addView(queueTypeButton);
+        enginePanel.addView(queueTypeButton);
 
         Button actionStatusButton = new Button(this);
         actionStatusButton.setText("ПРОВЕРИТЬ СТАТУС СОЗДАНИЯ");
         actionStatusButton.setOnClickListener(v ->
                 requestAppEndpoint("/app/action-status", "Результат очереди ввода"));
         styleButton(actionStatusButton, CYAN, false);
-        layout.addView(actionStatusButton);
+        enginePanel.addView(actionStatusButton);
 
         Button captureStatusButton = new Button(this);
         captureStatusButton.setText("ПРОВЕРИТЬ ЗАХВАТ ИЗОБРАЖЕНИЯ");
         captureStatusButton.setOnClickListener(v ->
                 requestAppEndpoint("/app/result-image-status", "Статус захвата изображения"));
         styleButton(captureStatusButton, CYAN, false);
-        layout.addView(captureStatusButton);
+        enginePanel.addView(captureStatusButton);
 
         Button downloadResultButton = new Button(this);
         downloadResultButton.setText("СКАЧАТЬ ПОЛУЧЕННОЕ ИЗОБРАЖЕНИЕ PNG");
         downloadResultButton.setOnClickListener(v -> downloadAppResultImage());
         styleButton(downloadResultButton, PURPLE, false);
-        layout.addView(downloadResultButton);
+        enginePanel.addView(downloadResultButton);
 
         appResult = new TextView(this);
         appResult.setText("Ожидаю запрос. Сначала запусти мост кнопкой выше.\n"
@@ -300,7 +313,17 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams resultParams = matchWrap();
         resultParams.topMargin = dp(5);
         resultParams.bottomMargin = dp(12);
-        layout.addView(appResult, resultParams);
+        enginePanel.addView(appResult, resultParams);
+
+        LinearLayout.LayoutParams enginePanelParams = matchWrap();
+        enginePanelParams.topMargin = dp(8);
+        layout.addView(enginePanel, enginePanelParams);
+        shedevrumWorkspaceButton.setOnClickListener(v -> {
+            boolean show = enginePanel.getVisibility() != android.view.View.VISIBLE;
+            enginePanel.setVisibility(show ? android.view.View.VISIBLE : android.view.View.GONE);
+            shedevrumWorkspaceButton.setText(show ? "✦   СКРЫТЬ ИНСТРУМЕНТЫ ШЕДЕВРУМА"
+                    : "✦   ШЕДЕВРУМ");
+        });
 
         TextView footer = new TextView(this);
         footer.setText("ASTRA  •  LOCAL CONTROL NODE");
