@@ -620,10 +620,23 @@ public class AstraAccessibilityService extends AccessibilityService {
             if (copied.startsWith("https://") && host != null
                     && ("shedevrum.ai".equalsIgnoreCase(host) || "www.shedevrum.ai".equalsIgnoreCase(host))
                     && uri.getPath() != null && uri.getPath().startsWith("/post/")) {
-                lastQueuedActionResult = "{\"ok\":true,\"status\":\"url_copied_queued_and_downloading\",\"url\":\"" + esc(copied) + "\"}";
+                // Queue into the existing chat handoff before requesting foreground return.
                 ChatActivity.onShedevrumUrlCopied(getApplicationContext(), copied);
-                pendingType = null;
                 ShedevrumResultDownloader.downloadAndDeliver(getApplicationContext(), copied);
+                android.content.Intent chatIntent = new android.content.Intent(
+                        AstraAccessibilityService.this, ChatActivity.class);
+                chatIntent.setAction(android.content.Intent.ACTION_MAIN);
+                chatIntent.addCategory(android.content.Intent.CATEGORY_LAUNCHER);
+                chatIntent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                        | android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                try {
+                    startActivity(chatIntent);
+                    lastQueuedActionResult = "{\"ok\":true,\"status\":\"url_queued_download_started_chat_return_requested\",\"url\":\"" + esc(copied) + "\"}";
+                } catch (Exception launchError) {
+                    lastQueuedActionResult = "{\"ok\":false,\"status\":\"url_queued_chat_return_blocked\",\"error\":\"" + esc(launchError.getMessage()) + "\"}";
+                }
+                pendingType = null;
                 return;
             }
             if (attempt < 11) {
