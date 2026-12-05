@@ -39,6 +39,7 @@ on:
       - fix/astra-flow-background-autocapture-796
       - fix/astra-flow-return-after-download-803
       - feature/astra-star-drawer-plus-align-806
+      - fix/astra-zsky-session-restart-plus-align-807
 
 jobs:
   build:
