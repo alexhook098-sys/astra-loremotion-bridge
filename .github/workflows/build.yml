@@ -47,6 +47,7 @@ on:
       - fix/astra-shedevrum-chat-return-824
       - fix/astra-shedevrum-share-target-825
       - fix/astra-826-cold-start-plus
+      - fix/astra-827-restore-create-click
 
 jobs:
   build:
