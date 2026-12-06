@@ -39,6 +39,10 @@ public final class AppControlController {
         return AstraAccessibilityService.launchAndType(packageName, field, value);
     }
 
+    public static String launchAndType(String packageName, String field, String value, boolean backgroundHandoff) {
+        return AstraAccessibilityService.launchAndType(packageName, field, value, backgroundHandoff);
+    }
+
     public static String actionStatus() {
         return AstraAccessibilityService.queuedActionStatus();
     }
