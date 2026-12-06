@@ -34,7 +34,12 @@
         android:supportsRtl="true">
         <uses-native-library android:name="libagifencoder.quram.so" android:required="false" />
 
-        <activity android:name=".AppAutomationLabActivity" android:exported="true" />
+        <activity android:name=".AppAutomationLabActivity" android:exported="true" android:label="ASTRA LAB">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
         <activity android:name=".GifStudioActivity" android:exported="false" />
         <activity android:name=".VideoStudioActivity" android:exported="false" />
         <activity android:name=".RadioActivity" android:exported="false" />
