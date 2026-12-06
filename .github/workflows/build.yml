@@ -48,6 +48,7 @@ on:
       - fix/astra-shedevrum-share-target-825
       - fix/astra-826-cold-start-plus
       - fix/astra-827-restore-create-click
+      - lab/background-generation-handoff
 
 jobs:
   build:
