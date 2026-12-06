@@ -13,6 +13,19 @@ public class AstraAccessibilityService extends AccessibilityService {
             new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.concurrent.ConcurrentHashMap<String, Long> SNAPSHOT_TIMES =
             new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.concurrent.ConcurrentHashMap<String, Integer> TARGET_EVENT_TYPES =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.concurrent.ConcurrentHashMap<String, Long> TARGET_EVENT_RECEIVED_AT =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.concurrent.ConcurrentHashMap<String, Long> TARGET_EVENT_TIMES =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.concurrent.ConcurrentHashMap<String, Integer> TARGET_EVENT_COUNTS =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.concurrent.ConcurrentHashMap<String, String> TARGET_EVENT_CLASSES =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static volatile String lastObservedEventPackage = "";
+    private static volatile int lastObservedEventType = 0;
+    private static volatile long lastObservedEventReceivedAt = 0L;
     private static final int SNAPSHOT_MAX_NODES = 1200;
     private static final int SNAPSHOT_MAX_DEPTH = 24;
     private static volatile PendingType pendingType;
@@ -40,6 +53,18 @@ public class AstraAccessibilityService extends AccessibilityService {
         if (packageName == null) return;
         String eventPackage = packageName.toString();
         if (eventPackage.isEmpty() || eventPackage.equals(getPackageName())) return;
+        long receivedAt = System.currentTimeMillis();
+        int eventType = event.getEventType();
+        lastObservedEventPackage = eventPackage;
+        lastObservedEventType = eventType;
+        lastObservedEventReceivedAt = receivedAt;
+        if ("com.yandex.shedevrus".equals(eventPackage)) {
+            TARGET_EVENT_TYPES.put(eventPackage, eventType);
+            TARGET_EVENT_TIMES.put(eventPackage, event.getEventTime());
+            TARGET_EVENT_RECEIVED_AT.put(eventPackage, receivedAt);
+            TARGET_EVENT_COUNTS.merge(eventPackage, 1, Integer::sum);
+            TARGET_EVENT_CLASSES.put(eventPackage, String.valueOf(event.getClassName()));
+        }
         try {
             boolean scanningShareSheet = pendingType != null && pendingType.stage == 6;
             java.util.List<android.view.accessibility.AccessibilityWindowInfo> windows = getWindows();
@@ -53,7 +78,7 @@ public class AstraAccessibilityService extends AccessibilityService {
                         appendSnapshot(root, tree, 0, count);
                         if (tree.length() > 0) {
                             EVENT_SNAPSHOTS.put(rootPackage, tree.toString());
-                            SNAPSHOT_TIMES.put(rootPackage, System.currentTimeMillis());
+                            SNAPSHOT_TIMES.put(rootPackage, receivedAt);
                         }
                         if ("com.yandex.shedevrus".equals(rootPackage)) maybeCaptureResultImage(root);
                         processPendingAction(root, rootPackage);
@@ -1107,6 +1132,80 @@ public class AstraAccessibilityService extends AccessibilityService {
         if (info == null) return "{\"error\":\"service info is null\"}";
         return "{\"flags\":" + info.flags + ",\"eventTypes\":" + info.eventTypes +
                 ",\"feedbackType\":" + info.feedbackType + ",\"notificationTimeout\":" + info.notificationTimeout + "}";
+    }
+
+    public static String eventDiagnostics(String packageName) {
+        String target = packageName == null || packageName.trim().isEmpty()
+                ? "com.yandex.shedevrus" : packageName.trim();
+        if (instance == null) return "{\"ok\":false,\"serviceConnected\":false,\"error\":\"accessibility service is not connected\"}";
+        long now = System.currentTimeMillis();
+        String foregroundPackage = "";
+        StringBuilder windowsJson = new StringBuilder("[");
+        java.util.List<android.view.accessibility.AccessibilityWindowInfo> windows = instance.getWindows();
+        for (int i = 0; i < windows.size(); i++) {
+            android.view.accessibility.AccessibilityWindowInfo w = windows.get(i);
+            AccessibilityNodeInfo root = w.getRoot();
+            String pkg = "";
+            String cls = "";
+            if (root != null) {
+                pkg = String.valueOf(root.getPackageName());
+                cls = String.valueOf(root.getClassName());
+                root.recycle();
+            }
+            if ((w.isActive() || w.isFocused()) && !pkg.isEmpty()) foregroundPackage = pkg;
+            if (i > 0) windowsJson.append(",");
+            windowsJson.append("{\"id\":").append(w.getId())
+                    .append(",\"type\":").append(w.getType())
+                    .append(",\"active\":").append(w.isActive())
+                    .append(",\"focused\":").append(w.isFocused())
+                    .append(",\"package\":\"").append(esc(pkg))
+                    .append("\",\"class\":\"").append(esc(cls)).append("\"}");
+            w.recycle();
+        }
+        windowsJson.append("]");
+        Long capturedAt = SNAPSHOT_TIMES.get(target);
+        boolean snapshotAvailable = EVENT_SNAPSHOTS.containsKey(target);
+        long ageMs = capturedAt == null ? -1L : Math.max(0L, now - capturedAt);
+        Integer targetType = TARGET_EVENT_TYPES.get(target);
+        Long targetEventTime = TARGET_EVENT_TIMES.get(target);
+        Long targetReceivedAt = TARGET_EVENT_RECEIVED_AT.get(target);
+        Integer targetCount = TARGET_EVENT_COUNTS.get(target);
+        String targetClass = TARGET_EVENT_CLASSES.get(target);
+        StringBuilder out = new StringBuilder("{");
+        out.append("\"ok\":true,\"serviceConnected\":true")
+                .append(",\"targetPackage\":\"").append(esc(target)).append("\"")
+                .append(",\"foregroundPackage\":\"").append(esc(foregroundPackage)).append("\"")
+                .append(",\"lastObservedEvent\":{\"package\":\"").append(esc(lastObservedEventPackage))
+                .append("\",\"type\":").append(lastObservedEventType)
+                .append(",\"receivedAt\":").append(lastObservedEventReceivedAt).append("}")
+                .append(",\"targetEvent\":{\"seen\":").append(targetType != null)
+                .append(",\"type\":").append(targetType == null ? 0 : targetType)
+                .append(",\"typeName\":\"").append(esc(accessibilityEventTypeName(targetType == null ? 0 : targetType)))
+                .append("\",\"eventTime\":").append(targetEventTime == null ? 0L : targetEventTime)
+                .append(",\"receivedAt\":").append(targetReceivedAt == null ? 0L : targetReceivedAt)
+                .append(",\"count\":").append(targetCount == null ? 0 : targetCount)
+                .append(",\"class\":\"").append(esc(targetClass)).append("\"}")
+                .append(",\"snapshot\":{\"available\":").append(snapshotAvailable)
+                .append(",\"source\":\"event_snapshot\"")
+                .append(",\"capturedAt\":").append(capturedAt == null ? 0L : capturedAt)
+                .append(",\"ageMs\":").append(ageMs)
+                .append(",\"isLive\":false}")
+                .append(",\"windows\":").append(windowsJson).append("}");
+        return out.toString();
+    }
+
+    private static String accessibilityEventTypeName(int type) {
+        switch (type) {
+            case android.view.accessibility.AccessibilityEvent.TYPE_VIEW_CLICKED: return "TYPE_VIEW_CLICKED";
+            case android.view.accessibility.AccessibilityEvent.TYPE_VIEW_FOCUSED: return "TYPE_VIEW_FOCUSED";
+            case android.view.accessibility.AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED: return "TYPE_VIEW_TEXT_CHANGED";
+            case android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED: return "TYPE_WINDOW_STATE_CHANGED";
+            case android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED: return "TYPE_WINDOW_CONTENT_CHANGED";
+            case android.view.accessibility.AccessibilityEvent.TYPE_WINDOWS_CHANGED: return "TYPE_WINDOWS_CHANGED";
+            case android.view.accessibility.AccessibilityEvent.TYPE_VIEW_SCROLLED: return "TYPE_VIEW_SCROLLED";
+            case android.view.accessibility.AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED: return "TYPE_NOTIFICATION_STATE_CHANGED";
+            default: return "TYPE_" + type;
+        }
     }
 
     public static String windows() {
