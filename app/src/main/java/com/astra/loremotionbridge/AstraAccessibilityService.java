@@ -26,7 +26,10 @@ public class AstraAccessibilityService extends AccessibilityService {
         volatile int stage = 0;
         volatile long nextActionAt = 0L;
         volatile boolean resumeScheduled = false;
-        PendingType(String p, String f, String v) { packageName=p; field=f; value=v; }
+        final boolean backgroundHandoff;
+        PendingType(String p, String f, String v, boolean background) {
+            packageName=p; field=f; value=v; backgroundHandoff=background;
+        }
     }
 
     @Override public void onServiceConnected() {
@@ -161,9 +164,14 @@ public class AstraAccessibilityService extends AccessibilityService {
     // Queue a text action, then launch the target app. The action runs only when a live
     // accessibility event from that package supplies a real editable node.
     public static String launchAndType(String packageName, String field, String value) {
+        return launchAndType(packageName, field, value, false);
+    }
+
+    public static String launchAndType(String packageName, String field, String value, boolean backgroundHandoff) {
         if (instance == null) return "{\"ok\":false,\"error\":\"accessibility service is not connected\"}";
         if (packageName == null || packageName.trim().isEmpty()) return "{\"ok\":false,\"error\":\"package is required\"}";
-        pendingType = new PendingType(packageName.trim(), field == null ? "" : field, value == null ? "" : value);
+        pendingType = new PendingType(packageName.trim(), field == null ? "" : field,
+                value == null ? "" : value, backgroundHandoff);
         // Cold-start guard: let Shedevrum finish restoring its feed before the first UI action.
         pendingType.nextActionAt = System.currentTimeMillis() + 1600L;
         lastQueuedActionResult = "{\"ok\":true,\"status\":\"queued_full_image_flow\",\"package\":\"" + esc(packageName.trim()) + "\"}";
@@ -616,7 +624,27 @@ public class AstraAccessibilityService extends AccessibilityService {
                     if (clicked) {
                         pending.stage = 4;
                         pending.nextActionAt = System.currentTimeMillis() + 2300L;
-                        lastQueuedActionResult = "{\"ok\":true,\"status\":\"generation_submitted_waiting_done\",\"package\":\"" + esc(pkg) + "\"}";
+                        lastQueuedActionResult = "{\"ok\":true,\"status\":\"" +
+                                (pending.backgroundHandoff ? "generation_submitted_background_handoff" : "generation_submitted_waiting_done") +
+                                "\",\"package\":\"" + esc(pkg) + "\"}";
+                        if (pending.backgroundHandoff) {
+                            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                                if (pendingType != pending) return;
+                                try {
+                                    android.content.Intent chatIntent = new android.content.Intent(
+                                            AstraAccessibilityService.this, ChatActivity.class);
+                                    chatIntent.setAction(android.content.Intent.ACTION_MAIN);
+                                    chatIntent.addCategory(android.content.Intent.CATEGORY_LAUNCHER);
+                                    chatIntent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                                            | android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+                                            | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                                    startActivity(chatIntent);
+                                    lastQueuedActionResult = "{\"ok\":true,\"status\":\"generation_running_in_background_returned_to_astra\"}";
+                                } catch (Exception e) {
+                                    lastQueuedActionResult = "{\"ok\":false,\"status\":\"background_handoff_blocked\",\"error\":\"" + esc(e.getMessage()) + "\"}";
+                                }
+                            }, 900L);
+                        }
                     }
                 }
                 return;
