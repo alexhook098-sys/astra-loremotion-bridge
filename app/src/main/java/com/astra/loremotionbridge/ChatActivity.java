@@ -139,6 +139,20 @@ public class ChatActivity extends Activity {
     private void handleIncomingShedevrumShare(Intent intent) {
         if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return;
         String shared = intent.getStringExtra(Intent.EXTRA_TEXT);
+        if (shared == null || shared.trim().isEmpty()) {
+            android.content.ClipData clip = intent.getClipData();
+            if (clip != null) {
+                StringBuilder parts = new StringBuilder();
+                for (int i = 0; i < clip.getItemCount(); i++) {
+                    CharSequence itemText = clip.getItemAt(i).coerceToText(this);
+                    if (itemText != null && itemText.length() > 0) {
+                        if (parts.length() > 0) parts.append("\\n");
+                        parts.append(itemText);
+                    }
+                }
+                shared = parts.toString();
+            }
+        }
         AstraAccessibilityService.reportShareReceived(shared != null && !shared.trim().isEmpty());
         if (shared == null) shared = "";
         String postUrl = null;
@@ -156,7 +170,16 @@ public class ChatActivity extends Activity {
         if (parsed == null || host == null
                 || !("shedevrum.ai".equalsIgnoreCase(host) || "www.shedevrum.ai".equalsIgnoreCase(host))
                 || parsed.getPath() == null || !parsed.getPath().startsWith("/post/")) {
-            addMessage("ASTRA получила текст, но не нашла в нём ссылку на публикацию Shedevrum.", false, true);
+            // Some Android chooser targets provide the shared URL only through the
+            // clipboard/ClipData path. Recover the current copied URL before rejecting
+            // the share; consumeCopiedShedevrumUrl validates the domain and deduplicates it.
+            int before = history == null ? 0 : history.length();
+            consumeCopiedShedevrumUrl();
+            if (history != null && history.length() > before) {
+                setIntent(new Intent(this, ChatActivity.class));
+                return;
+            }
+            addMessage("ASTRA получила общий доступ, но не нашла ссылку Shedevrum ни в тексте, ни в буфере обмена.", false, true);
             setIntent(new Intent(this, ChatActivity.class));
             return;
         }
