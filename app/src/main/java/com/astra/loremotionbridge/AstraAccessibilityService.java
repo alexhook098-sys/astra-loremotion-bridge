@@ -183,33 +183,26 @@ public class AstraAccessibilityService extends AccessibilityService {
         }
     }
 
-    private static AccessibilityNodeInfo findBottomCenterAction(AccessibilityNodeInfo node, Rect rootBounds) {
-        if (node == null || rootBounds == null || rootBounds.width() <= 0 || rootBounds.height() <= 0) return null;
+    private static AccessibilityNodeInfo findBottomCenterAction(AccessibilityNodeInfo node, int screenW, int screenH) {
+        if (node == null) return null;
         AccessibilityNodeInfo best = null;
         Rect bounds = new Rect();
         node.getBoundsInScreen(bounds);
-        float cx = (bounds.centerX() - rootBounds.left) / (float) rootBounds.width();
-        float cy = (bounds.centerY() - rootBounds.top) / (float) rootBounds.height();
-        // The feed create control is a compact bottom-center target. Reject large
-        // clickable containers/cards so a cold-start layout cannot trigger a post.
-        if (node.isClickable() && bounds.width() >= 40 && bounds.width() <= 180
-                && bounds.height() >= 40 && bounds.height() <= 180
-                && cx >= 0.40f && cx <= 0.60f && cy >= 0.86f && cy <= 0.98f
-                && node.isVisibleToUser()) {
+        if (node.isClickable() && bounds.width() > 40 && bounds.height() > 30
+                && bounds.centerX() > screenW * 0.40f && bounds.centerX() < screenW * 0.60f
+                && bounds.centerY() > screenH * 0.85f && bounds.centerY() < screenH * 0.97f) {
             best = AccessibilityNodeInfo.obtain(node);
         }
         for (int i = 0; i < node.getChildCount(); i++) {
             AccessibilityNodeInfo child = node.getChild(i);
-            AccessibilityNodeInfo candidate = child == null ? null : findBottomCenterAction(child, rootBounds);
+            AccessibilityNodeInfo candidate = child == null ? null : findBottomCenterAction(child, screenW, screenH);
             if (child != null) child.recycle();
             if (candidate != null) {
                 if (best == null) best = candidate;
                 else {
                     Rect current = new Rect(); best.getBoundsInScreen(current);
                     Rect next = new Rect(); candidate.getBoundsInScreen(next);
-                    long currentArea = (long) current.width() * current.height();
-                    long nextArea = (long) next.width() * next.height();
-                    if (nextArea < currentArea) {
+                    if (Math.abs(next.centerX() - screenW * 0.5f) < Math.abs(current.centerX() - screenW * 0.5f)) {
                         best.recycle(); best = candidate;
                     } else candidate.recycle();
                 }
@@ -221,10 +214,12 @@ public class AstraAccessibilityService extends AccessibilityService {
     private boolean tapFeedCreateButton(AccessibilityNodeInfo root) {
         Rect rootBounds = new Rect();
         root.getBoundsInScreen(rootBounds);
-        if (rootBounds.width() <= 0 || rootBounds.height() <= 0) return false;
-        AccessibilityNodeInfo button = findBottomCenterAction(root, rootBounds);
+        int screenW = rootBounds.width();
+        int screenH = rootBounds.height();
+        if (screenW <= 0 || screenH <= 0) return false;
+        AccessibilityNodeInfo button = findBottomCenterAction(root, screenW, screenH);
         if (button == null) return false;
-        boolean clicked = button.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        boolean clicked = clickNode(button);
         button.recycle();
         return clicked;
     }
