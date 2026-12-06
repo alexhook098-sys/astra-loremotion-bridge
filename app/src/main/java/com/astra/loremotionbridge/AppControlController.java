@@ -44,6 +44,10 @@ public final class AppControlController {
     }
 
     public static String windows() {
-        return AstraAccessibilityService.windows();
+        return AstraAccessibilityService.eventDiagnostics("com.yandex.shedevrus");
+    }
+
+    public static String eventDiagnostics(String packageName) {
+        return AstraAccessibilityService.eventDiagnostics(packageName);
     }
 }
