@@ -78,7 +78,7 @@ public class AppAutomationLabActivity extends Activity {
                 Display vd = virtualDisplay.getDisplay();
                 out.append("Creation: OK, displayId=").append(vd.getDisplayId()).append("\n");
                 if (Build.VERSION.SDK_INT >= 29 && targetIntent != null) {
-                    boolean allowed = ActivityManager.isActivityStartAllowedOnDisplay(
+                    boolean allowed = ((ActivityManager) getSystemService(Context.ACTIVITY_SERVICE)).isActivityStartAllowedOnDisplay(
                             this, vd.getDisplayId(), targetIntent);
                     out.append("Shedevrum launch allowed: ").append(allowed ? "YES" : "NO").append("\n");
                 } else {
@@ -105,7 +105,7 @@ public class AppAutomationLabActivity extends Activity {
                 .append(", state=").append(display.getState()).append("\n");
         if (Build.VERSION.SDK_INT >= 29 && targetIntent != null) {
             try {
-                boolean allowed = ActivityManager.isActivityStartAllowedOnDisplay(
+                boolean allowed = ((ActivityManager) getSystemService(Context.ACTIVITY_SERVICE)).isActivityStartAllowedOnDisplay(
                         this, display.getDisplayId(), targetIntent);
                 out.append("  Shedevrum launch allowed: ").append(allowed ? "YES" : "NO").append("\n");
             } catch (Throwable t) {
