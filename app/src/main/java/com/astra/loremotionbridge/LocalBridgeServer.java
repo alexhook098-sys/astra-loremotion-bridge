@@ -449,7 +449,8 @@ public class LocalBridgeServer {
                     ? "{\"ok\":true,\"service\":\"astra-browser-bridge\",\"port\":18765,\"running\":true}"
                     : "{\"ok\":false,\"service\":\"astra-browser-bridge\",\"port\":18765,\"running\":false,\"error\":\"" + esc(lastError) + "\"}";
             if ("/app/launch-and-type".equals(p)) return AppControlController.launchAndType(
-                    m.getOrDefault("package", ""), m.getOrDefault("field", ""), m.getOrDefault("value", ""));
+                    m.getOrDefault("package", ""), m.getOrDefault("field", ""), m.getOrDefault("value", ""),
+                    Boolean.parseBoolean(m.getOrDefault("background", "false")));
             if ("/app/action-status".equals(p)) return AppControlController.actionStatus();
             if ("/app/result-image-status".equals(p)) return AstraAccessibilityService.appResultImageStatus();
             if ("/app/find".equals(p)) return AppControlController.find(
