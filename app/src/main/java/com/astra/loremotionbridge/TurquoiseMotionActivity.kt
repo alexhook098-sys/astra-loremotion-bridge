@@ -130,15 +130,13 @@ class TurquoiseMotionActivity : Activity() {
         root.addView(presetCard, match().apply { bottomMargin = dp(16) })
 
         val sourceCard = card()
-        sourceCard.addView(sectionTitle("03  /  REFERENCE IMAGE"))
-        val choose = actionButton("＋   ВЫБРАТЬ ИЗОБРАЖЕНИЕ", false)
-        choose.setOnClickListener { pickReference() }
-        sourceCard.addView(choose, match().apply { topMargin = dp(12) })
+        sourceCard.addView(sectionTitle("03  /  GOOGLE FLOW"))
         sourceCard.addView(TextView(this).apply {
-            text = "Поддерживается контактный лист из кадров. Изображение будет обработано локальным движком ASTRA."
+            text = "ASTRA сама добавит скрытую инструкцию для контактного листа, откроет Google Flow и отправит запрос. При первом запуске можно будет войти в Google; после авторизации Flow будет запускаться в фоне."
             setTextColor(muted)
-            textSize = 11f
-        }, match().apply { topMargin = dp(9) })
+            textSize = 12f
+            setLineSpacing(dp(3).toFloat(), 1f)
+        }, match().apply { topMargin = dp(12) })
         root.addView(sourceCard, match().apply { bottomMargin = dp(16) })
 
         status = TextView(this).apply {
@@ -195,43 +193,52 @@ class TurquoiseMotionActivity : Activity() {
         }
     }
 
+    private fun buildFlowPrompt(userPrompt: String): String {
+        val gridInstruction = when (selectedPreset) {
+            2 -> """
+                Create one clean storyboard contact sheet with exactly 6 columns and 2 rows (12 frames total).
+                Every cell is a distinct vertical portrait frame. Read the sequence strictly left to right,
+                top row first, then bottom row. Show continuous motion with consistent character identity,
+                clothing, environment, lighting and camera geography across adjacent frames.
+                No gutters, grid lines, borders, cell numbers, captions, labels, logos or text.
+                Keep every frame fully inside its own cell. The entire image must be one evenly aligned contact sheet.
+            """.trimIndent()
+            else -> """
+                Create one clean storyboard contact sheet with exactly 5 columns and 4 rows (20 frames total).
+                Every cell is a distinct vertical portrait frame. Read the sequence strictly left to right,
+                top row first, then continue on the next row. Show continuous motion with consistent character
+                identity, clothing, environment, lighting and camera geography across adjacent frames.
+                No gutters, grid lines, borders, cell numbers, captions, labels, logos or text.
+                Keep every frame fully inside its own cell. The entire image must be one evenly aligned contact sheet.
+            """.trimIndent()
+        }
+        return "STORYBOARD CONTACT SHEET INSTRUCTIONS:\\n$gridInstruction\\n\\nSCENE AND MOTION PROMPT:\\n${userPrompt.trim()}"
+    }
+
     private fun startGeneration() {
-        val uri = selectedReference
-        if (uri == null) {
-            status.text = "СНАЧАЛА ВЫБЕРИ ИЗОБРАЖЕНИЕ-РЕФЕРЕНС"
+        val userPrompt = promptInput.text?.toString()?.trim().orEmpty()
+        if (userPrompt.isEmpty()) {
+            status.text = "СНАЧАЛА ВВЕДИ ТВОРЧЕСКИЙ ПРОМПТ"
             status.setTextColor(Color.rgb(255, 190, 120))
+            promptInput.requestFocus()
             return
         }
+
         generateButton.isEnabled = false
         generateButton.alpha = .55f
-        status.text = "ASTRA ОБРАБАТЫВАЕТ КАДРЫ…"
+        status.text = "ПОДГОТАВЛИВАЮ КОНТАКТНЫЙ ЛИСТ ДЛЯ GOOGLE FLOW…"
         status.setTextColor(cyanBright)
-        worker.execute {
-            try {
-                val video = when (selectedPreset) {
-                    1 -> AstraCinematicMotionEngine.createVideo(this, uri)
-                    2 -> AstraCinematicMotion15Engine.createVideo(this, uri)
-                    else -> AstraMotionEngine.createVideo(this, uri)
-                }
-                runOnUiThread {
-                    status.text = "ГОТОВО  ·  ВИДЕО СОХРАНЕНО В MOVIES/ASTRA"
-                    status.setTextColor(cyanBright)
-                    generateButton.isEnabled = true
-                    generateButton.alpha = 1f
-                    val view = Intent(Intent.ACTION_VIEW).apply {
-                        setDataAndType(video, "video/mp4")
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                    status.setOnClickListener { startActivity(view) }
-                }
-            } catch (error: Exception) {
-                runOnUiThread {
-                    status.text = "ОШИБКА: ${error.message ?: error.javaClass.simpleName}"
-                    status.setTextColor(Color.rgb(255, 150, 150))
-                    generateButton.isEnabled = true
-                    generateButton.alpha = 1f
-                }
-            }
+
+        val prompt = buildFlowPrompt(userPrompt)
+        val result = FlowWebViewController.startImageGeneration(this, prompt, true)
+        if (result.contains("\\\"ok\\\":true")) {
+            status.text = "GOOGLE FLOW ЗАПУЩЕН  ·  ОЖИДАЮ ГЕНЕРАЦИЮ ИЗОБРАЖЕНИЯ"
+            status.setTextColor(cyanBright)
+        } else {
+            status.text = "НЕ УДАЛОСЬ ЗАПУСТИТЬ FLOW  ·  $result"
+            status.setTextColor(Color.rgb(255, 150, 150))
+            generateButton.isEnabled = true
+            generateButton.alpha = 1f
         }
     }
 
