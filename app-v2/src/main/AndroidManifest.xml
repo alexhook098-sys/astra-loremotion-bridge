@@ -10,7 +10,8 @@
         <activity
             android:name=".BrowserEngineActivity"
             android:exported="false"
-            android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize"
+            android:hardwareAccelerated="true"
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".MainActivity"
