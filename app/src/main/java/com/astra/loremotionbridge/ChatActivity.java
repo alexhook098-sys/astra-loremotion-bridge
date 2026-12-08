@@ -93,6 +93,11 @@ public class ChatActivity extends Activity {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 18766);
         }
         applySavedTheme();
+        if (getWindow() != null) {
+            getWindow().setStatusBarColor(BG);
+            getWindow().setNavigationBarColor(BG);
+            getWindow().getDecorView().setSystemUiVisibility(0);
+        }
         history = loadHistory();
         buildScreen();
         renderFlowDownloadProgress(getSharedPreferences("astra_chat", MODE_PRIVATE)
@@ -747,8 +752,8 @@ public class ChatActivity extends Activity {
                 "✦  Тема: фиолетовая",
                 "✧  Тема: бирюзовая",
                 "◈  Тема: синяя",
-                "⬡  ASTRA Emerald · изумруд и стекло",
-                "⬟  ASTRA Ember · уголь и янтарь"
+                "⬟  ASTRA Ember · уголь и янтарь",
+                "⬡  ASTRA Emerald · изумруд и стекло"
         }, which -> {
             if (which == 0) {
                 Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
