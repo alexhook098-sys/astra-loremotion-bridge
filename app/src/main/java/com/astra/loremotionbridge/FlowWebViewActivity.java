@@ -474,9 +474,9 @@ public final class FlowWebViewActivity extends Activity {
             String imageModeGuard = imageMode
                 ? "const candidates=Array.from(document.querySelectorAll('[role=tab],button,[role=button]'));"
                   + "const norm=x=>((x.innerText||x.getAttribute('aria-label')||x.getAttribute('title')||'').replace(/\\s+/g,' ').trim().toLowerCase());"
-                  + "const imageTab=candidates.find(x=>/^(изображение|image|создать изображение|create image)$/.test(norm(x)));"
+                  + "const imageTab=candidates.find(x=>/^(изображени[ея]|image|создать изображение|create image)$/.test(norm(x)));"
                   + "if(!imageTab)return 'IMAGE_MODE_CONTROL_NOT_FOUND';"
-                  + "const selected=imageTab.getAttribute('aria-selected')==='true'||imageTab.getAttribute('aria-pressed')==='true'||imageTab.getAttribute('data-state')==='active';"
+                  + "const cls=String(imageTab.className||'').toLowerCase();const selected=imageTab.getAttribute('aria-selected')==='true'||imageTab.getAttribute('aria-pressed')==='true'||imageTab.getAttribute('data-state')==='active'||/(active|selected|checked)/.test(cls);"
                   + "if(!selected){imageTab.click();return 'IMAGE_MODE_SELECTED';}"
                 : "";
             return "(function(){try{"
@@ -484,7 +484,9 @@ public final class FlowWebViewActivity extends Activity {
                 + "const b=Array.from(document.querySelectorAll('button,[role=button]')).find(x=>x.getAttribute('aria-label')==='Начать генерацию'||x.getAttribute('aria-label')==='Generate');"
                 + "if(!b)return 'GENERATE_BUTTON_NOT_FOUND';"
                 + "if(b.disabled||b.getAttribute('aria-disabled')==='true')return 'GENERATE_BUTTON_DISABLED';"
-                + "window.__astraFlowBaselineTiles=document.querySelectorAll('flow-grid-tile-container flow-video-tile, img').length;"
+                + "window.__astraFlowBaselineTiles=" + (imageMode
+                    ? "document.querySelectorAll('img').length;"
+                    : "document.querySelectorAll('flow-grid-tile-container flow-video-tile').length;")
                 + "b.click();return 'GENERATE_CLICKED';"
                 + "}catch(e){return 'ERROR:'+e.message;}})()";
         }
