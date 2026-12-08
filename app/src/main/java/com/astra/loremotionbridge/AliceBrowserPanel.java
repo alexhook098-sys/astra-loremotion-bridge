@@ -456,7 +456,7 @@ public final class AliceBrowserPanel extends LinearLayout {
 
     private void clickUploadControl() {
         if (destroyed || webView == null || queuedAutomationPrompt == null || !automationUploadStarted
-                || uploadControlRequested) return;
+                || uploadControlRequested || taskState != AliceTaskState.REQUESTING_UPLOAD) return;
         if (!aliceReady) {
             progress("Интерфейс Alice ещё готовится. Ожидаю подтверждения элементов…");
             checkAliceReadiness();
@@ -596,6 +596,7 @@ public final class AliceBrowserPanel extends LinearLayout {
             Log.i(TAG, "Alice attached-photo probe: " + raw);
             boolean attached = raw != null && raw.contains("\\\"ok\\\":true");
             if (attached) {
+                setTaskState(AliceTaskState.VERIFYING_IMAGE, "existing attached image preview confirmed");
                 progress("Фото уже прикреплено в Alice. Продолжаю с промптом…");
                 main.postDelayed(() -> verifyImageAndContinue(), 350L);
             } else {
@@ -607,6 +608,7 @@ public final class AliceBrowserPanel extends LinearLayout {
 
     private void verifyImageAndContinue() {
         if (destroyed || webView == null || queuedAutomationPrompt == null || !automationUploadStarted
+                || taskState != AliceTaskState.VERIFYING_IMAGE
                 || promptContinuationStarted || imageVerificationInFlight) return;
         imageVerificationInFlight = true;
         String js = "(function(){"
@@ -646,7 +648,8 @@ public final class AliceBrowserPanel extends LinearLayout {
     }
 
     private void enterPromptAndStart() {
-        if (destroyed || webView == null || queuedAutomationPrompt == null || !automationUploadStarted) return;
+        if (destroyed || webView == null || queuedAutomationPrompt == null || !automationUploadStarted
+                || taskState != AliceTaskState.ENTERING_PROMPT) return;
         final String prompt = queuedAutomationPrompt;
         final String quoted = JSONObject.quote(prompt);
         setTaskState(AliceTaskState.ENTERING_PROMPT, "enter prompt");
@@ -723,7 +726,8 @@ public final class AliceBrowserPanel extends LinearLayout {
     }
 
     private void verifyAliceGenerationStarted() {
-        if (destroyed || webView == null || !automationUploadStarted) return;
+        if (destroyed || webView == null || !automationUploadStarted
+                || taskState != AliceTaskState.SUBMITTING) return;
         String js = "(function(){"
                 + "var busy=[...document.querySelectorAll('[aria-busy=true],[role=progressbar],button,[role=status],[aria-live]')].some(e=>{"
                 + "var r=e.getBoundingClientRect(),t=(e.innerText||e.getAttribute('aria-label')||'').trim().toLowerCase();"
@@ -819,7 +823,8 @@ public final class AliceBrowserPanel extends LinearLayout {
     }
 
     public void replaceQueuedAutomationImage(Uri image) {
-        if (destroyed || image == null || !automationUploadStarted) return;
+        if (destroyed || image == null || !automationUploadStarted
+                || taskState == AliceTaskState.GENERATING || taskState == AliceTaskState.IDLE) return;
         queuedAutomationImage = image;
         setTaskState(AliceTaskState.WAITING_FOR_FILE, "ASTRA Gallery image selected");
         progress("Фото выбрано в ASTRA Gallery. Жду запрос файла от Alice для передачи…");
