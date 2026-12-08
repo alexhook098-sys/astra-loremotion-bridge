@@ -70,6 +70,19 @@ public final class AliceBrowserPanel extends LinearLayout {
     private boolean uploadControlRequested;
     private boolean photoMenuTapStarted;
     private boolean promptContinuationStarted;
+    private boolean generationSubmitted;
+    private final Runnable setupTimeout = () -> {
+        if (automationUploadStarted && !generationSubmitted) {
+            failAutomation("Подготовка Alice превысила лимит ожидания. Задание сброшено — можно попробовать снова.");
+        }
+    };
+    private final Runnable generationTimeout = () -> {
+        if (generationSubmitted) {
+            generationSubmitted = false;
+            resetAutomationState();
+            progress("Не удалось обнаружить результат за 15 минут. Блокировка снята — можно запустить новую попытку.");
+        }
+    };
 
     private final Runnable monitor = new Runnable() {
         @Override public void run() {
@@ -183,9 +196,7 @@ public final class AliceBrowserPanel extends LinearLayout {
                         // Keep Alice visible until the prompt is entered and the composer arrow is tapped.
                     } catch (Exception e) {
                         Log.e(TAG, "Alice file chooser rejected selected content URI", e);
-                        queuedAutomationImage = null;
-                        queuedAutomationPrompt = null;
-                        automationUploadStarted = false;
+                        failAutomation("Alice не запросила файл за 30 секунд. Задание остановлено; повторный запуск доступен.");
                         try { callback.onReceiveValue(null); } catch (Exception ignored) {}
                         progress("Не удалось передать фото в штатный загрузчик Alice: " + e.getClass().getSimpleName());
                     }
@@ -284,7 +295,7 @@ public final class AliceBrowserPanel extends LinearLayout {
     }
 
     public void startAutomaticAnimation(String prompt) {
-        if (destroyed || prompt == null || prompt.trim().isEmpty() || automationUploadStarted) {
+        if (destroyed || prompt == null || prompt.trim().isEmpty() || automationUploadStarted || generationSubmitted) {
             progress("Не удалось начать: промпт отсутствует или задание уже выполняется."); return;
         }
         queuedAutomationImage = null;
@@ -293,6 +304,8 @@ public final class AliceBrowserPanel extends LinearLayout {
         uploadControlRequested = false;
         photoMenuTapStarted = false;
         promptContinuationStarted = false;
+        generationSubmitted = false;
+        armSetupTimeout();
         progress("Готовлю Alice: сначала загружаю фотографию…");
         if (!pageLoaded || webView == null) { progress("Жду загрузки Alice…"); return; }
         clickUploadControl();
@@ -308,7 +321,7 @@ public final class AliceBrowserPanel extends LinearLayout {
           + "f.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:" + q + "}));f.dispatchEvent(new Event('change',{bubbles:true}));return 'prompt-entered';})()";
         webView.evaluateJavascript(js, raw -> {
             if (raw != null && raw.contains("prompt-entered")) { progress("Промпт введён. Нажимаю загрузку фото…"); clickUploadControl(); }
-            else { progress("Не нашла поле промпта Alice. Задание остановлено."); queuedAutomationPrompt=null; automationUploadStarted=false; }
+            else { failAutomation("Не нашла поле промпта Alice. Задание остановлено; повторный запуск доступен."); }
         });
     }
     public void submitImageAndPrompt(Uri image, String prompt) {
@@ -316,7 +329,7 @@ public final class AliceBrowserPanel extends LinearLayout {
             progress("Не удалось начать: нет изображения или промпта");
             return;
         }
-        if (automationUploadStarted) {
+        if (automationUploadStarted || generationSubmitted) {
             progress("Предыдущее задание Alice ещё выполняется; повторный запуск не отправлен.");
             return;
         }
@@ -326,6 +339,8 @@ public final class AliceBrowserPanel extends LinearLayout {
         uploadControlRequested = false;
         photoMenuTapStarted = false;
         promptContinuationStarted = false;
+        generationSubmitted = false;
+        armSetupTimeout();
         progress("Подготавливаю загрузку изображения…");
         if (!pageLoaded || webView == null) {
             progress("Жду загрузки Alice…");
@@ -357,9 +372,7 @@ public final class AliceBrowserPanel extends LinearLayout {
                 main.postDelayed(() -> {
                     if (!destroyed && queuedAutomationImage != null && automationUploadStarted) {
                         progress("Alice не запросила файл за 30 секунд. Остановилась без ручного выбора; фото осталось в ASTRA.");
-                        queuedAutomationImage = null;
-                        queuedAutomationPrompt = null;
-                        automationUploadStarted = false;
+                        failAutomation("Alice не запросила файл за 120 секунд. Задание остановлено; повторный запуск доступен.");
                     }
                 }, 120000L);
             } else if (raw != null && raw.contains("upload-button-only")) {
@@ -388,9 +401,7 @@ public final class AliceBrowserPanel extends LinearLayout {
                 }, 120000L);
             } else {
                 progress("Не найден элемент загрузки Alice. Исходное фото сохранено в ASTRA; генерация не запущена.");
-                queuedAutomationImage = null;
-                queuedAutomationPrompt = null;
-                automationUploadStarted = false;
+                failAutomation("Не найден элемент загрузки Alice. Фото сохранено в ASTRA; повторный запуск доступен.");
             }
         });
     }
@@ -470,8 +481,7 @@ public final class AliceBrowserPanel extends LinearLayout {
                         if(!destroyed&&automationUploadStarted&&queuedAutomationImage!=null&&pendingFileCallback==null){
                             progress("Alice не вызвала onShowFileChooser после касания. Фото сохранено; генерация не запускается.");
                             Log.w(TAG,"No native file chooser callback after Android MotionEvent tap");
-                            queuedAutomationImage=null; queuedAutomationPrompt=null; automationUploadStarted=false;
-                            if(revealedForPhotoTap){revealedForPhotoTap=false;minimizeAlice();}
+                            failAutomation("Alice не вызвала системный выбор файла. Фото сохранено; повторный запуск доступен.");
                         }
                     },5000L);
                 },75L);
@@ -561,14 +571,14 @@ public final class AliceBrowserPanel extends LinearLayout {
                         : parsed instanceof JSONObject ? (JSONObject) parsed : null;
             } catch (Exception e) { Log.w(TAG, "Alice send arrow parse failed", e); }
             if (target == null || !target.optBoolean("ok", false)) {
-                progress("Промпт введён. Не нашла именно нижнюю правую стрелку — ничего другого не нажимаю.");
                 Log.w(TAG, "Exact Alice send arrow not found; no other control clicked: " + raw);
+                failAutomation("Не нашла нижнюю правую стрелку. Ничего не отправляла; повторный запуск доступен.");
                 return;
             }
             int width=webView.getWidth(), height=webView.getHeight();
             double vw=target.optDouble("vw",0), vh=target.optDouble("vh",0);
             if(width<=0||height<=0||vw<=0||vh<=0) {
-                progress("Стрелка найдена, но координаты не подтверждены. Ничего не нажимаю.");
+                failAutomation("Координаты стрелки не подтверждены. Ничего не нажимала; повторный запуск доступен.");
                 return;
             }
             float x=(float)(target.optDouble("x")*width/vw);
@@ -616,17 +626,21 @@ public final class AliceBrowserPanel extends LinearLayout {
             boolean started = state != null && (state.optBoolean("busy") || state.optBoolean("generationText")
                     || state.optBoolean("composerCleared"));
             if (started) {
-                progress("Alice приняла отправку: генерация, похоже, началась. Проверка завершена.");
+                progress("Alice подтвердила отправку. Ожидаю готовое видео…");
                 queuedAutomationPrompt = null;
                 queuedAutomationImage = null;
                 automationUploadStarted = false;
+                generationSubmitted = true;
+                main.removeCallbacks(setupTimeout);
+                main.removeCallbacks(generationTimeout);
+                main.postDelayed(generationTimeout, 15 * 60 * 1000L);
                 if (revealedForPhotoTap) {
                     revealedForPhotoTap = false;
                     minimizeAlice();
                 }
             } else {
-                progress("Кнопка нажата, но запуск генерации пока не подтверждён. Задание сохранено — проверь Alice.");
-                Log.w(TAG, "Alice generation not confirmed; automation state retained");
+                Log.w(TAG, "Alice generation not confirmed; releasing task for retry");
+                failAutomation("Нажатие не подтвердило запуск генерации. Блокировка снята — попробуй снова.");
             }
         });
     }
@@ -637,6 +651,42 @@ public final class AliceBrowserPanel extends LinearLayout {
 
     public boolean hasActiveAutomation() {
         return automationUploadStarted;
+    }
+
+    private void armSetupTimeout() {
+        main.removeCallbacks(setupTimeout);
+        main.postDelayed(setupTimeout, 120000L);
+    }
+
+    private void resetAutomationState() {
+        main.removeCallbacks(setupTimeout);
+        main.removeCallbacks(generationTimeout);
+        if (pendingFileCallback != null) {
+            try { pendingFileCallback.onReceiveValue(null); } catch (Exception ignored) {}
+            pendingFileCallback = null;
+        }
+        queuedAutomationImage = null;
+        queuedAutomationPrompt = null;
+        automationUploadStarted = false;
+        generationSubmitted = false;
+        uploadControlRequested = false;
+        photoMenuTapStarted = false;
+        promptContinuationStarted = false;
+    }
+
+    private void failAutomation(String message) {
+        progress(message);
+        resetAutomationState();
+        if (revealedForPhotoTap) {
+            revealedForPhotoTap = false;
+            minimizeAlice();
+        }
+    }
+
+    private void completeGeneration(String message) {
+        if (!generationSubmitted) return;
+        resetAutomationState();
+        progress(message);
     }
 
     public String getQueuedAutomationPrompt() {
@@ -723,9 +773,7 @@ public final class AliceBrowserPanel extends LinearLayout {
             try { pendingFileCallback.onReceiveValue(null); } catch (Exception ignored) {}
             pendingFileCallback = null;
         }
-        queuedAutomationPrompt = null;
-        queuedAutomationImage = null;
-        automationUploadStarted = false;
+        resetAutomationState();
         progress("Выбор фотографии для Alice отменён.");
     }
 
@@ -738,6 +786,7 @@ public final class AliceBrowserPanel extends LinearLayout {
         if (selected == null) {
             callback.onReceiveValue(null);
             Log.i(TAG, "Alice image selection cancelled");
+            if (automationUploadStarted) failAutomation("Выбор фотографии отменён. Можно запустить Alice снова.");
             return;
         }
         io.execute(() -> {
@@ -778,7 +827,7 @@ public final class AliceBrowserPanel extends LinearLayout {
                     }
                 } else {
                     callback.onReceiveValue(null);
-                    if (automationUploadStarted) { queuedAutomationPrompt = null; automationUploadStarted = false; progress("Фото не выбрано. Задание отменено."); }
+                    if (automationUploadStarted) failAutomation("Фото не выбрано. Задание отменено; повторный запуск доступен.");
                 }
             });
         });
@@ -791,13 +840,16 @@ public final class AliceBrowserPanel extends LinearLayout {
                 Uri video = Uri.parse(result.getString("uri"));
                 ChatActivity.onAliceVideoReady(MainApplication.context(), video);
                 Log.i(TAG, "MP4 downloaded and delivered: " + id);
+                main.post(() -> completeGeneration("Видео Alice скачано. Можно начинать новую задачу."));
             } else {
                 downloadedIds.remove(id);
                 Log.w(TAG, "MP4 download failed id=" + id + " error=" + result.optString("error"));
+                main.post(() -> completeGeneration("Не удалось скачать результат Alice. Блокировка снята — можно повторить."));
             }
         } catch (Exception e) {
             downloadedIds.remove(id);
             Log.e(TAG, "MP4 download/delivery failed", e);
+            main.post(() -> completeGeneration("Ошибка скачивания Alice. Блокировка снята — можно повторить."));
         }
     }
 
@@ -816,7 +868,7 @@ public final class AliceBrowserPanel extends LinearLayout {
     private void progress(String message) {
         Log.i(TAG, "STAGE: " + message);
         if (status != null) status.setText("Alice: " + message);
-        if (progressListener != null) main.post(() -> progressListener.onProgress(message));
+        // Progress stays in the Alice panel and Logcat; do not flood the main chat.
     }
 
     public void minimizeAlice() {
@@ -837,6 +889,7 @@ public final class AliceBrowserPanel extends LinearLayout {
 
     public void dispose() {
         destroyed = true;
+        resetAutomationState();
         main.removeCallbacks(monitor);
         if (pendingFileCallback != null) {
             try { pendingFileCallback.onReceiveValue(null); } catch (Exception ignored) {}
