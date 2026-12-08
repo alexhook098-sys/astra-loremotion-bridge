@@ -91,7 +91,7 @@ class MainActivity : Activity() {
         val choose = action("Выбрать сервис", false) {
             draft = promptInput.text.toString(); currentTab = "services"; render()
         }
-        val send = action("Добавить в чат  ↗", true) {
+        val send = action("Сохранить идею  ↗", true) {
             val value = promptInput.text.toString().trim()
             if (value.isEmpty()) Toast.makeText(this, "Сначала опиши свою идею", Toast.LENGTH_SHORT).show()
             else {
@@ -190,7 +190,7 @@ class MainActivity : Activity() {
     private fun openService(service: ServiceRegistry.Service) {
         val intent = Intent(this, BrowserEngineActivity::class.java).apply {
             putExtra("url", service.startUrl); putExtra("service_id", service.id)
-            putExtra("title", service.name); putExtra("prompt", draft)
+            putExtra("title", service.name); putExtra("prompt", draft.ifBlank { messages.lastOrNull { it.first == "Ты" }?.second.orEmpty() })
         }
         startActivity(intent)
     }
