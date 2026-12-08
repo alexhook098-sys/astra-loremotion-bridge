@@ -42,6 +42,7 @@ public final class FlowWebViewActivity extends Activity {
     private static volatile FlowWebViewActivity instance;
     private WebView webView;
     private FlowVideoCaptureBridge videoCaptureBridge;
+    private FlowImageCaptureBridge imageCaptureBridge;
     private final Set<String> directDownloads = Collections.synchronizedSet(new HashSet<>());
     private final ExecutorService flowDownloadExecutor = Executors.newSingleThreadExecutor();
     private PowerManager.WakeLock flowWakeLock;
@@ -99,7 +100,8 @@ public final class FlowWebViewActivity extends Activity {
                         if (imageModeRequested) {
                             generationState = "image_completed_waiting_for_capture";
                             Log.i("ASTRA-FLOW-OBSERVER", "New Flow image candidate detected; image capture stage is next");
-                            publishFlowDownloadProgress("Изображение Flow создано · ожидает захвата ASTRA");
+                            publishFlowDownloadProgress("Изображение Flow создано · забираю оригинал…");
+                            if (webView != null) webView.evaluateJavascript(imageCaptureScanScript(), null);
                             autoOpenCompleted = true;
                         } else {
                             generationState = "completed_waiting_for_card";
@@ -225,7 +227,9 @@ public final class FlowWebViewActivity extends Activity {
 
         webView = new WebView(this);
         videoCaptureBridge = new FlowVideoCaptureBridge();
+        imageCaptureBridge = new FlowImageCaptureBridge();
         webView.addJavascriptInterface(videoCaptureBridge, "ASTRAFlowVideo");
+        webView.addJavascriptInterface(imageCaptureBridge, "ASTRAFlowImage");
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             webView.setRendererPriorityPolicy(
                 WebView.RENDERER_PRIORITY_IMPORTANT, false
@@ -308,6 +312,7 @@ public final class FlowWebViewActivity extends Activity {
                 pageLoaded = true;
                 main.postDelayed(FlowWebViewActivity.this::diagnoseFlowPage, 700L);
                 main.postDelayed(FlowWebViewActivity.this::installVideoCapture, 1400L);
+                main.postDelayed(FlowWebViewActivity.this::installImageCapture, 1550L);
                 main.postDelayed(FlowWebViewActivity.this::installNetworkDiagnostics, 1700L);
                 if (pendingPrompt != null) main.postDelayed(FlowWebViewActivity.this::attemptFlowAutomation, 1200L);
                 Log.i("ASTRA-FLOW", "Page finished: " + url);
@@ -487,6 +492,9 @@ public final class FlowWebViewActivity extends Activity {
                 + "window.__astraFlowBaselineTiles=" + (imageMode
                     ? "document.querySelectorAll('img').length;"
                     : "document.querySelectorAll('flow-grid-tile-container flow-video-tile').length;")
+                + (imageMode
+                    ? "window.__astraFlowBaselineImageUrls=new Set(Array.from(document.images).map(i=>i.currentSrc||i.src));"
+                    : "")
                 + "b.click();return 'GENERATE_CLICKED';"
                 + "}catch(e){return 'ERROR:'+e.message;}})()";
         }
@@ -817,6 +825,148 @@ public final class FlowWebViewActivity extends Activity {
             target = null;
             written = 0L;
         }
+    }
+
+    // Receives the original generated image from the authenticated Flow page.
+    private final class FlowImageCaptureBridge {
+        private Uri target;
+        private OutputStream output;
+        private long written;
+        private static final long MAX_IMAGE_BYTES = 50L * 1024L * 1024L;
+
+        @JavascriptInterface
+        public synchronized boolean beginImage(String mime, String fileName) {
+            try {
+                if (output != null) return false;
+                String cleanMime = mime == null ? "" : mime.split(";")[0].trim().toLowerCase(java.util.Locale.ROOT);
+                if (!cleanMime.equals("image/png") && !cleanMime.equals("image/jpeg")
+                        && !cleanMime.equals("image/webp")) return false;
+                String extension = cleanMime.equals("image/png") ? ".png"
+                        : cleanMime.equals("image/webp") ? ".webp" : ".jpg";
+                String safeName = (fileName != null && fileName.matches("[A-Za-z0-9_.-]+"))
+                        ? fileName : "flow_image_" + System.currentTimeMillis() + extension;
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Images.Media.DISPLAY_NAME, safeName);
+                values.put(MediaStore.Images.Media.MIME_TYPE, cleanMime);
+                if (Build.VERSION.SDK_INT >= 29) {
+                    values.put(MediaStore.Images.Media.RELATIVE_PATH,
+                            Environment.DIRECTORY_PICTURES + "/ASTRA/Flow");
+                    values.put(MediaStore.Images.Media.IS_PENDING, 1);
+                }
+                Uri collection = Build.VERSION.SDK_INT >= 29
+                        ? MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                        : MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+                target = getContentResolver().insert(collection, values);
+                if (target == null) throw new java.io.IOException("Image MediaStore insert failed");
+                output = getContentResolver().openOutputStream(target, "w");
+                if (output == null) throw new java.io.IOException("Image output stream unavailable");
+                written = 0L;
+                Log.i("ASTRA-FLOW-IMAGE", "Image capture started");
+                return true;
+            } catch (Exception e) {
+                Log.e("ASTRA-FLOW-IMAGE", "beginImage failed", e);
+                cleanupImage(true);
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public synchronized boolean appendImageChunk(String base64) {
+            try {
+                if (output == null || base64 == null) return false;
+                byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
+                if (written + bytes.length > MAX_IMAGE_BYTES)
+                    throw new java.io.IOException("Flow image exceeds 50 MB");
+                output.write(bytes);
+                written += bytes.length;
+                return true;
+            } catch (Exception e) {
+                Log.e("ASTRA-FLOW-IMAGE", "appendImageChunk failed", e);
+                cleanupImage(true);
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public synchronized boolean finishImage() {
+            try {
+                if (output == null || target == null || written < 128)
+                    throw new java.io.IOException("Flow image is empty or incomplete");
+                output.flush();
+                output.close();
+                output = null;
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentValues ready = new ContentValues();
+                    ready.put(MediaStore.Images.Media.IS_PENDING, 0);
+                    if (getContentResolver().update(target, ready, null, null) <= 0)
+                        throw new java.io.IOException("Image publish failed");
+                }
+                Uri saved = target;
+                target = null;
+                Log.i("ASTRA-FLOW-IMAGE", "Original image saved: " + saved + " bytes=" + written);
+                written = 0L;
+                publishFlowDownloadProgress("Оригинал изображения получен · запускаю Motion Engine");
+                TurquoiseMotionActivity.onFlowImageReady(saved.toString());
+                return true;
+            } catch (Exception e) {
+                Log.e("ASTRA-FLOW-IMAGE", "finishImage failed", e);
+                cleanupImage(true);
+                return false;
+            }
+        }
+
+        @JavascriptInterface
+        public synchronized void failImage(String reason) {
+            Log.w("ASTRA-FLOW-IMAGE", "Image page capture failed: " + reason);
+            cleanupImage(true);
+            publishFlowDownloadProgress("Не удалось получить изображение Flow: " + reason);
+        }
+
+        private void cleanupImage(boolean deleteTarget) {
+            try { if (output != null) output.close(); } catch (Exception ignored) {}
+            output = null;
+            if (deleteTarget && target != null) {
+                try { getContentResolver().delete(target, null, null); } catch (Exception ignored) {}
+            }
+            target = null;
+            written = 0L;
+        }
+    }
+
+    private String imageCaptureScanScript() {
+        return "(function(){try{if(window.__astraFlowCaptureLatestImage)return window.__astraFlowCaptureLatestImage();return 'IMAGE_CAPTURE_NOT_INSTALLED';}catch(e){return String(e);}})()";
+    }
+
+    private void installImageCapture() {
+        if (webView == null || isFinishing() || isDestroyed()) return;
+        String js = "(function(){"
+            + "if(window.__astraFlowImageCaptureInstalled)return 'already-installed';"
+            + "window.__astraFlowImageCaptureInstalled=true;"
+            + "window.__astraFlowImageCaptureBusy=false;"
+            + "window.__astraFlowImageCaptureDone=false;"
+            + "window.__astraFlowCaptureLatestImage=async function(){"
+            + "if(window.__astraFlowImageCaptureBusy||window.__astraFlowImageCaptureDone)return 'IMAGE_CAPTURE_ALREADY_RUNNING_OR_DONE';"
+            + "const baseline=window.__astraFlowBaselineImageUrls||new Set();"
+            + "const visible=i=>{const r=i.getBoundingClientRect();return r.width>0&&r.height>0;};"
+            + "const candidates=Array.from(document.images).filter(i=>i.complete&&i.naturalWidth>=256&&i.naturalHeight>=256&&visible(i)&&!baseline.has(i.currentSrc||i.src));"
+            + "candidates.sort((a,b)=>(b.naturalWidth*b.naturalHeight)-(a.naturalWidth*a.naturalHeight));"
+            + "const image=candidates[0];if(!image)return 'IMAGE_CANDIDATE_NOT_FOUND';"
+            + "window.__astraFlowImageCaptureBusy=true;"
+            + "try{const url=image.currentSrc||image.src;const response=await fetch(url,{credentials:'include'});"
+            + "if(!response.ok)throw new Error('image_http_'+response.status);const blob=await response.blob();"
+            + "const mime=(blob.type||'').split(';')[0].toLowerCase();if(!['image/png','image/jpeg','image/webp'].includes(mime))throw new Error('unsupported_image_type_'+mime);"
+            + "const ext=mime==='image/png'?'png':mime==='image/webp'?'webp':'jpg';"
+            + "if(!window.ASTRAFlowImage.beginImage(mime,'flow_contact_sheet_'+Date.now()+'.'+ext))throw new Error('native_image_begin_failed');"
+            + "const size=48*1024;for(let offset=0;offset<blob.size;offset+=size){const bytes=new Uint8Array(await blob.slice(offset,Math.min(blob.size,offset+size)).arrayBuffer());"
+            + "let binary='';for(let i=0;i<bytes.length;i++)binary+=String.fromCharCode(bytes[i]);"
+            + "if(!window.ASTRAFlowImage.appendImageChunk(btoa(binary)))throw new Error('native_image_chunk_failed_'+offset);}"
+            + "if(!window.ASTRAFlowImage.finishImage())throw new Error('native_image_finish_failed');"
+            + "window.__astraFlowImageCaptureDone=true;return 'IMAGE_CAPTURED';"
+            + "}catch(e){try{window.ASTRAFlowImage.failImage(String(e));}catch(x){}return 'IMAGE_CAPTURE_ERROR:'+String(e);}"
+            + "finally{window.__astraFlowImageCaptureBusy=false;}};"
+            + "return 'image-capture-installed';})()";
+        webView.evaluateJavascript(js, value ->
+                Log.i("ASTRA-FLOW-IMAGE", "Image capture setup=" + value));
     }
 
     private void installNetworkDiagnostics() {
