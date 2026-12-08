@@ -283,15 +283,6 @@ class TurquoiseMotionActivity : Activity() {
         }
     }
 
-    @JvmStatic
-    fun onFlowImageReady(uriString: String?) {
-        val activity = activeInstance ?: return
-        if (uriString.isNullOrBlank()) return
-        activity.runOnUiThread {
-            activity.processFlowImage(Uri.parse(uriString))
-        }
-    }
-
     private fun card() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(16), dp(17), dp(16), dp(17))
@@ -342,5 +333,14 @@ class TurquoiseMotionActivity : Activity() {
     companion object {
         private const val REQUEST_IMAGE = 24061
         @Volatile private var activeInstance: TurquoiseMotionActivity? = null
+
+        @JvmStatic
+        fun onFlowImageReady(uriString: String?) {
+            val activity = activeInstance ?: return
+            if (uriString.isNullOrBlank()) return
+            activity.runOnUiThread {
+                activity.processFlowImage(Uri.parse(uriString))
+            }
+        }
     }
 }
