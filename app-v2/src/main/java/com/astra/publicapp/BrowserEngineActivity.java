@@ -62,6 +62,7 @@ public final class BrowserEngineActivity extends Activity {
         final WebView webView;
         String title;
         String url;
+        int restoreScrollY = -1;
         TextView tabLabel;
         TextView closeLabel;
 
@@ -259,6 +260,13 @@ public final class BrowserEngineActivity extends Activity {
                     if (pageTitle != null && !pageTitle.trim().isEmpty()) tab.title = pageTitle.trim();
                     updateTabChip(tab);
                     if (tab == activeTab) address.setText(url);
+                    if (tab.restoreScrollY >= 0) {
+                        final int restoreY = tab.restoreScrollY;
+                        view.post(() -> {
+                            view.scrollTo(0, restoreY);
+                            tab.restoreScrollY = -1;
+                        });
+                    }
                 }
                 updateNavigationButtons();
             }
@@ -411,6 +419,11 @@ public final class BrowserEngineActivity extends Activity {
                 ? new Uri[]{data.getData()} : null;
         pendingFileCallback.onReceiveValue(result);
         pendingFileCallback = null;
+    }
+
+    @Override protected void onPause() {
+        if (activeTab != null) activeTab.restoreScrollY = activeTab.webView.getScrollY();
+        super.onPause();
     }
 
     @Override public void onBackPressed() {
