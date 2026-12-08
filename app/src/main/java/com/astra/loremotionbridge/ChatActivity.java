@@ -10,6 +10,10 @@ import android.content.Context;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.Color;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Typeface;
@@ -42,11 +46,11 @@ public class ChatActivity extends Activity {
     private interface MenuAction { void onSelect(int index); }
     private interface PromptAction { void onSubmit(String prompt); }
     private static volatile ChatActivity activeInstance;
-    private static int BG = Color.rgb(17, 17, 16);
-    private static int PANEL = Color.rgb(31, 29, 26);
-    private static int LILAC = Color.rgb(229, 112, 48);
-    private static int CYAN = Color.rgb(198, 145, 91);
-    private static int WHITE = Color.rgb(243, 234, 220);
+    private static int BG = Color.rgb(2, 17, 12);
+    private static int PANEL = Color.rgb(4, 30, 20);
+    private static int LILAC = Color.rgb(27, 225, 133);
+    private static int CYAN = Color.rgb(139, 255, 195);
+    private static int WHITE = Color.rgb(231, 255, 242);
     private static final int PICK_WALLPAPER = 18768;
     private static final int PICK_MODEL = 18767;
     private static final int PICK_MOTION_REFERENCE = 18769;
@@ -207,18 +211,24 @@ public class ChatActivity extends Activity {
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView mark = label("A", 25, Color.rgb(18, 17, 15), true);
-        mark.setGravity(Gravity.CENTER);
-        mark.setBackground(round(LILAC, Color.rgb(244, 166, 92), 16));
+        AstraMarkView mark = new AstraMarkView(this);
+        mark.setOnClickListener(v -> showAstraNavigationDrawer());
         mark.setOnClickListener(v -> showAstraNavigationDrawer());
         mark.setContentDescription("Открыть меню ASTRA");
-        header.addView(mark, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        TextView brand = label("ASTRA", 17, WHITE, true);
-        brand.setLetterSpacing(0.18f);
-        brand.setPadding(dp(12), 0, 0, 0);
-        header.addView(brand, new LinearLayout.LayoutParams(-2, -2));
-        TextView headerSpacer = label("", 10, WHITE, false);
-        header.addView(headerSpacer, new LinearLayout.LayoutParams(0, 1, 1));
+        header.addView(mark, new LinearLayout.LayoutParams(dp(54), dp(54)));
+        LinearLayout brandBlock = new LinearLayout(this);
+        brandBlock.setOrientation(LinearLayout.VERTICAL);
+        brandBlock.setPadding(dp(12), 0, 0, 0);
+        TextView brand = label("A S T R A", 17, WHITE, true);
+        brand.setLetterSpacing(0.16f);
+        brandBlock.addView(brand, new LinearLayout.LayoutParams(-2, -2));
+        TextView brandSubtitle = label("творческий ИИ-ассистент", 11, CYAN, false);
+        brandSubtitle.setPadding(0, dp(2), 0, 0);
+        brandBlock.addView(brandSubtitle, new LinearLayout.LayoutParams(-2, -2));
+        header.addView(brandBlock, new LinearLayout.LayoutParams(-2, -2));
+        TextView headerSpacer = label("●  Интерфейс готов", 11, CYAN, true);
+        headerSpacer.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
+        header.addView(headerSpacer, new LinearLayout.LayoutParams(0, dp(42), 1));
         root.addView(header);
 
 
@@ -231,8 +241,49 @@ public class ChatActivity extends Activity {
 
         chatPanel = new LinearLayout(this);
         chatPanel.setOrientation(LinearLayout.VERTICAL);
-        chatPanel.setPadding(dp(3), dp(5), dp(3), dp(4));
-        chatPanel.setBackgroundColor(Color.TRANSPARENT);
+        chatPanel.setPadding(dp(10), dp(9), dp(10), dp(8));
+        chatPanel.setBackground(round(Color.argb(105, 3, 29, 19), withAlpha(LILAC, 115), 24));
+        LinearLayout chatToolbar = new LinearLayout(this);
+        chatToolbar.setGravity(Gravity.CENTER_VERTICAL);
+        AstraMarkView chatMark = new AstraMarkView(this);
+        chatToolbar.addView(chatMark, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        LinearLayout chatIdentity = new LinearLayout(this);
+        chatIdentity.setOrientation(LinearLayout.VERTICAL);
+        chatIdentity.setPadding(dp(9), 0, 0, 0);
+        TextView chatName = label("ASTRA", 16, WHITE, true);
+        chatIdentity.addView(chatName, new LinearLayout.LayoutParams(-2, -2));
+        TextView keyHint = label(OpenRouterClient.hasKey() ? "● OpenRouter подключён" : "● подключи ключ OpenRouter", 10, CYAN, false);
+        chatIdentity.addView(keyHint, new LinearLayout.LayoutParams(-2, -2));
+        chatToolbar.addView(chatIdentity, new LinearLayout.LayoutParams(0, -2, 1));
+        Button menuAction = smallButton("☷", LILAC);
+        menuAction.setTextSize(19);
+        menuAction.setOnClickListener(v -> showAstraNavigationDrawer());
+        chatToolbar.addView(menuAction, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        Button plusAction = smallButton("+", LILAC);
+        plusAction.setTextSize(22);
+        plusAction.setOnClickListener(v -> showComposerPlusMenu());
+        LinearLayout.LayoutParams plusActionParams = new LinearLayout.LayoutParams(dp(42), dp(42));
+        plusActionParams.leftMargin = dp(5);
+        chatToolbar.addView(plusAction, plusActionParams);
+        Button settingsAction = smallButton("⚙", LILAC);
+        settingsAction.setTextSize(18);
+        settingsAction.setOnClickListener(v -> showConnectPanel());
+        LinearLayout.LayoutParams settingsParams = new LinearLayout.LayoutParams(dp(42), dp(42));
+        settingsParams.leftMargin = dp(5);
+        chatToolbar.addView(settingsAction, settingsParams);
+        Button refreshAction = smallButton("↻", LILAC);
+        refreshAction.setTextSize(20);
+        refreshAction.setOnClickListener(v -> updateProviderStatus());
+        LinearLayout.LayoutParams refreshParams = new LinearLayout.LayoutParams(dp(42), dp(42));
+        refreshParams.leftMargin = dp(5);
+        chatToolbar.addView(refreshAction, refreshParams);
+        chatPanel.addView(chatToolbar, new LinearLayout.LayoutParams(-1, dp(54)));
+        View chatDivider = new View(this);
+        chatDivider.setBackgroundColor(withAlpha(CYAN, 65));
+        LinearLayout.LayoutParams chatDividerParams = new LinearLayout.LayoutParams(-1, dp(1));
+        chatDividerParams.topMargin = dp(8);
+        chatDividerParams.bottomMargin = dp(6);
+        chatPanel.addView(chatDivider, chatDividerParams);
         flowDownloadStatus = label("", 11, Color.rgb(174, 224, 255), false);
         flowDownloadStatus.setPadding(dp(2), dp(7), dp(2), dp(4));
         flowDownloadStatus.setVisibility(View.GONE);
@@ -254,8 +305,8 @@ public class ChatActivity extends Activity {
         LinearLayout composer = new LinearLayout(this);
         composer.setGravity(Gravity.CENTER_VERTICAL);
         composer.setPadding(dp(5), dp(5), dp(6), dp(5));
-        composer.setBackground(round(PANEL, Color.rgb(91, 69, 51), 25));
-        Button plus = composerActionButton("＋", Color.rgb(198, 145, 91), Color.rgb(110, 67, 39));
+        composer.setBackground(round(PANEL, withAlpha(LILAC, 165), 25));
+        Button plus = composerActionButton("＋", Color.rgb(76, 255, 166), Color.rgb(4, 105, 65));
         plus.setOnClickListener(v -> showComposerPlusMenu());
         LinearLayout.LayoutParams plusParams = new LinearLayout.LayoutParams(dp(46), dp(46));
         plusParams.rightMargin = dp(9);
@@ -270,7 +321,7 @@ public class ChatActivity extends Activity {
         input.setTextSize(14);
         input.setBackgroundColor(Color.TRANSPARENT);
         composer.addView(input, new LinearLayout.LayoutParams(0, -2, 1));
-        Button send = composerActionButton("➤", Color.rgb(255, 174, 91), Color.rgb(190, 77, 28));
+        Button send = composerActionButton("➤", Color.rgb(106, 255, 180), Color.rgb(0, 168, 99));
         send.setOnClickListener(v -> sendMessage());
         composer.addView(send, new LinearLayout.LayoutParams(dp(46), dp(46)));
         LinearLayout.LayoutParams composerParams = new LinearLayout.LayoutParams(-1, -2);
@@ -696,6 +747,7 @@ public class ChatActivity extends Activity {
                 "✦  Тема: фиолетовая",
                 "✧  Тема: бирюзовая",
                 "◈  Тема: синяя",
+                "⬡  ASTRA Emerald · изумруд и стекло",
                 "⬟  ASTRA Ember · уголь и янтарь"
         }, which -> {
             if (which == 0) {
@@ -712,8 +764,13 @@ public class ChatActivity extends Activity {
     }
 
     private void applySavedTheme() {
-        int theme = getSharedPreferences("astra_chat", MODE_PRIVATE).getInt("theme", 4);
-        if (theme == 2) {
+        int theme = getSharedPreferences("astra_chat", MODE_PRIVATE).getInt("theme", 5);
+        if (theme == 5) {
+            // ASTRA Emerald: deep forest glass, luminous emerald and mint.
+            BG = Color.rgb(2, 17, 12); PANEL = Color.rgb(4, 30, 20);
+            LILAC = Color.rgb(27, 225, 133); CYAN = Color.rgb(139, 255, 195);
+            WHITE = Color.rgb(231, 255, 242);
+        } else if (theme == 2) {
             BG = Color.rgb(5, 18, 28); PANEL = Color.rgb(10, 31, 45);
             LILAC = Color.rgb(111, 225, 222); CYAN = Color.rgb(88, 197, 255);
             WHITE = Color.rgb(232, 249, 255);
@@ -2080,9 +2137,10 @@ public class ChatActivity extends Activity {
     }
 
     private void addMessage(String text, boolean user, boolean save) {
-        TextView bubble = label(text, 15, user ? Color.rgb(224, 203, 255) : WHITE, false);
-        bubble.setPadding(0, dp(3), 0, dp(3));
-        bubble.setBackgroundColor(Color.TRANSPARENT);
+        TextView bubble = label(text, 15, user ? Color.rgb(205, 255, 226) : WHITE, false);
+        bubble.setPadding(dp(14), dp(10), dp(14), dp(10));
+        bubble.setBackground(round(user ? Color.rgb(5, 55, 34) : Color.rgb(3, 34, 22),
+                withAlpha(user ? LILAC : CYAN, 90), 17));
         LinearLayout row = new LinearLayout(this);
         row.setGravity(user ? Gravity.RIGHT : Gravity.LEFT);
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2);
@@ -2121,7 +2179,7 @@ public class ChatActivity extends Activity {
         b.setTextSize(10);
         b.setTextColor(accent);
         b.setAllCaps(false);
-        b.setBackground(round(Color.rgb(29, 34, 58), accent, 15));
+        b.setBackground(round(Color.rgb(4, 36, 24), withAlpha(accent, 150), 15));
         return b;
     }
 
@@ -2141,7 +2199,7 @@ public class ChatActivity extends Activity {
                 new int[]{accent, base});
         fill.setCornerRadius(dp(16));
         b.setBackground(fill);
-        b.setElevation(dp(4));
+        b.setElevation(dp(5));
         return b;
     }
 
@@ -2151,6 +2209,61 @@ public class ChatActivity extends Activity {
         d.setCornerRadius(dp(radius));
         d.setStroke(dp(1), stroke);
         return d;
+    }
+
+
+    /** Lightweight native ASTRA emblem: A mark, orbital ribbon and audio waveform. */
+    private class AstraMarkView extends android.view.View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        AstraMarkView(Context context) { super(context); setLayerType(View.LAYER_TYPE_SOFTWARE, null); }
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w = getWidth(), h = getHeight();
+            float unit = Math.min(w, h), pad = unit * 0.045f;
+            RectF box = new RectF(pad, pad, w-pad, h-pad);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setShader(new android.graphics.LinearGradient(0, 0, w, h,
+                    new int[]{Color.rgb(3, 40, 25), Color.rgb(1, 14, 10)},
+                    null, android.graphics.Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(box, unit*.27f, unit*.27f, paint);
+            paint.setShader(null);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1.2f, unit*.018f));
+            paint.setColor(Color.argb(210, 36, 255, 153));
+            paint.setShadowLayer(unit*.11f, 0, 0, Color.argb(170, 0, 255, 130));
+            canvas.drawRoundRect(box, unit*.27f, unit*.27f, paint);
+            paint.clearShadowLayer();
+            RectF orbit = new RectF(unit*.17f, unit*.15f, unit*.83f, unit*.83f);
+            paint.setStrokeWidth(unit*.018f);
+            paint.setColor(Color.argb(175, 28, 230, 132));
+            canvas.drawArc(orbit, 205, 285, false, paint);
+            Path a = new Path();
+            a.moveTo(unit*.25f, unit*.73f);
+            a.lineTo(unit*.50f, unit*.20f);
+            a.lineTo(unit*.77f, unit*.73f);
+            paint.setStrokeWidth(unit*.065f);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            paint.setColor(Color.rgb(146, 255, 203));
+            paint.setShadowLayer(unit*.08f, 0, 0, Color.argb(210, 0, 255, 150));
+            canvas.drawPath(a, paint);
+            paint.clearShadowLayer();
+            Path ribbon = new Path();
+            ribbon.moveTo(unit*.25f, unit*.68f);
+            ribbon.cubicTo(unit*.40f, unit*.49f, unit*.66f, unit*.55f, unit*.75f, unit*.34f);
+            paint.setStrokeWidth(unit*.047f);
+            paint.setColor(Color.rgb(65, 255, 176));
+            paint.setShadowLayer(unit*.06f, 0, 0, Color.argb(190, 0, 255, 150));
+            canvas.drawPath(ribbon, paint);
+            paint.clearShadowLayer();
+            paint.setStrokeWidth(unit*.026f);
+            paint.setColor(Color.rgb(170, 255, 218));
+            float[] heights = {.07f,.12f,.19f,.27f,.19f,.12f,.07f};
+            for (int i=0;i<heights.length;i++) {
+                float x=unit*(.34f+i*.053f);
+                canvas.drawLine(x, unit*.78f-heights[i]*unit, x, unit*.78f+heights[i]*unit, paint);
+            }
+        }
     }
 
     private int dp(int n) {
