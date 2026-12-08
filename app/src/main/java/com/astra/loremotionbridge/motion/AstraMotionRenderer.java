@@ -73,7 +73,11 @@ public final class AstraMotionRenderer {
             // Person segmentation is performed once per still image, not once per frame.
             // If the model rejects an unusual image, retain the safe camera-only fallback.
             foreground = extractHumanForeground(base);
-            backgroundPlate = makeSoftBackground(base);
+            // Reconstruct the area behind the cut-out at low resolution, then blend it
+            // into the original plate. This preserves untouched background detail.
+            backgroundPlate = foreground != null
+                    ? reconstructBackground(base, foreground)
+                    : base.copy(Bitmap.Config.ARGB_8888, false);
 
             int frameCount = plan.getFrameCount();
             Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -164,15 +168,71 @@ public final class AstraMotionRenderer {
         }
     }
 
-    private static Bitmap makeSoftBackground(Bitmap image) {
-        // A low-resolution plate hides most of the duplicated subject silhouette.
-        // It is a deliberate lightweight approximation, not content-aware inpainting.
-        int smallW = Math.max(1, WIDTH / 12);
-        int smallH = Math.max(1, HEIGHT / 12);
-        Bitmap small = Bitmap.createScaledBitmap(image, smallW, smallH, true);
-        Bitmap blurred = Bitmap.createScaledBitmap(small, WIDTH, HEIGHT, true);
-        if (small != image && !small.isRecycled()) small.recycle();
-        return blurred;
+    /**
+     * Lightweight diffusion inpainting. It estimates only pixels covered by the person
+     * mask; all unmasked source pixels are copied unchanged. This is not a neural
+     * inpainting model, but avoids smearing the entire background plate.
+     */
+    private static Bitmap reconstructBackground(Bitmap image, Bitmap foreground) {
+        final int smallW = Math.max(1, WIDTH / 8);
+        final int smallH = Math.max(1, HEIGHT / 8);
+        Bitmap smallImage = Bitmap.createScaledBitmap(image, smallW, smallH, true);
+        Bitmap smallForeground = Bitmap.createScaledBitmap(foreground, smallW, smallH, true);
+        int count = smallW * smallH;
+        int[] colors = new int[count];
+        int[] next = new int[count];
+        int[] subject = new int[count];
+        smallImage.getPixels(colors, 0, smallW, 0, 0, smallW, smallH);
+        smallForeground.getPixels(subject, 0, smallW, 0, 0, smallW, smallH);
+        boolean[] hole = new boolean[count];
+        for (int i = 0; i < count; i++) hole[i] = Color.alpha(subject[i]) > 36;
+
+        // Jacobi diffusion from the known boundary into the masked region.
+        // The coarse grid keeps the operation bounded on older mobile CPUs.
+        for (int iteration = 0; iteration < 96; iteration++) {
+            System.arraycopy(colors, 0, next, 0, count);
+            for (int y = 1; y < smallH - 1; y++) {
+                for (int x = 1; x < smallW - 1; x++) {
+                    int i = y * smallW + x;
+                    if (!hole[i]) continue;
+                    int c1 = colors[i - 1], c2 = colors[i + 1];
+                    int c3 = colors[i - smallW], c4 = colors[i + smallW];
+                    int red = (Color.red(c1) + Color.red(c2) + Color.red(c3) + Color.red(c4)) / 4;
+                    int green = (Color.green(c1) + Color.green(c2) + Color.green(c3) + Color.green(c4)) / 4;
+                    int blue = (Color.blue(c1) + Color.blue(c2) + Color.blue(c3) + Color.blue(c4)) / 4;
+                    next[i] = Color.rgb(red, green, blue);
+                }
+            }
+            int[] swap = colors; colors = next; next = swap;
+        }
+
+        Bitmap filledSmall = Bitmap.createBitmap(smallW, smallH, Bitmap.Config.ARGB_8888);
+        filledSmall.setPixels(colors, 0, smallW, 0, 0, smallW, smallH);
+        Bitmap filled = Bitmap.createScaledBitmap(filledSmall, WIDTH, HEIGHT, true);
+        int[] original = new int[WIDTH * HEIGHT];
+        int[] maskPixels = new int[WIDTH * HEIGHT];
+        int[] fillPixels = new int[WIDTH * HEIGHT];
+        image.getPixels(original, 0, WIDTH, 0, 0, WIDTH, HEIGHT);
+        foreground.getPixels(maskPixels, 0, WIDTH, 0, 0, WIDTH, HEIGHT);
+        filled.getPixels(fillPixels, 0, WIDTH, 0, 0, WIDTH, HEIGHT);
+        for (int i = 0; i < original.length; i++) {
+            float a = Color.alpha(maskPixels[i]) / 255f;
+            // Feather the reconstructed patch edge to avoid a visible rectangular seam.
+            float blend = Math.max(0f, Math.min(1f, (a - 0.04f) / 0.34f));
+            if (blend <= 0f) continue;
+            int src = original[i], patch = fillPixels[i];
+            int red = Math.round(Color.red(src) * (1f - blend) + Color.red(patch) * blend);
+            int green = Math.round(Color.green(src) * (1f - blend) + Color.green(patch) * blend);
+            int blue = Math.round(Color.blue(src) * (1f - blend) + Color.blue(patch) * blend);
+            original[i] = Color.rgb(red, green, blue);
+        }
+        Bitmap result = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888);
+        result.setPixels(original, 0, WIDTH, 0, 0, WIDTH, HEIGHT);
+        smallImage.recycle();
+        smallForeground.recycle();
+        filledSmall.recycle();
+        filled.recycle();
+        return result;
     }
 
     private static Bitmap centerCrop(Bitmap source, int width, int height) {
