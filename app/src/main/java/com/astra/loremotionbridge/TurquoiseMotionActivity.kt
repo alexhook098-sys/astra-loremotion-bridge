@@ -231,9 +231,11 @@ class TurquoiseMotionActivity : Activity() {
 
         val prompt = buildFlowPrompt(userPrompt)
         val result = FlowWebViewController.startImageGeneration(this, prompt, true)
-        if (result.contains("\\\"ok\\\":true")) {
+        if (result.contains("\"ok\":true")) {
             status.text = "GOOGLE FLOW ЗАПУЩЕН  ·  ОЖИДАЮ ГЕНЕРАЦИЮ ИЗОБРАЖЕНИЯ"
             status.setTextColor(cyanBright)
+            generateButton.isEnabled = true
+            generateButton.alpha = 1f
         } else {
             status.text = "НЕ УДАЛОСЬ ЗАПУСТИТЬ FLOW  ·  $result"
             status.setTextColor(Color.rgb(255, 150, 150))
