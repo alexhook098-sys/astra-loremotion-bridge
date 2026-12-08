@@ -344,6 +344,15 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams enginePanelParams = matchWrap();
         enginePanelParams.topMargin = dp(8);
         layout.addView(enginePanel, enginePanelParams);
+        Button motionLabButton = new Button(this);
+        motionLabButton.setText("✦   ASTRA MOTION LAB");
+        styleButton(motionLabButton, PURPLE, true);
+        LinearLayout.LayoutParams motionLabParams = matchWrap();
+        motionLabParams.topMargin = dp(10);
+        layout.addView(motionLabButton, motionLabParams);
+        motionLabButton.setOnClickListener(v ->
+                startActivity(new Intent(this, AstraMotionLabActivity.class)));
+
         shedevrumWorkspaceButton.setOnClickListener(v -> {
             boolean show = enginePanel.getVisibility() != android.view.View.VISIBLE;
             enginePanel.setVisibility(show ? android.view.View.VISIBLE : android.view.View.GONE);
