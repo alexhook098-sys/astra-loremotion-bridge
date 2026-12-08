@@ -62,6 +62,8 @@ android {
 dependencies {
     implementation 'androidx.core:core:1.15.0'
     implementation 'androidx.webkit:webkit:1.18.0'
+    // On-device person/background mask for layered ASTRA motion rendering.
+    implementation 'com.google.mlkit:segmentation-selfie:16.0.0-beta6'
 
     // Keep Media3 modules aligned with the app's existing VideoStudioActivity.
     def media3Version = '1.11.1'
