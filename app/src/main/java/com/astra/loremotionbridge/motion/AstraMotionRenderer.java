@@ -26,6 +26,7 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.Locale;
 
 /**
@@ -136,7 +137,7 @@ public final class AstraMotionRenderer {
             segmenter = Segmentation.getClient(options);
             SegmentationMask result = Tasks.await(
                     segmenter.process(InputImage.fromBitmap(image, 0)));
-            ByteBuffer mask = result.getBuffer();
+            ByteBuffer mask = result.getBuffer().order(ByteOrder.nativeOrder());
             int maskWidth = result.getWidth();
             int maskHeight = result.getHeight();
             mask.rewind();
