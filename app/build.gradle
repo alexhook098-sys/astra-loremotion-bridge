@@ -61,4 +61,12 @@ android {
 
 dependencies {
     implementation 'androidx.core:core:1.15.0'
+    implementation 'androidx.webkit:webkit:1.18.0'
+
+    // Keep Media3 modules aligned with the app's existing VideoStudioActivity.
+    def media3Version = '1.11.1'
+    implementation "androidx.media3:media3-common:$media3Version"
+    implementation "androidx.media3:media3-exoplayer:$media3Version"
+    implementation "androidx.media3:media3-effect:$media3Version"
+    implementation "androidx.media3:media3-transformer:$media3Version"
 }
