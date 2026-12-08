@@ -282,6 +282,32 @@ public class MainActivity extends Activity {
         styleButton(queueTypeButton, PURPLE, false);
         enginePanel.addView(queueTypeButton);
 
+        Button backgroundHandoffButton = new Button(this);
+        backgroundHandoffButton.setText("ТЕСТ: СОЗДАТЬ В SHEDEVRUM И ВЕРНУТЬСЯ В ASTRA");
+        backgroundHandoffButton.setOnClickListener(v -> {
+            String pkg = packageInput.getText().toString().trim();
+            String prompt = testPromptInput.getText().toString();
+            if (!"com.yandex.shedevrus".equals(pkg)) {
+                appResult.setText("Фоновый тест разрешён только для установленного Shedevrum.");
+                return;
+            }
+            if (prompt.trim().isEmpty()) {
+                appResult.setText("Введи тестовый промпт.");
+                return;
+            }
+            try {
+                String path = "/app/launch-and-type?package=" + URLEncoder.encode(pkg, "UTF-8")
+                        + "&field=" + URLEncoder.encode("напишите запрос для изображения", "UTF-8")
+                        + "&value=" + URLEncoder.encode(prompt, "UTF-8")
+                        + "&background=true";
+                requestAppEndpoint(path, "Фоновый тест Shedevrum: " + pkg);
+            } catch (Exception e) {
+                appResult.setText("Ошибка подготовки фоновой команды: " + e);
+            }
+        });
+        styleButton(backgroundHandoffButton, CYAN, false);
+        enginePanel.addView(backgroundHandoffButton);
+
         Button actionStatusButton = new Button(this);
         actionStatusButton.setText("ПРОВЕРИТЬ СТАТУС СОЗДАНИЯ");
         actionStatusButton.setOnClickListener(v ->
