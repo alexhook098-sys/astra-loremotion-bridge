@@ -38,6 +38,7 @@ public final class FlowWebViewActivity extends Activity {
     public static final String FLOW_PROJECT_URL = "https://flow.google.com/u/1/project/c311a6f3-e3de-4490-b97c-54ddd8610af1";
     public static final String EXTRA_AUTOMATE = "astra_flow_automate";
     public static final String EXTRA_PROMPT = "astra_flow_prompt";
+    public static final String EXTRA_IMAGE_MODE = "astra_flow_image_mode";
     private static volatile FlowWebViewActivity instance;
     private WebView webView;
     private FlowVideoCaptureBridge videoCaptureBridge;
@@ -55,6 +56,7 @@ public final class FlowWebViewActivity extends Activity {
     private boolean diagRequestPending = false;
     private String pendingPrompt;
     private boolean promptInjected;
+    private boolean imageModeRequested;
     private boolean pageLoaded;
     private boolean backgroundRequested;
     private int automationAttempts;
@@ -406,6 +408,7 @@ public final class FlowWebViewActivity extends Activity {
         String prompt = intent.getStringExtra(EXTRA_PROMPT);
         if (prompt == null || prompt.trim().isEmpty()) return;
         pendingPrompt = prompt.trim();
+        imageModeRequested = intent.getBooleanExtra(EXTRA_IMAGE_MODE, false);
         backgroundRequested = intent.getBooleanExtra("background", true);
         hideAfterPageLoad = false;
         promptInjected = false;
@@ -421,7 +424,7 @@ public final class FlowWebViewActivity extends Activity {
             pendingPrompt = null;
             return;
         }
-        webView.evaluateJavascript(buildFlowAutomationScript(pendingPrompt, promptInjected), result -> {
+        webView.evaluateJavascript(buildFlowAutomationScript(pendingPrompt, promptInjected, imageModeRequested), result -> {
             String value = result == null ? "" : result;
             Log.i("ASTRA-FLOW-AUTO", "attempt=" + automationAttempts + " result=" + value);
             if (value.contains("FIELD_SET")) {
@@ -429,6 +432,9 @@ public final class FlowWebViewActivity extends Activity {
                 generationState = "prompt_entered";
                 status.setText("ASTRA Flow: prompt entered");
                 main.postDelayed(this::attemptFlowAutomation, 700L);
+            } else if (value.contains("IMAGE_MODE_SELECTED")) {
+                status.setText("ASTRA Flow: image mode selected");
+                main.postDelayed(this::attemptFlowAutomation, 650L);
             } else if (value.contains("GENERATE_CLICKED")) {
                 generationStartedAt = System.currentTimeMillis();
                 autoOpenAttempts = 0;
@@ -453,14 +459,23 @@ public final class FlowWebViewActivity extends Activity {
         });
     }
 
-    private String buildFlowAutomationScript(String prompt, boolean clickGenerate) {
+    private String buildFlowAutomationScript(String prompt, boolean clickGenerate, boolean imageMode) {
         String quoted = org.json.JSONObject.quote(prompt);
         if (clickGenerate) {
+            String imageModeGuard = imageMode
+                ? "const candidates=Array.from(document.querySelectorAll('[role=tab],button,[role=button]'));"
+                  + "const norm=x=>((x.innerText||x.getAttribute('aria-label')||x.getAttribute('title')||'').replace(/\\s+/g,' ').trim().toLowerCase());"
+                  + "const imageTab=candidates.find(x=>/^(изображение|image|создать изображение|create image)$/.test(norm(x)));"
+                  + "if(!imageTab)return 'IMAGE_MODE_CONTROL_NOT_FOUND';"
+                  + "const selected=imageTab.getAttribute('aria-selected')==='true'||imageTab.getAttribute('aria-pressed')==='true'||imageTab.getAttribute('data-state')==='active';"
+                  + "if(!selected){imageTab.click();return 'IMAGE_MODE_SELECTED';}"
+                : "";
             return "(function(){try{"
-                + "const b=Array.from(document.querySelectorAll('button,[role=button]')).find(x=>x.getAttribute('aria-label')==='Начать генерацию');"
+                + imageModeGuard
+                + "const b=Array.from(document.querySelectorAll('button,[role=button]')).find(x=>x.getAttribute('aria-label')==='Начать генерацию'||x.getAttribute('aria-label')==='Generate');"
                 + "if(!b)return 'GENERATE_BUTTON_NOT_FOUND';"
                 + "if(b.disabled||b.getAttribute('aria-disabled')==='true')return 'GENERATE_BUTTON_DISABLED';"
-                + "window.__astraFlowBaselineTiles=document.querySelectorAll('flow-grid-tile-container flow-video-tile').length;"
+                + "window.__astraFlowBaselineTiles=document.querySelectorAll('flow-grid-tile-container flow-video-tile, img').length;"
                 + "b.click();return 'GENERATE_CLICKED';"
                 + "}catch(e){return 'ERROR:'+e.message;}})()";
         }
