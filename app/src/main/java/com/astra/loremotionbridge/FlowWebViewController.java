@@ -45,6 +45,31 @@ public final class FlowWebViewController {
         }
     }
 
+    public static String startImageGeneration(Context context, String prompt, boolean background) {
+        if (prompt == null || prompt.trim().isEmpty())
+            return "{\"ok\":false,\"error\":\"empty_image_prompt\"}";
+        try {
+            Intent intent = new Intent(context, FlowWebViewActivity.class);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                    | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+            intent.putExtra("url", PROJECT_URL);
+            intent.putExtra("background", background);
+            intent.putExtra(FlowWebViewActivity.EXTRA_AUTOMATE, true);
+            intent.putExtra(FlowWebViewActivity.EXTRA_PROMPT, prompt.trim());
+            intent.putExtra(FlowWebViewActivity.EXTRA_IMAGE_MODE, true);
+            context.startActivity(intent);
+            android.util.Log.i("ASTRA-FLOW-IMAGE", "Image task queued; promptLength=" + prompt.length()
+                    + " background=" + background);
+            return "{\"ok\":true,\"action\":\"flow-image-task-queued\",\"background\":"
+                    + background + "}";
+        } catch (Exception e) {
+            android.util.Log.e("ASTRA-FLOW-IMAGE", "Could not start Flow image task", e);
+            return "{\"ok\":false,\"error\":\"" + esc(String.valueOf(e)) + "\"}";
+        }
+    }
+
     public static String startBackup(Context context) {
         return start(context, "https://flow.google.com/u/2/project/4daa2354-7afc-44e5-b51d-1652eb4aaaac");
     }
