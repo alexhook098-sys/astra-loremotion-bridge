@@ -27,6 +27,14 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
+import android.util.Base64
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import java.util.concurrent.Executors
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
@@ -46,10 +54,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var tts: TextToSpeech
     private lateinit var transcript: LinearLayout
     private lateinit var composer: EditText
-    private lateinit var statusText: TextView
     private var ttsReady = false
     private var speakReplies = false
-    private var voiceMode = false
     private var currentTab = "chat"
     private var activeTool = ""
     private var flowSection = "prompt"
@@ -153,7 +159,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(dp(2), dp(12), dp(2), dp(12))
         }
         transcript = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        if (history.isEmpty()) addAssistantMessage("Привет! Я ASTRA. 💜 Давай создавать вместе. Можешь просто рассказать, что задумала, или попросить открыть инструмент — я покажу его прямо здесь.")
+        if (history.isEmpty()) { history.add(JSONObject().put("role", "assistant").put("content", "Привет! Я ASTRA. 💜 Давай создавать вместе. Можешь просто рассказать, что задумала, или попросить открыть инструмент — я покажу его прямо здесь.")); saveHistory() }
         history.forEach { msg ->
             val role = msg.optString("role")
             val content = msg.optString("content")
@@ -191,7 +197,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         outer.addView(quick)
         val voice = LinearLayout(this).apply { gravity = Gravity.CENTER }
-        voice.addView(chip(if (voiceMode) "🎙 Говорить · вкл" else "🎙 Говорить", true) { startVoiceInput() },
+        voice.addView(chip("🎙 Говорить", true) { startVoiceInput() },
             LinearLayout.LayoutParams(0, dp(38), 1f).apply { rightMargin = dp(5) })
         voice.addView(chip(if (speakReplies) "🔊 Озвучивание · вкл" else "🔇 Озвучивание · выкл") {
             speakReplies = !speakReplies
@@ -199,6 +205,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             render()
         }, LinearLayout.LayoutParams(0, dp(38), 1f))
         outer.addView(voice)
+        val voiceControls = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(0, dp(4), 0, 0) }
+        voiceControls.addView(chip(if (speakReplies) "🔊 Озвучивание · вкл" else "🔇 Озвучивание · выкл") { speakReplies = !speakReplies; render() }, LinearLayout.LayoutParams(0, dp(34), 1f).apply { rightMargin = dp(5) })
+        voiceControls.addView(chip("■ Стоп") { if (::tts.isInitialized) tts.stop() }, LinearLayout.LayoutParams(dp(84), dp(34)))
+        outer.addView(voiceControls)
         val foot = label("Голосовой ввод использует системное распознавание Android · ASTRA V2", 9, muted, false, 4)
         foot.gravity = Gravity.CENTER
         outer.addView(foot)
@@ -383,7 +393,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         box.addView(label(title, 16, white, true))
         box.addView(label(subtitle, 11, muted, false, 4))
-        return box.also { (it.layoutParams as? LinearLayout.LayoutParams)?.topMargin = dp(10) }
+        return box.apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) } }
     }
 
     private fun sendChat() {
@@ -397,19 +407,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val lower = text.lowercase()
         if (lower.contains("flow") || lower.contains("флоу")) {
             activeTool = "flow"; flowSection = "prompt"
-            addAssistantBubble("Открываю Google Flow прямо здесь. Давай подготовим запрос вместе. 💜")
+            history.add(JSONObject().put("role", "assistant").put("content", "Открываю Google Flow прямо здесь. Давай подготовим запрос вместе. 💜")); saveHistory()
             render()
             return
         }
         if (lower.contains("закрой инструмент") || lower.contains("сверни панель")) {
             activeTool = ""
-            addAssistantBubble("Готово, свернула панель. Мы остаёмся в нашем разговоре.")
+            history.add(JSONObject().put("role", "assistant").put("content", "Готово, свернула панель. Мы остаёмся в нашем разговоре.")); saveHistory()
             render()
             return
         }
-        val key = prefs.getString("api_key", "") ?: ""
+        val key = readApiKey()
         if (key.isBlank()) {
-            addAssistantBubble("Сообщение принято. Чтобы я могла отвечать как полноценный ИИ-собеседник, добавь свой ключ OpenRouter в настройках (⚙). Ключ хранится локально на устройстве.")
+            history.add(JSONObject().put("role", "assistant").put("content", "Сообщение принято. Чтобы я могла отвечать как полноценный ИИ-собеседник, добавь свой ключ OpenRouter в настройках (⚙). Ключ будет зашифрован Android Keystore на устройстве.")); saveHistory()
             render()
             return
         }
@@ -418,7 +428,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun callOpenRouter(key: String, userText: String) {
         busy = true
-        statusTextSafe("● отправляю запрос…")
         render()
         worker.execute {
             var answer = ""
@@ -436,6 +445,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     setRequestProperty("X-Title", "ASTRA V2")
                 }
                 val msgs = JSONArray()
+                msgs.put(JSONObject().put("role", "system").put("content", "Ты — ASTRA, дружелюбный и вдумчивый творческий ИИ-ассистент. Отвечай на языке пользователя, обычно по-русски. Помогай развивать идеи и пользоваться инструментами. Не утверждай, что запускаешь внешние сервисы, если интеграция не подключена."))
                 history.takeLast(24).forEach { msgs.put(JSONObject().put("role", it.optString("role")).put("content", it.optString("content"))) }
                 val body = JSONObject().put("model", selectedModel).put("messages", msgs).put("temperature", 0.8)
                 conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
@@ -456,10 +466,46 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+
+    private fun writeApiKey(value: String) {
+        if (value.isBlank()) { clearApiKey(); return }
+        try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey())
+            val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+            val packed = cipher.iv + encrypted
+            prefs.edit().putString("api_key_enc", Base64.encodeToString(packed, Base64.NO_WRAP)).apply()
+        } catch (e: Exception) { toast("Не удалось защитить ключ: " + e.message) }
+    }
+
+    private fun readApiKey(): String {
+        return try {
+            val packed = Base64.decode(prefs.getString("api_key_enc", "") ?: "", Base64.NO_WRAP)
+            if (packed.size < 13) return ""
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, getOrCreateSecretKey(), GCMParameterSpec(128, packed.copyOfRange(0, 12)))
+            String(cipher.doFinal(packed.copyOfRange(12, packed.size)), Charsets.UTF_8)
+        } catch (_: Exception) { "" }
+    }
+
+    private fun clearApiKey() { prefs.edit().remove("api_key_enc").apply() }
+
+    private fun getOrCreateSecretKey(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val existing = store.getKey("astra_openrouter_key", null) as? SecretKey
+        if (existing != null) return existing
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(KeyGenParameterSpec.Builder("astra_openrouter_key", KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true).build())
+        return generator.generateKey()
+    }
+
     private fun showSettings() {
         val keyInput = EditText(this).apply {
             hint = "sk-or-v1-…"
-            setText(prefs.getString("api_key", ""))
+            setText(readApiKey())
             setTextColor(white); setHintTextColor(muted)
             inputType = 0x00000081
         }
@@ -481,14 +527,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setTitle("Настройки ASTRA")
             .setView(content)
             .setPositiveButton("Сохранить") { _, _ ->
-                prefs.edit().putString("api_key", keyInput.text.toString().trim()).apply()
+                writeApiKey(keyInput.text.toString().trim())
                 selectedModel = modelInput.text.toString().trim().ifBlank { "openai/gpt-4o-mini" }
                 prefs.edit().putString("model", selectedModel).apply()
                 toast("Настройки сохранены")
                 render()
             }
             .setNeutralButton("Очистить ключ") { _, _ ->
-                prefs.edit().remove("api_key").apply()
+                clearApiKey()
                 toast("Ключ удалён с устройства")
                 render()
             }
@@ -571,7 +617,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         else toast("Синтез речи Android ещё запускается.")
     }
 
-    private fun statusTextSafe(text: String) { main.post { if (::statusText.isInitialized) statusText.text = text } }
     private fun hideKeyboard() {
         (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
             ?.hideSoftInputFromWindow(window.decorView.windowToken, 0)
