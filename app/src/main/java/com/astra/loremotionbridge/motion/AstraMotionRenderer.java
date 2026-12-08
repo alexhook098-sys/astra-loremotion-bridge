@@ -249,9 +249,27 @@ public final class AstraMotionRenderer {
     }
 
     private static void encode(Context context, File frames, File output, int count, int fps) throws Exception {
-        File ffmpeg = new File(context.getApplicationInfo().nativeLibraryDir, "libffmpeg.so");
-        if (!ffmpeg.isFile() || !ffmpeg.canExecute())
-            throw new IllegalStateException("Встроенный FFmpeg не найден или недоступен");
+        File packagedFfmpeg = new File(context.getApplicationInfo().nativeLibraryDir, "libffmpeg.so");
+        if (!packagedFfmpeg.isFile())
+            throw new IllegalStateException("Встроенный FFmpeg отсутствует в APK");
+        // Some Android/OEM package layouts may expose nativeLibraryDir files without
+        // executable permission. Copy to app-private storage and explicitly chmod it.
+        File ffmpeg = packagedFfmpeg;
+        if (!ffmpeg.canExecute()) {
+            File executableDir = new File(context.getFilesDir(), "native-tools");
+            if (!executableDir.exists() && !executableDir.mkdirs())
+                throw new IllegalStateException("Не удалось создать папку native-tools");
+            ffmpeg = new File(executableDir, "ffmpeg");
+            try (InputStream in = new FileInputStream(packagedFfmpeg);
+                 FileOutputStream out = new FileOutputStream(ffmpeg)) {
+                byte[] copyBuffer = new byte[65536];
+                int copied;
+                while ((copied = in.read(copyBuffer)) != -1) out.write(copyBuffer, 0, copied);
+                out.getFD().sync();
+            }
+            if (!ffmpeg.setExecutable(true, true) || !ffmpeg.canExecute())
+                throw new IllegalStateException("Android не разрешил запуск встроенного FFmpeg");
+        }
         Process process = new ProcessBuilder(
                 ffmpeg.getAbsolutePath(), "-hide_banner", "-loglevel", "error", "-y",
                 "-framerate", String.valueOf(fps),
