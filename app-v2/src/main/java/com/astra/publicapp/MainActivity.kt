@@ -176,6 +176,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (activeTool == "flow") addFlowPanel(transcript)
         scroll.addView(transcript)
         outer.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        // Every chat refresh should keep the newest message and tool panel in view.
+        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
 
         val composerRow = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -213,8 +215,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             render()
         }, LinearLayout.LayoutParams(0, dp(38), 1f))
         outer.addView(voice)
-        val voiceControls = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(0, dp(4), 0, 0) }
-        voiceControls.addView(chip(if (speakReplies) "🔊 Озвучивание · вкл" else "🔇 Озвучивание · выкл") { speakReplies = !speakReplies; render() }, LinearLayout.LayoutParams(0, dp(34), 1f).apply { rightMargin = dp(5) })
+        val voiceControls = LinearLayout(this).apply { gravity = Gravity.END; setPadding(0, dp(4), 0, 0) }
         voiceControls.addView(chip("■ Стоп") { if (::tts.isInitialized) tts.stop() }, LinearLayout.LayoutParams(dp(84), dp(34)))
         outer.addView(voiceControls)
         val foot = label("Голосовой ввод использует системное распознавание Android · ASTRA V2", 9, muted, false, 4)
@@ -331,7 +332,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         prefs.edit().putString("flow_prompt", flowPrompt).apply()
         val intent = Intent(this, BrowserEngineActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-            putExtra("url", "https://labs.google/fx/tools/flow")
+            putExtra("url", "https://flow.google.com/")
             putExtra("title", "Google Flow")
             putExtra("prompt", flowPrompt)
         }
