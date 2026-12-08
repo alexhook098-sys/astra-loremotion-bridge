@@ -49,6 +49,7 @@ on:
       - fix/astra-826-cold-start-plus
       - fix/astra-827-restore-create-click
       - lab/background-generation-handoff
+      - feature/astra-visual-redesign-838
 
 jobs:
   build:
