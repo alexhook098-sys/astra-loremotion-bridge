@@ -75,6 +75,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         render()
     }
 
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        currentTab = "chat"
+        render()
+    }
+
     override fun onInit(status: Int) {
         ttsReady = status == TextToSpeech.SUCCESS
         if (ttsReady) tts.language = Locale("ru", "RU")
@@ -300,6 +307,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 card.addView(label(if (flowPrompt.isBlank()) "Сначала подготовим промпт." else flowPrompt, 13, muted, false, 15))
                 card.addView(actionButton("Параметры проекта", false, 42) { showFlowSettings() },
                     LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(10) })
+                card.addView(actionButton("Открыть вкладку Google Flow", false, 42) {
+                    openFlowBrowser()
+                }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(9) })
                 card.addView(actionButton("Создать видео", true, 46) {
                     val note = "Мини-панель Flow готова, но исполнитель Google Flow пока не подключён. Я не запускаю фиктивную генерацию. Следующий этап — реальный коннектор и получение видео обратно в ASTRA."
                     history.add(JSONObject().put("role", "assistant").put("content", note)); saveHistory()
@@ -314,6 +324,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         card.addView(chip("Свернуть инструмент") { activeTool = ""; render() },
             LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(10) })
         parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(13) })
+    }
+
+    private fun openFlowBrowser() {
+        flowPrompt = flowPromptInput?.text?.toString()?.trim().orEmpty().ifBlank { flowPrompt }
+        prefs.edit().putString("flow_prompt", flowPrompt).apply()
+        val intent = Intent(this, BrowserEngineActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            putExtra("url", "https://labs.google/fx/tools/flow")
+            putExtra("title", "Google Flow")
+            putExtra("prompt", flowPrompt)
+        }
+        startActivity(intent)
     }
 
     private fun buildGallery(): View {
