@@ -145,17 +145,34 @@ public final class AstraMotionRenderer {
             int maskWidth = result.getWidth();
             int maskHeight = result.getHeight();
             mask.rewind();
+            float[] confidenceMap = new float[maskWidth * maskHeight];
+            for (int i = 0; i < confidenceMap.length; i++)
+                confidenceMap[i] = mask.getFloat(i * 4);
+
+            int[] sourcePixels = new int[WIDTH * HEIGHT];
+            image.getPixels(sourcePixels, 0, WIDTH, 0, 0, WIDTH, HEIGHT);
             int[] pixels = new int[WIDTH * HEIGHT];
             for (int y = 0; y < HEIGHT; y++) {
-                int my = Math.min(maskHeight - 1, (int) ((long) y * maskHeight / HEIGHT));
+                float my = ((y + 0.5f) * maskHeight / HEIGHT) - 0.5f;
+                int y0 = Math.max(0, Math.min(maskHeight - 1, (int) Math.floor(my)));
+                int y1 = Math.min(maskHeight - 1, y0 + 1);
+                float fy = Math.max(0f, Math.min(1f, my - (float) Math.floor(my)));
                 for (int x = 0; x < WIDTH; x++) {
-                    int mx = Math.min(maskWidth - 1, (int) ((long) x * maskWidth / WIDTH));
-                    int index = my * maskWidth + mx;
-                    float confidence = mask.getFloat(index * 4);
-                    // Feather the edge to reduce a hard cutout contour.
-                    float alpha = Math.max(0f, Math.min(1f, (confidence - 0.18f) / 0.62f));
+                    float mx = ((x + 0.5f) * maskWidth / WIDTH) - 0.5f;
+                    int x0 = Math.max(0, Math.min(maskWidth - 1, (int) Math.floor(mx)));
+                    int x1 = Math.min(maskWidth - 1, x0 + 1);
+                    float fx = Math.max(0f, Math.min(1f, mx - (float) Math.floor(mx)));
+                    float top = confidenceMap[y0 * maskWidth + x0] * (1f - fx)
+                            + confidenceMap[y0 * maskWidth + x1] * fx;
+                    float bottom = confidenceMap[y1 * maskWidth + x0] * (1f - fx)
+                            + confidenceMap[y1 * maskWidth + x1] * fx;
+                    float confidence = top * (1f - fy) + bottom * fy;
+                    // Smoothstep over a narrow confidence band gives softer, less jagged edges.
+                    float t = Math.max(0f, Math.min(1f, (confidence - 0.22f) / 0.48f));
+                    float alpha = t * t * (3f - 2f * t);
                     int a = Math.round(alpha * 255f);
-                    pixels[y * WIDTH + x] = (a << 24) | (image.getPixel(x, y) & 0x00ffffff);
+                    int color = sourcePixels[y * WIDTH + x];
+                    pixels[y * WIDTH + x] = (a << 24) | (color & 0x00ffffff);
                 }
             }
             Bitmap cutout = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888);
