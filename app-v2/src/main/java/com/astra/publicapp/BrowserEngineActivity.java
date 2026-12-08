@@ -414,9 +414,30 @@ public final class BrowserEngineActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
-        if (activeTab != null && activeTab.webView.canGoBack()) activeTab.webView.goBack();
-        else if (tabs.size() > 1 && activeTab != null) closeTab(activeTab);
-        else super.onBackPressed();
+        if (activeTab != null && activeTab.webView.canGoBack()) {
+            activeTab.webView.goBack();
+        } else if (tabs.size() > 1 && activeTab != null) {
+            closeTab(activeTab);
+        } else {
+            // Keep this Activity and its WebViews alive underneath the chat.
+            // Returning to MainActivity must not finish the browser session.
+            Intent chat = new Intent(this, MainActivity.class);
+            chat.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            startActivity(chat);
+        }
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        String prompt = intent.getStringExtra("prompt");
+        if (prompt != null) sharedPrompt = prompt;
+        String requestedUrl = intent.getStringExtra("url");
+        if (requestedUrl != null && !requestedUrl.isEmpty() && activeTab != null
+                && !requestedUrl.equals(activeTab.url)) {
+            activeTab.url = requestedUrl;
+            activeTab.webView.loadUrl(requestedUrl);
+        }
     }
 
     @Override protected void onDestroy() {
