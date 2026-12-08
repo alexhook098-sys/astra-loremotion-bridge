@@ -50,6 +50,7 @@ on:
       - fix/astra-827-restore-create-click
       - lab/background-generation-handoff
       - experiment/turquoise-motion-generator
+      - experiment/astra-motion-intelligence
 
 jobs:
   build:
