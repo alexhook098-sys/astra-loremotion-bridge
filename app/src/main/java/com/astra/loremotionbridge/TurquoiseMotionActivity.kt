@@ -34,7 +34,8 @@ class TurquoiseMotionActivity : Activity() {
     private val presets = listOf(
         "One Click Motion · стандартный",
         "Cinematic Motion · 2,3 секунды · 5×4",
-        "Cinematic Motion 1.5 · 1,5 секунды · 6×2"
+        "Cinematic Motion 1.5 · 1,5 секунды · 6×2",
+        "Flow Flipbook · 2,3 секунды · 5×4 · 20 кадров"
     )
 
     private val bg = Color.rgb(4, 9, 17)
@@ -203,6 +204,17 @@ class TurquoiseMotionActivity : Activity() {
                 clothing, environment, lighting and camera geography across adjacent frames.
                 No gutters, grid lines, borders, cell numbers, captions, labels, logos or text.
                 Keep every frame fully inside its own cell. The entire image must be one evenly aligned contact sheet.
+            """.trimIndent()
+            3 -> """
+                Create one clean cinematic flipbook reference contact sheet for Google Flow.
+                Use exactly 5 columns and 4 rows: 20 frames total.
+                Every frame must be a separate vertical portrait composition.
+                Preserve the same character identity, face, costume, proportions, location and lighting.
+                Show one continuous, physically coherent action progressing frame by frame.
+                Sequence strictly from left to right, top row first, then continue row by row.
+                Include deliberate camera movement and cinematic 3D depth.
+                No grid lines, gutters, borders, frames, numbers, captions, labels, logos or text.
+                Keep all 20 vertical frames evenly aligned and fully visible in one contact sheet.
             """.trimIndent()
             else -> """
                 Create one clean storyboard contact sheet with exactly 5 columns and 4 rows (20 frames total).
