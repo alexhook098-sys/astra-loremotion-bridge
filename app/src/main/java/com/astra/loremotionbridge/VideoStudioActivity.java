@@ -1098,7 +1098,7 @@ public class VideoStudioActivity extends Activity implements MediaController.Med
                     MediaItem item = new MediaItem.Builder().setUri(clip.uri).setClippingConfiguration(range).build();
                     items.add(new EditedMediaItem.Builder(item).setEffects(buildColorEffects(Math.max(1, clip.endMs - clip.startMs))).build());
                 }
-                EditedMediaItemSequence sequence = EditedMediaItemSequence.withAudioAndVideoFrom(items);
+                EditedMediaItemSequence sequence = new EditedMediaItemSequence.Builder(items).build();
                 Composition composition = new Composition.Builder(sequence).build();
                 activeTransformer.start(composition, activeExportFile.getAbsolutePath());
             } else {
