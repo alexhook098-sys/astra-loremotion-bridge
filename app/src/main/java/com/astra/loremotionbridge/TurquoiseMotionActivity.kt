@@ -46,6 +46,7 @@ class TurquoiseMotionActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        activeInstance = this
         buildScreen()
     }
 
@@ -244,6 +245,53 @@ class TurquoiseMotionActivity : Activity() {
         }
     }
 
+    private fun processFlowImage(uri: Uri) {
+        generateButton.isEnabled = false
+        generateButton.alpha = .55f
+        status.text = "КОНТАКТНЫЙ ЛИСТ ПОЛУЧЕН  ·  СОБИРАЮ FLIPBOOK…"
+        status.setTextColor(cyanBright)
+        val preset = selectedPreset
+        worker.execute {
+            try {
+                val video = when (preset) {
+                    1 -> AstraCinematicMotionEngine.createVideo(this, uri)
+                    2 -> AstraCinematicMotion15Engine.createVideo(this, uri)
+                    else -> AstraMotionEngine.createVideo(this, uri)
+                }
+                ChatActivity.onFlowVideoReady(this, video)
+                runOnUiThread {
+                    status.text = "ГОТОВО  ·  FLIPBOOK ОТПРАВЛЕН В ЧАТ ASTRA"
+                    status.setTextColor(cyanBright)
+                    generateButton.isEnabled = true
+                    generateButton.alpha = 1f
+                    status.setOnClickListener {
+                        val view = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(video, "video/mp4")
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        startActivity(view)
+                    }
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    status.text = "ОШИБКА СБОРКИ: ${error.message ?: error.javaClass.simpleName}"
+                    status.setTextColor(Color.rgb(255, 150, 150))
+                    generateButton.isEnabled = true
+                    generateButton.alpha = 1f
+                }
+            }
+        }
+    }
+
+    @JvmStatic
+    fun onFlowImageReady(uriString: String?) {
+        val activity = activeInstance ?: return
+        if (uriString.isNullOrBlank()) return
+        activity.runOnUiThread {
+            activity.processFlowImage(Uri.parse(uriString))
+        }
+    }
+
     private fun card() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(16), dp(17), dp(16), dp(17))
@@ -286,11 +334,13 @@ class TurquoiseMotionActivity : Activity() {
     private fun dp(value: Int) = (value * resources.displayMetrics.density + .5f).toInt()
 
     override fun onDestroy() {
+        if (activeInstance === this) activeInstance = null
         worker.shutdown()
         super.onDestroy()
     }
 
     companion object {
         private const val REQUEST_IMAGE = 24061
+        @Volatile private var activeInstance: TurquoiseMotionActivity? = null
     }
 }
