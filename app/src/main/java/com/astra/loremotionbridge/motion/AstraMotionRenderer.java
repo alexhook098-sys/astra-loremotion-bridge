@@ -46,12 +46,24 @@ public final class AstraMotionRenderer {
         if (sourceImage == null) throw new IllegalArgumentException("Не выбрано исходное изображение");
         final int safeFps = Math.max(12, Math.min(30, fps));
         MotionPlan plan = AstraMotionPlanner.INSTANCE.plan(prompt, durationSeconds, safeFps);
-        Bitmap source;
+        // Probe dimensions first, then decode near 2x output resolution. Decoding
+        // a 12–48 MP phone photo at full size can exhaust the heap on 4 GB devices.
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
         try (InputStream in = context.getContentResolver().openInputStream(sourceImage)) {
             if (in == null) throw new IllegalArgumentException("Не удалось открыть исходное изображение");
-            BitmapFactory.Options opts = new BitmapFactory.Options();
-            opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
-            opts.inSampleSize = 1;
+            BitmapFactory.decodeStream(in, null, bounds);
+        }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0)
+            throw new IllegalArgumentException("Не удалось определить размер исходного изображения");
+        BitmapFactory.Options opts = new BitmapFactory.Options();
+        opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
+        opts.inSampleSize = calculateInSampleSize(bounds.outWidth, bounds.outHeight,
+                WIDTH * 2, HEIGHT * 2);
+        opts.inDither = false;
+        Bitmap source;
+        try (InputStream in = context.getContentResolver().openInputStream(sourceImage)) {
+            if (in == null) throw new IllegalArgumentException("Не удалось повторно открыть исходное изображение");
             source = BitmapFactory.decodeStream(in, null, opts);
         }
         if (source == null) throw new IllegalArgumentException("Файл не является поддерживаемым изображением");
@@ -250,6 +262,17 @@ public final class AstraMotionRenderer {
         filledSmall.recycle();
         filled.recycle();
         return result;
+    }
+
+    private static int calculateInSampleSize(int sourceWidth, int sourceHeight,
+                                             int requestedWidth, int requestedHeight) {
+        int sample = 1;
+        // Use powers of two as recommended by BitmapFactory; never upscale here.
+        while (sourceWidth / (sample * 2) >= requestedWidth
+                && sourceHeight / (sample * 2) >= requestedHeight) {
+            sample *= 2;
+        }
+        return sample;
     }
 
     private static Bitmap centerCrop(Bitmap source, int width, int height) {
