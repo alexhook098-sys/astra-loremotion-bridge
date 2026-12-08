@@ -116,7 +116,7 @@ public final class MainActivity extends Activity {
         open.setOnClickListener(v -> {
             Intent i = new Intent(this, BrowserEngineActivity.class);
             i.putExtra("url", url);
-            i.putExtra("background", false);
+            i.putExtra("title", name);
             startActivity(i);
         });
     }
