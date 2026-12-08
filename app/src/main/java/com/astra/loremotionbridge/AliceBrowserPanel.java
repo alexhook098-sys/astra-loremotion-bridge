@@ -889,7 +889,9 @@ public final class AliceBrowserPanel extends LinearLayout {
         if (queuedAutomationPrompt == null || queuedAutomationPrompt.trim().isEmpty()) {
             queuedAutomationPrompt = prompt.trim();
         }
+        if (taskState == AliceTaskState.IDLE) taskSequence++;
         automationUploadStarted = true;
+        setTaskState(AliceTaskState.VERIFYING_IMAGE, "manual Gallery chooser supplied");
         ValueCallback<Uri[]> callback = pendingFileCallback;
         pendingFileCallback = null;
         try {
@@ -958,6 +960,7 @@ public final class AliceBrowserPanel extends LinearLayout {
                 if (result != null) {
                     callback.onReceiveValue(new Uri[]{result});
                     if (automationUploadStarted && queuedAutomationPrompt != null) {
+                        setTaskState(AliceTaskState.VERIFYING_IMAGE, "Android picker result delivered");
                         progress("Фото передано Alice. Проверяю загрузку…");
                         main.postDelayed(() -> verifyImageAndContinue(), 1800L);
                     }
