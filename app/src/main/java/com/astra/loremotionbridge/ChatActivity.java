@@ -42,11 +42,11 @@ public class ChatActivity extends Activity {
     private interface MenuAction { void onSelect(int index); }
     private interface PromptAction { void onSubmit(String prompt); }
     private static volatile ChatActivity activeInstance;
-    private static int BG = Color.rgb(8, 11, 24);
-    private static int PANEL = Color.rgb(20, 27, 49);
-    private static int LILAC = Color.rgb(229, 199, 255);
-    private static int CYAN = Color.rgb(101, 221, 245);
-    private static int WHITE = Color.rgb(234, 241, 255);
+    private static int BG = Color.rgb(17, 17, 16);
+    private static int PANEL = Color.rgb(31, 29, 26);
+    private static int LILAC = Color.rgb(229, 112, 48);
+    private static int CYAN = Color.rgb(198, 145, 91);
+    private static int WHITE = Color.rgb(243, 234, 220);
     private static final int PICK_WALLPAPER = 18768;
     private static final int PICK_MODEL = 18767;
     private static final int PICK_MOTION_REFERENCE = 18769;
@@ -197,6 +197,7 @@ public class ChatActivity extends Activity {
         LinearLayout screen = new LinearLayout(this);
         screen.setOrientation(LinearLayout.VERTICAL);
         screen.setPadding(dp(16), dp(12), dp(16), dp(8));
+        screen.setBackgroundColor(BG);
 
         // Keep the header fixed and let the conversation occupy all remaining vertical space.
         LinearLayout root = new LinearLayout(this);
@@ -206,12 +207,16 @@ public class ChatActivity extends Activity {
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView mark = label("✦", 29, CYAN, true);
+        TextView mark = label("A", 25, Color.rgb(18, 17, 15), true);
         mark.setGravity(Gravity.CENTER);
-        mark.setBackground(round(Color.rgb(54, 43, 83), LILAC, 16));
+        mark.setBackground(round(LILAC, Color.rgb(244, 166, 92), 16));
         mark.setOnClickListener(v -> showAstraNavigationDrawer());
         mark.setContentDescription("Открыть меню ASTRA");
         header.addView(mark, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        TextView brand = label("ASTRA", 17, WHITE, true);
+        brand.setLetterSpacing(0.18f);
+        brand.setPadding(dp(12), 0, 0, 0);
+        header.addView(brand, new LinearLayout.LayoutParams(-2, -2));
         TextView headerSpacer = label("", 10, WHITE, false);
         header.addView(headerSpacer, new LinearLayout.LayoutParams(0, 1, 1));
         root.addView(header);
@@ -249,8 +254,8 @@ public class ChatActivity extends Activity {
         LinearLayout composer = new LinearLayout(this);
         composer.setGravity(Gravity.CENTER_VERTICAL);
         composer.setPadding(dp(5), dp(5), dp(6), dp(5));
-        composer.setBackground(round(PANEL, Color.rgb(56, 67, 98), 25));
-        Button plus = composerActionButton("＋", LILAC, Color.rgb(119, 73, 190));
+        composer.setBackground(round(PANEL, Color.rgb(91, 69, 51), 25));
+        Button plus = composerActionButton("＋", Color.rgb(198, 145, 91), Color.rgb(110, 67, 39));
         plus.setOnClickListener(v -> showComposerPlusMenu());
         LinearLayout.LayoutParams plusParams = new LinearLayout.LayoutParams(dp(46), dp(46));
         plusParams.rightMargin = dp(9);
@@ -265,7 +270,7 @@ public class ChatActivity extends Activity {
         input.setTextSize(14);
         input.setBackgroundColor(Color.TRANSPARENT);
         composer.addView(input, new LinearLayout.LayoutParams(0, -2, 1));
-        Button send = composerActionButton("➤", Color.WHITE, Color.rgb(38, 170, 239));
+        Button send = composerActionButton("➤", Color.rgb(255, 174, 91), Color.rgb(190, 77, 28));
         send.setOnClickListener(v -> sendMessage());
         composer.addView(send, new LinearLayout.LayoutParams(dp(46), dp(46)));
         LinearLayout.LayoutParams composerParams = new LinearLayout.LayoutParams(-1, -2);
@@ -690,7 +695,8 @@ public class ChatActivity extends Activity {
                 "▧  Выбрать обои из Галереи",
                 "✦  Тема: фиолетовая",
                 "✧  Тема: бирюзовая",
-                "◈  Тема: синяя"
+                "◈  Тема: синяя",
+                "⬟  ASTRA Ember · уголь и янтарь"
         }, which -> {
             if (which == 0) {
                 Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
@@ -706,7 +712,7 @@ public class ChatActivity extends Activity {
     }
 
     private void applySavedTheme() {
-        int theme = getSharedPreferences("astra_chat", MODE_PRIVATE).getInt("theme", 1);
+        int theme = getSharedPreferences("astra_chat", MODE_PRIVATE).getInt("theme", 4);
         if (theme == 2) {
             BG = Color.rgb(5, 18, 28); PANEL = Color.rgb(10, 31, 45);
             LILAC = Color.rgb(111, 225, 222); CYAN = Color.rgb(88, 197, 255);
@@ -715,6 +721,11 @@ public class ChatActivity extends Activity {
             BG = Color.rgb(5, 12, 29); PANEL = Color.rgb(15, 25, 49);
             LILAC = Color.rgb(157, 190, 255); CYAN = Color.rgb(91, 160, 255);
             WHITE = Color.rgb(237, 243, 255);
+        } else if (theme == 4) {
+            // ASTRA Ember: warm charcoal, burnt orange, aged bronze and soft ivory.
+            BG = Color.rgb(17, 17, 16); PANEL = Color.rgb(31, 29, 26);
+            LILAC = Color.rgb(229, 112, 48); CYAN = Color.rgb(198, 145, 91);
+            WHITE = Color.rgb(243, 234, 220);
         } else {
             BG = Color.rgb(8, 11, 24); PANEL = Color.rgb(20, 27, 49);
             LILAC = Color.rgb(229, 199, 255); CYAN = Color.rgb(101, 221, 245);
