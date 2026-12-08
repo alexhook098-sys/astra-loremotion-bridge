@@ -213,7 +213,7 @@ class TurquoiseMotionActivity : Activity() {
                 Keep every frame fully inside its own cell. The entire image must be one evenly aligned contact sheet.
             """.trimIndent()
         }
-        return "STORYBOARD CONTACT SHEET INSTRUCTIONS:\\n$gridInstruction\\n\\nSCENE AND MOTION PROMPT:\\n${userPrompt.trim()}"
+        return "STORYBOARD CONTACT SHEET INSTRUCTIONS:\n$gridInstruction\n\nSCENE AND MOTION PROMPT:\n${userPrompt.trim()}"
     }
 
     private fun startGeneration() {
