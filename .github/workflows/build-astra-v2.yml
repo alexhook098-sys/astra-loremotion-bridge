@@ -11,6 +11,10 @@ on:
       - 'build.gradle'
       - '.github/workflows/build-astra-v2.yml'
 
+concurrency:
+  group: astra-v2-public-build
+  cancel-in-progress: true
+
 jobs:
   build-v2:
     runs-on: ubuntu-latest
