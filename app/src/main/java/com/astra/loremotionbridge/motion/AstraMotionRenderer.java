@@ -13,19 +13,26 @@ import android.net.Uri;
 import android.os.Build;
 import android.provider.MediaStore;
 
+import com.google.android.gms.tasks.Tasks;
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.segmentation.Segmentation;
+import com.google.mlkit.vision.segmentation.SegmentationMask;
+import com.google.mlkit.vision.segmentation.Segmenter;
+import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions;
+
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.ByteBuffer;
 import java.util.Locale;
 
 /**
- * First ASTRA-owned pixel renderer.
- *
- * It animates a still image with the camera/object transform timeline produced by
- * AstraMotionPlanner. This is a real local MP4 renderer, but intentionally not described
- * as neural video synthesis: it creates 2.5D-style motion from one image.
+ * ASTRA's first layered image-motion renderer.
+ * ML Kit extracts a human foreground; a softened background plate and a separately
+ * transformed foreground create a restrained 2.5D parallax effect. This is not
+ * generative video synthesis and does not invent hidden pixels behind the subject.
  */
 public final class AstraMotionRenderer {
     private static final int WIDTH = 576;
@@ -43,6 +50,7 @@ public final class AstraMotionRenderer {
             if (in == null) throw new IllegalArgumentException("Не удалось открыть исходное изображение");
             BitmapFactory.Options opts = new BitmapFactory.Options();
             opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
+            opts.inSampleSize = 1;
             source = BitmapFactory.decodeStream(in, null, opts);
         }
         if (source == null) throw new IllegalArgumentException("Файл не является поддерживаемым изображением");
@@ -53,29 +61,42 @@ public final class AstraMotionRenderer {
         File frames = new File(job, "frames");
         if (!frames.mkdirs()) throw new IllegalStateException("Не удалось создать папку кадров");
         File output = new File(job, "astra_motion_intelligence.mp4");
+        Bitmap base = null;
+        Bitmap foreground = null;
+        Bitmap backgroundPlate = null;
         try {
-            Bitmap base = centerCrop(source, WIDTH, HEIGHT);
+            base = centerCrop(source, WIDTH, HEIGHT);
             source.recycle();
+            source = null;
+
+            // Person segmentation is performed once per still image, not once per frame.
+            // If the model rejects an unusual image, retain the safe camera-only fallback.
+            foreground = extractHumanForeground(base);
+            backgroundPlate = makeSoftBackground(base);
+
             int frameCount = plan.getFrameCount();
+            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
             for (int i = 0; i < frameCount; i++) {
                 MotionSample sample = AstraMotionTimeline.INSTANCE.sample(plan, i);
                 Bitmap frame = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888);
                 Canvas canvas = new Canvas(frame);
                 canvas.drawColor(Color.BLACK);
 
-                float zoom = sample.getCameraZoom() * sample.getSubjectScale();
-                float tx = sample.getCameraX() * WIDTH + sample.getSubjectX() * WIDTH;
-                float ty = sample.getCameraY() * HEIGHT + sample.getSubjectY() * HEIGHT;
-                Matrix matrix = new Matrix();
-                matrix.postTranslate(-WIDTH / 2f, -HEIGHT / 2f);
-                matrix.postScale(zoom, zoom);
-                matrix.postRotate(sample.getCameraRotationDegrees());
-                matrix.postTranslate(WIDTH / 2f + tx, HEIGHT / 2f + ty);
-                Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-                canvas.drawBitmap(base, matrix, paint);
+                Matrix camera = buildMatrix(sample, 0f, 0f, 1f);
+                canvas.drawBitmap(backgroundPlate, camera, paint);
 
-                // Subtle cinematic vignette is intentionally omitted: keep pixels clean
-                // and preserve the source image's original color and detail.
+                if (foreground != null) {
+                    // Foreground receives a smaller independent translation/scale.
+                    Matrix subject = buildMatrix(sample,
+                            sample.getSubjectX() * WIDTH,
+                            sample.getSubjectY() * HEIGHT,
+                            sample.getSubjectScale());
+                    canvas.drawBitmap(foreground, subject, paint);
+                } else {
+                    // Non-human images remain usable with camera motion only.
+                    canvas.drawBitmap(base, camera, paint);
+                }
+
                 File png = new File(frames, String.format(Locale.US, "frame_%05d.png", i + 1));
                 try (FileOutputStream out = new FileOutputStream(png)) {
                     if (!frame.compress(Bitmap.CompressFormat.PNG, 100, out))
@@ -84,13 +105,73 @@ public final class AstraMotionRenderer {
                     frame.recycle();
                 }
             }
-            base.recycle();
             encode(context, frames, output, frameCount, safeFps);
             return publish(context, output);
         } finally {
             if (source != null && !source.isRecycled()) source.recycle();
+            if (base != null && !base.isRecycled()) base.recycle();
+            if (foreground != null && !foreground.isRecycled()) foreground.recycle();
+            if (backgroundPlate != null && !backgroundPlate.isRecycled()) backgroundPlate.recycle();
             deleteTree(job);
         }
+    }
+
+    private static Matrix buildMatrix(MotionSample sample, float extraX, float extraY, float extraScale) {
+        float zoom = sample.getCameraZoom() * extraScale;
+        Matrix matrix = new Matrix();
+        matrix.postTranslate(-WIDTH / 2f, -HEIGHT / 2f);
+        matrix.postScale(zoom, zoom);
+        matrix.postRotate(sample.getCameraRotationDegrees());
+        matrix.postTranslate(WIDTH / 2f + sample.getCameraX() * WIDTH + extraX,
+                HEIGHT / 2f + sample.getCameraY() * HEIGHT + extraY);
+        return matrix;
+    }
+
+    private static Bitmap extractHumanForeground(Bitmap image) {
+        Segmenter segmenter = null;
+        try {
+            SelfieSegmenterOptions options = new SelfieSegmenterOptions.Builder()
+                    .setDetectorMode(SelfieSegmenterOptions.SINGLE_IMAGE_MODE)
+                    .build();
+            segmenter = Segmentation.getClient(options);
+            SegmentationMask result = Tasks.await(
+                    segmenter.process(InputImage.fromBitmap(image, 0)));
+            ByteBuffer mask = result.getBuffer();
+            int maskWidth = result.getWidth();
+            int maskHeight = result.getHeight();
+            mask.rewind();
+            int[] pixels = new int[WIDTH * HEIGHT];
+            for (int y = 0; y < HEIGHT; y++) {
+                int my = Math.min(maskHeight - 1, (int) ((long) y * maskHeight / HEIGHT));
+                for (int x = 0; x < WIDTH; x++) {
+                    int mx = Math.min(maskWidth - 1, (int) ((long) x * maskWidth / WIDTH));
+                    int index = my * maskWidth + mx;
+                    float confidence = mask.getFloat(index * 4);
+                    // Feather the edge to reduce a hard cutout contour.
+                    float alpha = Math.max(0f, Math.min(1f, (confidence - 0.18f) / 0.62f));
+                    int a = Math.round(alpha * 255f);
+                    pixels[y * WIDTH + x] = (a << 24) | (image.getPixel(x, y) & 0x00ffffff);
+                }
+            }
+            Bitmap cutout = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888);
+            cutout.setPixels(pixels, 0, WIDTH, 0, 0, WIDTH, HEIGHT);
+            return cutout;
+        } catch (Exception segmentationUnavailable) {
+            return null;
+        } finally {
+            if (segmenter != null) segmenter.close();
+        }
+    }
+
+    private static Bitmap makeSoftBackground(Bitmap image) {
+        // A low-resolution plate hides most of the duplicated subject silhouette.
+        // It is a deliberate lightweight approximation, not content-aware inpainting.
+        int smallW = Math.max(1, WIDTH / 12);
+        int smallH = Math.max(1, HEIGHT / 12);
+        Bitmap small = Bitmap.createScaledBitmap(image, smallW, smallH, true);
+        Bitmap blurred = Bitmap.createScaledBitmap(small, WIDTH, HEIGHT, true);
+        if (small != image && !small.isRecycled()) small.recycle();
+        return blurred;
     }
 
     private static Bitmap centerCrop(Bitmap source, int width, int height) {
@@ -115,8 +196,9 @@ public final class AstraMotionRenderer {
                 "-framerate", String.valueOf(fps),
                 "-i", new File(frames, "frame_%05d.png").getAbsolutePath(),
                 "-frames:v", String.valueOf(count), "-r", String.valueOf(fps),
-                "-an", "-c:v", "mpeg4", "-q:v", "3", "-pix_fmt", "yuv420p",
-                "-movflags", "+faststart", "-f", "mp4", output.getAbsolutePath()
+                "-an", "-c:v", "mpeg4", "-q:v", "3", "-threads", "2",
+                "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+                "-f", "mp4", output.getAbsolutePath()
         ).redirectErrorStream(true).start();
         StringBuilder log = new StringBuilder();
         try (InputStream in = process.getInputStream()) {
