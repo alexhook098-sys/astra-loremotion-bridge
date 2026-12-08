@@ -495,7 +495,6 @@ public final class FlowWebViewActivity extends Activity {
                 + "let b=candidates.find(x=>exact.test(norm(x))||exact.test((x.getAttribute('aria-label')||'').trim()));"
                 + "if(!b)b=candidates.find(x=>/^(создать|generate|create)/i.test(norm(x))&&norm(x).length<48);"
                 + "if(!b)return 'GENERATE_BUTTON_NOT_FOUND|'+JSON.stringify(candidates.slice(0,30).map(x=>({text:norm(x).slice(0,70),aria:x.getAttribute('aria-label')||'',disabled:!!x.disabled})));"
-                + "if(!b)return 'GENERATE_BUTTON_NOT_FOUND';"
                 + "if(b.disabled||b.getAttribute('aria-disabled')==='true')return 'GENERATE_BUTTON_DISABLED';"
                 + "window.__astraFlowBaselineTiles=" + (imageMode
                     ? "document.querySelectorAll('img').length;"
