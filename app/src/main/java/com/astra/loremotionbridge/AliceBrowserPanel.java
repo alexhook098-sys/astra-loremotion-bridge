@@ -366,15 +366,7 @@ public final class AliceBrowserPanel extends LinearLayout {
             Log.i(TAG, "Alice direct file input trigger: " + raw);
             if (raw != null && raw.contains("file-input-clicked")) {
                 progress("Alice запросила фотографию. Выбери её в системном окне Android…");
-                // Android/WebView may deliver onShowFileChooser asynchronously after the
-                // page's upload sheet animation. Do not discard the queued ASTRA URI after
-                // 3.5 seconds: that raced the native chooser and caused a second manual picker.
-                main.postDelayed(() -> {
-                    if (!destroyed && queuedAutomationImage != null && automationUploadStarted) {
-                        progress("Alice не запросила файл за 30 секунд. Остановилась без ручного выбора; фото осталось в ASTRA.");
-                        failAutomation("Alice не запросила файл за 120 секунд. Задание остановлено; повторный запуск доступен.");
-                    }
-                }, 120000L);
+                // The single task watchdog owns timeout and cleanup for this upload.
             } else if (raw != null && raw.contains("upload-button-only")) {
                 // Alice's visible upload tile may open its own Photo/Files sheet before
                 // the actual HTML file input is requested. Keep the selected URI alive:
@@ -389,13 +381,7 @@ public final class AliceBrowserPanel extends LinearLayout {
                         ((ChatActivity) host).requestAliceGalleryForPendingChooser();
                     }
                 }
-                // Allow time for the Photo Picker and the user's selection on slower phones.
-                main.postDelayed(() -> {
-                    if (!destroyed && automationUploadStarted && queuedAutomationPrompt != null
-                            && pendingFileCallback == null) {
-                        failAutomation("Alice не запросила файл за 120 секунд. Задание остановлено; повторный запуск доступен.");
-                    }
-                }, 120000L);
+                // The single task watchdog owns timeout and cleanup for this upload.
             } else {
                 failAutomation("Не найден элемент загрузки Alice. Фото сохранено в ASTRA; повторный запуск доступен.");
             }
@@ -473,13 +459,7 @@ public final class AliceBrowserPanel extends LinearLayout {
                     try { upHandled=webView.dispatchTouchEvent(up); } finally { up.recycle(); }
                     Log.i(TAG,"Alice Photo touch sent: down="+downHandled+" up="+upHandled);
                     progress("Касание отправлено. Жду настоящий вызов файлового окна Alice…");
-                    main.postDelayed(() -> {
-                        if(!destroyed&&automationUploadStarted&&queuedAutomationImage!=null&&pendingFileCallback==null){
-                            progress("Alice не вызвала onShowFileChooser после касания. Фото сохранено; генерация не запускается.");
-                            Log.w(TAG,"No native file chooser callback after Android MotionEvent tap");
-                            failAutomation("Alice не вызвала системный выбор файла. Фото сохранено; повторный запуск доступен.");
-                        }
-                    },5000L);
+                    // The single task watchdog handles a missing native chooser callback.
                 },75L);
             });
         },180L);
