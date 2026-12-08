@@ -1,6 +1,9 @@
 package com.astra.publicapp;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.app.DownloadManager;
 import android.content.Context;
 import android.content.Intent;
@@ -49,6 +52,7 @@ public final class BrowserEngineActivity extends Activity {
     private Button backButton;
     private Button forwardButton;
     private Button reloadButton;
+    private String sharedPrompt = "";
     private ValueCallback<Uri[]> pendingFileCallback;
     private BrowserTab activeTab;
     private int nextTabId = 1;
@@ -84,9 +88,13 @@ public final class BrowserEngineActivity extends Activity {
         backButton = toolButton("‹");
         forwardButton = toolButton("›");
         reloadButton = toolButton("↻");
+        Button promptButton = toolButton("Промпт");
+        Button chatButton = toolButton("Чат");
         navigation.addView(backButton);
         navigation.addView(forwardButton);
         navigation.addView(reloadButton);
+        navigation.addView(promptButton);
+        navigation.addView(chatButton);
         root.addView(navigation);
 
         LinearLayout addressRow = new LinearLayout(this);
@@ -119,6 +127,11 @@ public final class BrowserEngineActivity extends Activity {
         root.addView(webContainer, new LinearLayout.LayoutParams(-1, 0, 1f));
         setContentView(root);
 
+        sharedPrompt = getIntent().getStringExtra("prompt");
+        if (sharedPrompt == null) sharedPrompt = "";
+        promptButton.setOnClickListener(v -> showPrompt());
+        chatButton.setOnClickListener(v -> finish());
+
         backButton.setOnClickListener(v -> {
             if (activeTab != null && activeTab.webView.canGoBack()) activeTab.webView.goBack();
             updateNavigationButtons();
@@ -149,6 +162,27 @@ public final class BrowserEngineActivity extends Activity {
         if (initialUrl == null || initialUrl.isEmpty()) initialUrl = "about:blank";
         if (initialTitle == null || initialTitle.isEmpty()) initialTitle = "Новая вкладка";
         createTab(initialUrl, initialTitle);
+    }
+
+    private void showPrompt() {
+        if (sharedPrompt.trim().isEmpty()) {
+            Toast.makeText(this, "Сначала подготовь промпт в чате ASTRA", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        TextView preview = new TextView(this);
+        preview.setText(sharedPrompt);
+        preview.setTextIsSelectable(true);
+        preview.setTextColor(FG);
+        preview.setPadding(dp(18), dp(14), dp(18), dp(14));
+        new AlertDialog.Builder(this)
+                .setTitle("Промпт из чата ASTRA")
+                .setView(preview)
+                .setNegativeButton("Закрыть", null)
+                .setPositiveButton("Скопировать", (dialog, which) -> {
+                    ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                    clipboard.setPrimaryClip(ClipData.newPlainText("ASTRA prompt", sharedPrompt));
+                    Toast.makeText(this, "Промпт скопирован — вставь его на сайте", Toast.LENGTH_SHORT).show();
+                }).show();
     }
 
     private void createTab(String url, String title) {
