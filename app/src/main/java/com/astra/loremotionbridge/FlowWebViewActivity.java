@@ -486,7 +486,7 @@ public final class FlowWebViewActivity extends Activity {
                   + "const imageTab=candidates.find(x=>/^(изображени[ея]|image|создать изображение|create image)$/.test(norm(x)));"
                   + "if(!imageTab)return 'IMAGE_MODE_CONTROL_NOT_FOUND';"
                   + "const cls=String(imageTab.className||'').toLowerCase();const selected=imageTab.getAttribute('aria-selected')==='true'||imageTab.getAttribute('aria-pressed')==='true'||imageTab.getAttribute('data-state')==='active'||/(active|selected|checked)/.test(cls);"
-                  + "if(!selected){imageTab.click();return 'IMAGE_MODE_SELECTED';}"
+                  + "if(!window.__astraFlowImageModeSelected&&!selected){imageTab.click();window.__astraFlowImageModeSelected=true;return 'IMAGE_MODE_SELECTED';}"
                 : "";
             return "(function(){try{"
                 + imageModeGuard
