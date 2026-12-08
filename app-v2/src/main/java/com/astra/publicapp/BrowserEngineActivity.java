@@ -89,12 +89,10 @@ public final class BrowserEngineActivity extends Activity {
         forwardButton = toolButton("›");
         reloadButton = toolButton("↻");
         Button promptButton = toolButton("Промпт");
-        Button chatButton = toolButton("Чат");
         navigation.addView(backButton);
         navigation.addView(forwardButton);
         navigation.addView(reloadButton);
         navigation.addView(promptButton);
-        navigation.addView(chatButton);
         root.addView(navigation);
 
         LinearLayout addressRow = new LinearLayout(this);
@@ -111,8 +109,6 @@ public final class BrowserEngineActivity extends Activity {
         address.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
         address.setImeOptions(EditorInfo.IME_ACTION_GO);
         addressRow.addView(address, new LinearLayout.LayoutParams(0, dp(44), 1f));
-        Button go = toolButton("Перейти");
-        addressRow.addView(go);
         root.addView(addressRow);
 
         HorizontalScrollView tabsScroll = new HorizontalScrollView(this);
@@ -130,7 +126,6 @@ public final class BrowserEngineActivity extends Activity {
         sharedPrompt = getIntent().getStringExtra("prompt");
         if (sharedPrompt == null) sharedPrompt = "";
         promptButton.setOnClickListener(v -> showPrompt());
-        chatButton.setOnClickListener(v -> finish());
 
         backButton.setOnClickListener(v -> {
             if (activeTab != null && activeTab.webView.canGoBack()) activeTab.webView.goBack();
@@ -143,7 +138,6 @@ public final class BrowserEngineActivity extends Activity {
         reloadButton.setOnClickListener(v -> {
             if (activeTab != null) activeTab.webView.reload();
         });
-        go.setOnClickListener(v -> navigateFromAddress());
         address.setOnEditorActionListener((v, actionId, event) -> {
             if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE) {
                 navigateFromAddress();
