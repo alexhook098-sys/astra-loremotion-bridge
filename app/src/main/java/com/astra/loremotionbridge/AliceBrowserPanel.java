@@ -224,7 +224,8 @@ public final class AliceBrowserPanel extends LinearLayout {
                 } catch (Exception e) {
                     Log.e(TAG, "Could not open image picker", e);
                     pendingFileCallback = null;
-                    callback.onReceiveValue(null);
+                    try { callback.onReceiveValue(null); } catch (Exception ignored) {}
+                    if (automationUploadStarted) failAutomation("Не удалось открыть выбор фотографии: " + e.getClass().getSimpleName() + ". Повторный запуск доступен.");
                     return false;
                 }
             }
@@ -735,10 +736,15 @@ public final class AliceBrowserPanel extends LinearLayout {
         automationUploadStarted = true;
         ValueCallback<Uri[]> callback = pendingFileCallback;
         pendingFileCallback = null;
-        callback.onReceiveValue(new Uri[]{image});
-        Log.i(TAG, "ASTRA Gallery image and prompt supplied to pending Alice chooser");
-        progress("Фото и промпт переданы в Alice. Проверяю миниатюру…");
-        main.postDelayed(() -> verifyImageAndContinue(), 1800L);
+        try {
+            callback.onReceiveValue(new Uri[]{image});
+            Log.i(TAG, "ASTRA Gallery image and prompt supplied to pending Alice chooser");
+            progress("Фото и промпт переданы в Alice. Проверяю миниатюру…");
+            main.postDelayed(() -> verifyImageAndContinue(), 1800L);
+        } catch (Exception e) {
+            Log.e(TAG, "Could not deliver Gallery URI to Alice", e);
+            failAutomation("Alice не приняла выбранное фото: " + e.getClass().getSimpleName() + ". Повторный запуск доступен.");
+        }
     }
 
     public void cancelPendingFileChooser() {
