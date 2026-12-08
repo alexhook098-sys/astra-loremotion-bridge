@@ -84,7 +84,8 @@ public final class FlowWebViewActivity extends Activity {
                 + "}catch(e){return {error:String(e)};}})()";
             webView.evaluateJavascript(script, value -> {
                 generationObserverPolls++;
-                if (webView != null) webView.evaluateJavascript(videoCaptureScanScript(), null);
+                if (webView != null && !imageModeRequested)
+                    webView.evaluateJavascript(videoCaptureScanScript(), null);
                 generationEvidence = value == null ? "" : value;
                 try {
                     org.json.JSONObject evidence = new org.json.JSONObject(generationEvidence);
@@ -108,6 +109,9 @@ public final class FlowWebViewActivity extends Activity {
                             Log.i("ASTRA-FLOW-OBSERVER", "New Flow result tile detected; opening from background observer");
                             main.post(FlowWebViewActivity.this::tryAutoOpenLatestFlowVideo);
                         }
+                    } else if (imageModeRequested
+                            && "image_completed_waiting_for_capture".equals(generationState)) {
+                        if (webView != null) webView.evaluateJavascript(imageCaptureScanScript(), null);
                     } else if (busy > 0) {
                         generationState = "running";
                     } else {
