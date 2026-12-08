@@ -75,7 +75,9 @@ public final class FlowWebViewActivity extends Activity {
             String script = "(function(){try{const t=(document.body&&document.body.innerText)||'';"
                 + "const videos=[...document.querySelectorAll('video')].filter(x=>x.getBoundingClientRect().width>0).length;"
                 + "const busy=document.querySelectorAll('[aria-busy=true],[role=progressbar]').length;"
-                + "const tiles=document.querySelectorAll('flow-grid-tile-container flow-video-tile').length;"
+                + "const tiles=" + (imageModeRequested
+                    ? "document.querySelectorAll('img').length;"
+                    : "document.querySelectorAll('flow-grid-tile-container flow-video-tile').length;")
                 + "const baseline=Number.isFinite(window.__astraFlowBaselineTiles)?window.__astraFlowBaselineTiles:-1;"
                 + "return {tail:t.slice(-1400),videos:videos,busy:busy,tiles:tiles,baseline:baseline};"
                 + "}catch(e){return {error:String(e)};}})()";
@@ -94,9 +96,16 @@ public final class FlowWebViewActivity extends Activity {
                         generationState = "failed";
                     } else if (busy == 0 && baselineFlowTileCount >= 0
                             && tiles > baselineFlowTileCount && !autoOpenCompleted) {
-                        generationState = "completed_waiting_for_card";
-                        Log.i("ASTRA-FLOW-OBSERVER", "New Flow result tile detected; opening from background observer");
-                        main.post(FlowWebViewActivity.this::tryAutoOpenLatestFlowVideo);
+                        if (imageModeRequested) {
+                            generationState = "image_completed_waiting_for_capture";
+                            Log.i("ASTRA-FLOW-OBSERVER", "New Flow image candidate detected; image capture stage is next");
+                            publishFlowDownloadProgress("Изображение Flow создано · ожидает захвата ASTRA");
+                            autoOpenCompleted = true;
+                        } else {
+                            generationState = "completed_waiting_for_card";
+                            Log.i("ASTRA-FLOW-OBSERVER", "New Flow result tile detected; opening from background observer");
+                            main.post(FlowWebViewActivity.this::tryAutoOpenLatestFlowVideo);
+                        }
                     } else if (busy > 0) {
                         generationState = "running";
                     } else {
@@ -418,7 +427,7 @@ public final class FlowWebViewActivity extends Activity {
 
     private void attemptFlowAutomation() {
         if (webView == null || pendingPrompt == null || isFinishing() || isDestroyed()) return;
-        if (++automationAttempts > 45) {
+        if (++automationAttempts > 180) {
             Log.w("ASTRA-FLOW-AUTO", "Timeout waiting for Flow controls");
             generationState = "automation_timeout";
             pendingPrompt = null;
