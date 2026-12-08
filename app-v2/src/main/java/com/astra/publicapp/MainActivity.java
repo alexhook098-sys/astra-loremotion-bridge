@@ -117,6 +117,7 @@ public final class MainActivity extends Activity {
             Intent i = new Intent(this, BrowserEngineActivity.class);
             i.putExtra("url", url);
             i.putExtra("title", name);
+            i.putExtra("prompt", prompt.getText().toString().trim());
             startActivity(i);
         });
     }
