@@ -600,6 +600,14 @@ public class ChatActivity extends Activity {
                 "▶  ASTRA VIDEO\nПлеер и галерея", () -> startActivity(new Intent(this, VideoStudioActivity.class)),
                 "▦  GIF STUDIO\nСоздание GIF", () -> startActivity(new Intent(this, GifStudioActivity.class)));
 
+        Button turquoiseMotion = smallButton("✦  TURQUOISE MOTION GENERATOR", CYAN);
+        turquoiseMotion.setTextSize(12);
+        LinearLayout.LayoutParams turquoiseMotionParams = new LinearLayout.LayoutParams(-1, dp(44));
+        turquoiseMotionParams.topMargin = dp(8);
+        card.addView(turquoiseMotion, turquoiseMotionParams);
+        turquoiseMotion.setOnClickListener(v ->
+                startActivity(new Intent(this, TurquoiseMotionActivity.class)));
+
         TextView toolsLabel = label("ИНСТРУМЕНТЫ", 10, CYAN, true);
         toolsLabel.setPadding(dp(2), dp(9), 0, dp(7));
         card.addView(toolsLabel);
