@@ -393,14 +393,10 @@ public final class AliceBrowserPanel extends LinearLayout {
                 main.postDelayed(() -> {
                     if (!destroyed && automationUploadStarted && queuedAutomationPrompt != null
                             && pendingFileCallback == null) {
-                        progress("Alice не запросила файл за 120 секунд. Задание остановлено; промпт и исходное фото не потеряны.");
-                        queuedAutomationImage = null;
-                        queuedAutomationPrompt = null;
-                        automationUploadStarted = false;
+                        failAutomation("Alice не запросила файл за 120 секунд. Задание остановлено; повторный запуск доступен.");
                     }
                 }, 120000L);
             } else {
-                progress("Не найден элемент загрузки Alice. Исходное фото сохранено в ASTRA; генерация не запущена.");
                 failAutomation("Не найден элемент загрузки Alice. Фото сохранено в ASTRA; повторный запуск доступен.");
             }
         });
@@ -725,10 +721,7 @@ public final class AliceBrowserPanel extends LinearLayout {
                     main.postDelayed(() -> verifyImageAndContinue(), 1800L);
                 } catch (Exception e) {
                     Log.e(TAG, "Pending Alice file chooser rejected ASTRA Gallery URI", e);
-                    queuedAutomationImage = null;
-                    queuedAutomationPrompt = null;
-                    automationUploadStarted = false;
-                    progress("Alice не смогла принять выбранное фото: " + e.getClass().getSimpleName());
+                    failAutomation("Alice не смогла принять выбранное фото: " + e.getClass().getSimpleName() + ". Повторный запуск доступен.");
                 }
                 return;
             }
@@ -750,7 +743,7 @@ public final class AliceBrowserPanel extends LinearLayout {
             cancelPendingFileChooser();
             return;
         }
-        if (automationUploadStarted && pendingFileCallback == null) {
+        if ((automationUploadStarted || generationSubmitted) && pendingFileCallback == null) {
             progress("Предыдущее задание Alice ещё выполняется; повторная отправка не запущена.");
             return;
         }
@@ -868,7 +861,18 @@ public final class AliceBrowserPanel extends LinearLayout {
     private void progress(String message) {
         Log.i(TAG, "STAGE: " + message);
         if (status != null) status.setText("Alice: " + message);
-        // Progress stays in the Alice panel and Logcat; do not flood the main chat.
+        if (progressListener != null && isTerminalProgress(message)) {
+            main.post(() -> progressListener.onProgress(message));
+        }
+    }
+
+    private boolean isTerminalProgress(String message) {
+        String value = message == null ? "" : message.toLowerCase(Locale.US);
+        return value.contains("повторный запуск доступен") || value.contains("видео скачано")
+                || value.contains("подтвердила отправку") || value.contains("задание отменено")
+                || value.contains("не удалось") || value.contains("ошибка")
+                || value.contains("не нашла") || value.contains("не найден")
+                || value.contains("превысила лимит");
     }
 
     public void minimizeAlice() {
