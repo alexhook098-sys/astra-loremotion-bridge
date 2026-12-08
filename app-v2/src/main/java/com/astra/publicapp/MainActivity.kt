@@ -60,6 +60,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var activeTool = ""
     private var flowSection = "prompt"
     private var flowPrompt = ""
+    private var flowPromptInput: EditText? = null
     private var selectedModel = "openai/gpt-4o-mini"
     private var busy = false
 
@@ -268,6 +269,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val tabs = LinearLayout(this).apply { gravity = Gravity.CENTER }
         listOf("prompt" to "Промпт", "generation" to "Генерация", "videos" to "Мои видео").forEach { (key, name) ->
             tabs.addView(chip(name, flowSection == key) {
+                if (flowSection == "prompt") flowPrompt = flowPromptInput?.text?.toString().orEmpty()
                 flowSection = key
                 render()
             }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { rightMargin = dp(4) })
@@ -285,6 +287,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     setPadding(dp(12), dp(12), dp(12), dp(12))
                     background = round(surface2, 14)
                 }
+                flowPromptInput = prompt
                 card.addView(prompt, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
                 card.addView(actionButton("Сохранить промпт", true, 44) {
                     flowPrompt = prompt.text.toString().trim()
@@ -298,7 +301,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 card.addView(actionButton("Параметры проекта", false, 42) { showFlowSettings() },
                     LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(10) })
                 card.addView(actionButton("Создать видео", true, 46) {
-                    addAssistantBubble("Мини-панель Flow готова, но исполнитель Google Flow пока не подключён. Я не запускаю фиктивную генерацию. Следующий этап — реальный коннектор и получение видео обратно в ASTRA.")
+                    val note = "Мини-панель Flow готова, но исполнитель Google Flow пока не подключён. Я не запускаю фиктивную генерацию. Следующий этап — реальный коннектор и получение видео обратно в ASTRA."
+                    history.add(JSONObject().put("role", "assistant").put("content", note)); saveHistory()
+                    addAssistantBubble(note)
                 }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
             }
             else -> {
