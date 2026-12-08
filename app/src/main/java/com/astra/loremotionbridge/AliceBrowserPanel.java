@@ -72,6 +72,7 @@ public final class AliceBrowserPanel extends LinearLayout {
     private boolean promptContinuationStarted;
     private boolean generationSubmitted;
     private int imageVerificationAttempts;
+    private boolean imageVerificationInFlight;
     private int generationVerificationAttempts;
     private final Runnable setupTimeout = () -> {
         if (automationUploadStarted && !generationSubmitted) {
@@ -498,7 +499,8 @@ public final class AliceBrowserPanel extends LinearLayout {
 
     private void verifyImageAndContinue() {
         if (destroyed || webView == null || queuedAutomationPrompt == null || !automationUploadStarted
-                || promptContinuationStarted) return;
+                || promptContinuationStarted || imageVerificationInFlight) return;
+        imageVerificationInFlight = true;
         String js = "(function(){"
                 + "var vis=e=>!!(e&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&getComputedStyle(e).display!=='none');"
                 + "var fields=[...document.querySelectorAll('textarea,input:not([type=file]),[contenteditable=true],[role=textbox]')].filter(vis);"
@@ -512,6 +514,7 @@ public final class AliceBrowserPanel extends LinearLayout {
                 + "return vis(e)&&r.width>64&&r.height>64&&(e.tagName==='CANVAS'||e.tagName==='VIDEO'||!!(e.currentSrc||e.src));}):[];"
                 + "return JSON.stringify({ok:previews.length>0,files:files,previews:previews.length,panel:!!panel,fields:fields.length});})()";
         webView.evaluateJavascript(js, raw -> {
+            imageVerificationInFlight = false;
             JSONObject state = null;
             try {
                 Object parsed = new org.json.JSONTokener(raw).nextValue();
@@ -675,6 +678,7 @@ public final class AliceBrowserPanel extends LinearLayout {
         queuedAutomationPrompt = null;
         automationUploadStarted = false;
         imageVerificationAttempts = 0;
+        imageVerificationInFlight = false;
         generationVerificationAttempts = 0;
         generationSubmitted = false;
         uploadControlRequested = false;
