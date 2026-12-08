@@ -64,6 +64,8 @@ dependencies {
     implementation 'androidx.webkit:webkit:1.18.0'
     // On-device person/background mask for layered ASTRA motion rendering.
     implementation 'com.google.mlkit:segmentation-selfie:16.0.0-beta6'
+    // On-device 33-point human pose landmarks for future articulated motion.
+    implementation 'com.google.mlkit:pose-detection:18.0.0-beta5'
 
     // Keep Media3 modules aligned with the app's existing VideoStudioActivity.
     def media3Version = '1.11.1'
