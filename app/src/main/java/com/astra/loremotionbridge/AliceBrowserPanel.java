@@ -60,6 +60,13 @@ public final class AliceBrowserPanel extends LinearLayout {
     private TextView status;
     private ValueCallback<Uri[]> pendingFileCallback;
     private boolean pageLoaded;
+    // onPageFinished only means navigation ended; Alice's interactive composer may still be mounting.
+    private boolean aliceReady;
+    private boolean readinessCheckInFlight;
+    private int readinessAttempts;
+    private static final int MAX_READINESS_ATTEMPTS = 120;
+    private static final long READINESS_POLL_MS = 500L;
+    private final Runnable readinessPoll = () -> checkAliceReadiness();
     private boolean monitorStarted;
     private boolean destroyed;
     private Uri queuedAutomationImage;
@@ -237,6 +244,10 @@ public final class AliceBrowserPanel extends LinearLayout {
         webView.setWebViewClient(new WebViewClient() {
             @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
                 pageLoaded = false;
+                aliceReady = false;
+                readinessCheckInFlight = false;
+                readinessAttempts = 0;
+                main.removeCallbacks(readinessPoll);
                 Log.i(TAG, "Navigation started: " + safeUrl(url));
                 super.onPageStarted(view, url, favicon);
             }
@@ -259,15 +270,11 @@ public final class AliceBrowserPanel extends LinearLayout {
                 super.onPageFinished(view, url);
                 CookieManager.getInstance().flush();
                 pageLoaded = true;
-                if (status != null) status.setText("Alice: страница загружена · наблюдатель активен");
-                Log.i(TAG, "Page finished: " + safeUrl(url));
+                if (status != null) status.setText("Alice: проверяю готовность интерфейса…");
+                Log.i(TAG, "Page finished: " + safeUrl(url) + "; starting DOM readiness handshake");
                 if (!monitorStarted) captureBaselineAndStartMonitor(view);
-                if (queuedAutomationPrompt != null && automationUploadStarted
-                        && !uploadControlRequested) {
-                    Log.i(TAG, "Queued Alice task resumed once after page load; imageQueued="
-                            + (queuedAutomationImage != null) + " pendingChooser=" + (pendingFileCallback != null));
-                    main.postDelayed(() -> clickUploadControl(), 700L);
-                }
+                readinessAttempts = 0;
+                checkAliceReadiness();
             }
         });
 
@@ -278,6 +285,70 @@ public final class AliceBrowserPanel extends LinearLayout {
         root.addView(webView, new LinearLayout.LayoutParams(-1, 0, 1f));
         addView(root, new LinearLayout.LayoutParams(-1, -1));
         webView.loadUrl(HOME);
+    }
+
+    /**
+     * Wait for Alice's real interactive DOM, not merely WebView.onPageFinished().
+     * The same handshake is used after cold start and after an in-page navigation.
+     */
+    private void checkAliceReadiness() {
+        if (destroyed || webView == null || !pageLoaded || aliceReady || readinessCheckInFlight) return;
+        readinessCheckInFlight = true;
+        final WebView target = webView;
+        final String js = "(function(){"
+                + "var vis=e=>{if(!e||!e.getClientRects().length)return false;var s=getComputedStyle(e),r=e.getBoundingClientRect();"
+                + "return s.visibility!=='hidden'&&s.display!=='none'&&r.width>0&&r.height>0};"
+                + "var upload=[...document.querySelectorAll('button,[role=button],input[type=file]')].some(e=>vis(e)&&"
+                + "((e.matches('input[type=file]')&&(!e.accept||/image|\\*/i.test(e.accept)))||"
+                + "/загрузить\\s+фото|upload\\s+photo/i.test((e.innerText||e.getAttribute('aria-label')||'').trim())));"
+                + "var composer=[...document.querySelectorAll('textarea,input:not([type=file]),[contenteditable=true],[role=textbox]')].some(vis);"
+                + "return JSON.stringify({ready:document.readyState==='complete'&&upload&&composer,doc:document.readyState,upload:upload,composer:composer,url:location.href});"
+                + "})()";
+        try {
+            target.evaluateJavascript(js, raw -> {
+                readinessCheckInFlight = false;
+                if (destroyed || webView != target) return;
+                boolean ready = false;
+                String evidence = String.valueOf(raw);
+                try {
+                    Object parsed = new org.json.JSONTokener(raw).nextValue();
+                    JSONObject state = parsed instanceof String
+                            ? new JSONObject((String) parsed)
+                            : parsed instanceof JSONObject ? (JSONObject) parsed : null;
+                    ready = state != null && state.optBoolean("ready", false);
+                    Log.i(TAG, "Alice readiness handshake: " + (state == null ? evidence : state.toString()));
+                } catch (Exception e) {
+                    Log.w(TAG, "Alice readiness response parse failed: " + evidence, e);
+                }
+                if (ready) {
+                    aliceReady = true;
+                    readinessAttempts = 0;
+                    if (status != null) status.setText("Alice: интерфейс готов · наблюдатель активен");
+                    Log.i(TAG, "ALICE_READY: upload control and prompt composer confirmed");
+                    if (automationUploadStarted && queuedAutomationPrompt != null && !uploadControlRequested) {
+                        main.post(() -> clickUploadControl());
+                    }
+                    return;
+                }
+                readinessAttempts++;
+                if (automationUploadStarted && readinessAttempts >= MAX_READINESS_ATTEMPTS) {
+                    failAutomation("Интерфейс Alice не подтвердил готовность за 60 секунд. Задание остановлено без случайных нажатий; можно повторить.");
+                    return;
+                }
+                if (readinessAttempts == 1 || readinessAttempts % 10 == 0) {
+                    Log.i(TAG, "Alice DOM not ready yet; attempt=" + readinessAttempts);
+                }
+                main.postDelayed(readinessPoll, READINESS_POLL_MS);
+            });
+        } catch (Exception e) {
+            readinessCheckInFlight = false;
+            Log.w(TAG, "Alice readiness evaluation failed", e);
+            if (automationUploadStarted && ++readinessAttempts >= MAX_READINESS_ATTEMPTS) {
+                failAutomation("Не удалось проверить готовность Alice. Задание остановлено; можно повторить.");
+            } else {
+                main.postDelayed(readinessPoll, READINESS_POLL_MS);
+            }
+        }
     }
 
     private void captureBaselineAndStartMonitor(WebView view) {
@@ -311,7 +382,11 @@ public final class AliceBrowserPanel extends LinearLayout {
         generationSubmitted = false;
         armSetupTimeout();
         progress("Готовлю Alice: сначала загружаю фотографию…");
-        if (!pageLoaded || webView == null) { progress("Жду загрузки Alice…"); return; }
+        if (!pageLoaded || !aliceReady || webView == null) {
+            progress("Жду полной готовности интерфейса Alice…");
+            checkAliceReadiness();
+            return;
+        }
         clickUploadControl();
     }
 
@@ -346,8 +421,9 @@ public final class AliceBrowserPanel extends LinearLayout {
         generationSubmitted = false;
         armSetupTimeout();
         progress("Подготавливаю загрузку изображения…");
-        if (!pageLoaded || webView == null) {
-            progress("Жду загрузки Alice…");
+        if (!pageLoaded || !aliceReady || webView == null) {
+            progress("Жду полной готовности интерфейса Alice…");
+            checkAliceReadiness();
             return;
         }
         clickUploadControl();
@@ -356,6 +432,11 @@ public final class AliceBrowserPanel extends LinearLayout {
     private void clickUploadControl() {
         if (destroyed || webView == null || queuedAutomationPrompt == null || !automationUploadStarted
                 || uploadControlRequested) return;
+        if (!aliceReady) {
+            progress("Интерфейс Alice ещё готовится. Ожидаю подтверждения элементов…");
+            checkAliceReadiness();
+            return;
+        }
         uploadControlRequested = true;
         progress("Нажимаю загрузку фотографии Alice…");
         // Bypass Alice's Camera / Photo / Files sheet. Trigger the page's file input
@@ -916,6 +997,8 @@ public final class AliceBrowserPanel extends LinearLayout {
         destroyed = true;
         resetAutomationState();
         main.removeCallbacks(monitor);
+        main.removeCallbacks(readinessPoll);
+        readinessCheckInFlight = false;
         if (pendingFileCallback != null) {
             try { pendingFileCallback.onReceiveValue(null); } catch (Exception ignored) {}
             pendingFileCallback = null;
