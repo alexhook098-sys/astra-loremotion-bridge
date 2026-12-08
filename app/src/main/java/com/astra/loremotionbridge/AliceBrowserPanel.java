@@ -71,6 +71,8 @@ public final class AliceBrowserPanel extends LinearLayout {
     private boolean photoMenuTapStarted;
     private boolean promptContinuationStarted;
     private boolean generationSubmitted;
+    private int imageVerificationAttempts;
+    private int generationVerificationAttempts;
     private final Runnable setupTimeout = () -> {
         if (automationUploadStarted && !generationSubmitted) {
             failAutomation("Подготовка Alice превысила лимит ожидания. Задание сброшено — можно попробовать снова.");
@@ -497,12 +499,38 @@ public final class AliceBrowserPanel extends LinearLayout {
     private void verifyImageAndContinue() {
         if (destroyed || webView == null || queuedAutomationPrompt == null || !automationUploadStarted
                 || promptContinuationStarted) return;
-        promptContinuationStarted = true;
-        // Reaching this method means Alice's real WebChromeClient file-chooser callback
-        // received the selected content URI. Do not require input.files or a blob URL:
-        // Alice may clear the input after uploading and render its preview from a remote URL.
-        progress("Alice приняла выбранный файл. Ввожу промпт…");
-        main.postDelayed(() -> enterPromptAndStart(), 500L);
+        String js = "(function(){"
+                + "var vis=e=>!!(e&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&getComputedStyle(e).display!=='none');"
+                + "var fields=[...document.querySelectorAll('textarea,input:not([type=file]),[contenteditable=true],[role=textbox]')].filter(vis);"
+                + "var field=fields.find(e=>/например|что сделать|описание/i.test((e.getAttribute('placeholder')||'')+' '+(e.getAttribute('aria-label')||'')))"
+                + "||fields.find(e=>e.matches('[contenteditable=true],[role=textbox]'))||fields.find(e=>e.tagName==='TEXTAREA');"
+                + "var panel=null,node=field;"
+                + "for(var i=0;i<12&&node;i++,node=node.parentElement){var t=(node.innerText||'').toLowerCase(),r=node.getBoundingClientRect();"
+                + "if(t.includes('что сделать')&&r.width>220&&r.height>120){panel=node;break;}}"
+                + "var files=[...document.querySelectorAll('input[type=file]')].reduce((n,e)=>n+(e.files?e.files.length:0),0);"
+                + "var previews=panel?[...panel.querySelectorAll('img,video,canvas')].filter(e=>{var r=e.getBoundingClientRect();"
+                + "return vis(e)&&r.width>64&&r.height>64&&(e.tagName==='CANVAS'||e.tagName==='VIDEO'||!!(e.currentSrc||e.src));}):[];"
+                + "return JSON.stringify({ok:files>0||previews.length>0,files:files,previews:previews.length,panel:!!panel,fields:fields.length});})()";
+        webView.evaluateJavascript(js, raw -> {
+            JSONObject state = null;
+            try {
+                Object parsed = new org.json.JSONTokener(raw).nextValue();
+                state = parsed instanceof String ? new JSONObject((String) parsed)
+                        : parsed instanceof JSONObject ? (JSONObject) parsed : null;
+            } catch (Exception e) { Log.w(TAG, "Alice image preview probe parse failed: " + raw, e); }
+            Log.i(TAG, "Alice image preview verification attempt=" + imageVerificationAttempts + " state=" + state);
+            if (state != null && state.optBoolean("ok")) {
+                promptContinuationStarted = true;
+                imageVerificationAttempts = 0;
+                progress("Фото появилось в редакторе Alice. Проверяю промпт…");
+                main.postDelayed(() -> enterPromptAndStart(), 350L);
+            } else if (++imageVerificationAttempts < 10) {
+                main.postDelayed(() -> verifyImageAndContinue(), 900L);
+            } else {
+                imageVerificationAttempts = 0;
+                failAutomation("Alice получила файл, но предпросмотр фотографии в редакторе не появился. Генерацию не запускаю; попробуй снова.");
+            }
+        });
     }
 
     private void enterPromptAndStart() {
@@ -522,6 +550,7 @@ public final class AliceBrowserPanel extends LinearLayout {
                 + "var setter=Object.getOwnPropertyDescriptor(proto,'value');if(setter&&setter.set)setter.set.call(field," + quoted + ");else field.value=" + quoted + ";}"
                 + "field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:" + quoted + "}));"
                 + "field.dispatchEvent(new Event('change',{bubbles:true}));"
+                + "var actual=(field.value||field.textContent||'').trim();if(actual!=="+quoted+" .trim())return JSON.stringify({ok:false,stage:'prompt-value-mismatch',length:actual.length});"
                 + "var panel=null,node=field;"
                 + "for(var i=0;i<12&&node;i++,node=node.parentElement){var t=(node.innerText||'').toLowerCase(),r=node.getBoundingClientRect();"
                 + "if(t.includes('что сделать')&&r.width>260&&r.height>180){panel=node;break;}}"
@@ -582,15 +611,11 @@ public final class AliceBrowserPanel extends LinearLayout {
     private void verifyAliceGenerationStarted() {
         if (destroyed || webView == null || !automationUploadStarted) return;
         String js = "(function(){"
-                + "var text=(document.body&&document.body.innerText||'').toLowerCase();"
-                + "var fields=[...document.querySelectorAll('textarea,input:not([type=file]),[contenteditable=true],[role=textbox]')];"
-                + "var composer=fields.find(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden');"
-                + "var value=composer?(composer.value||composer.textContent||'').trim():'';"
-                + "var busy=[...document.querySelectorAll('[aria-busy=true],[role=progressbar],button')].some(e=>{"
-                + "var r=e.getBoundingClientRect(),t=(e.innerText||e.getAttribute('aria-label')||'').toLowerCase();"
-                + "return r.width>0&&r.height>0&&(e.getAttribute('aria-busy')==='true'||e.getAttribute('role')==='progressbar'||/остановить|отменить|генерир|созда[её]тся|обработка/i.test(t));});"
-                + "var cue=/генерир|созда[её]тся|обработка|в очереди|подготовка видео/i.test(text);"
-                + "return JSON.stringify({composerCleared:!value,busy:busy,generationText:cue,composerLength:value.length});"
+                + "var busy=[...document.querySelectorAll('[aria-busy=true],[role=progressbar],button,[role=status],[aria-live]')].some(e=>{"
+                + "var r=e.getBoundingClientRect(),t=(e.innerText||e.getAttribute('aria-label')||'').trim().toLowerCase();"
+                + "return r.width>0&&r.height>0&&(e.getAttribute('aria-busy')==='true'||e.getAttribute('role')==='progressbar'||"
+                + "/^(остановить|отменить генерацию|генерируется|создаётся видео|в очереди|подготовка видео|обработка видео)[.!… ]*$/.test(t));});"
+                + "return JSON.stringify({busy:busy});"
                 + "})()";
         webView.evaluateJavascript(js, raw -> {
             Log.i(TAG, "Alice generation verification: " + raw);
@@ -600,14 +625,14 @@ public final class AliceBrowserPanel extends LinearLayout {
                 state = parsed instanceof String ? new JSONObject((String) parsed)
                         : parsed instanceof JSONObject ? (JSONObject) parsed : null;
             } catch (Exception e) { Log.w(TAG, "Alice generation verification parse failed", e); }
-            boolean started = state != null && (state.optBoolean("busy") || state.optBoolean("generationText")
-                    || state.optBoolean("composerCleared"));
+            boolean started = state != null && state.optBoolean("busy");
             if (started) {
                 progress("Alice подтвердила отправку. Ожидаю готовое видео…");
                 queuedAutomationPrompt = null;
                 queuedAutomationImage = null;
                 automationUploadStarted = false;
                 generationSubmitted = true;
+                generationVerificationAttempts = 0;
                 main.removeCallbacks(setupTimeout);
                 main.removeCallbacks(generationTimeout);
                 main.postDelayed(generationTimeout, 15 * 60 * 1000L);
@@ -615,9 +640,13 @@ public final class AliceBrowserPanel extends LinearLayout {
                     revealedForPhotoTap = false;
                     minimizeAlice();
                 }
+            } else if (++generationVerificationAttempts < 8) {
+                Log.i(TAG, "Alice generation not yet confirmed; polling again");
+                main.postDelayed(() -> verifyAliceGenerationStarted(), 1200L);
             } else {
-                Log.w(TAG, "Alice generation not confirmed; releasing task for retry");
-                failAutomation("Нажатие не подтвердило запуск генерации. Блокировка снята — попробуй снова.");
+                generationVerificationAttempts = 0;
+                Log.w(TAG, "Alice generation not confirmed after polling; releasing task for retry");
+                failAutomation("Alice не подтвердила начало генерации. Поле промпта само по себе не считается запуском. Блокировка снята — можно попробовать снова.");
             }
         });
     }
@@ -645,6 +674,8 @@ public final class AliceBrowserPanel extends LinearLayout {
         queuedAutomationImage = null;
         queuedAutomationPrompt = null;
         automationUploadStarted = false;
+        imageVerificationAttempts = 0;
+        generationVerificationAttempts = 0;
         generationSubmitted = false;
         uploadControlRequested = false;
         photoMenuTapStarted = false;
