@@ -114,9 +114,9 @@ public final class MainActivity extends Activity {
         btnLp.topMargin = dp(10);
         card.addView(open, btnLp);
         open.setOnClickListener(v -> {
-            Intent i = new Intent(this, BrowserActivity.class);
-            i.putExtra(BrowserActivity.EXTRA_URL, url);
-            i.putExtra(BrowserActivity.EXTRA_TITLE, name);
+            Intent i = new Intent(this, BrowserEngineActivity.class);
+            i.putExtra("url", url);
+            i.putExtra("background", false);
             startActivity(i);
         });
     }
