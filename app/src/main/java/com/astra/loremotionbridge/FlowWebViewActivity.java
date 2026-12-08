@@ -484,13 +484,17 @@ public final class FlowWebViewActivity extends Activity {
                 ? "const candidates=Array.from(document.querySelectorAll('[role=tab],button,[role=button]'));"
                   + "const norm=x=>((x.innerText||x.getAttribute('aria-label')||x.getAttribute('title')||'').replace(/\\s+/g,' ').trim().toLowerCase());"
                   + "const imageTab=candidates.find(x=>/^(изображени[ея]|image|создать изображение|create image)$/.test(norm(x)));"
-                  + "if(!imageTab)return 'IMAGE_MODE_CONTROL_NOT_FOUND';"
-                  + "const cls=String(imageTab.className||'').toLowerCase();const selected=imageTab.getAttribute('aria-selected')==='true'||imageTab.getAttribute('aria-pressed')==='true'||imageTab.getAttribute('data-state')==='active'||/(active|selected|checked)/.test(cls);"
-                  + "if(!window.__astraFlowImageModeSelected&&!selected){imageTab.click();window.__astraFlowImageModeSelected=true;return 'IMAGE_MODE_SELECTED';}"
+                  + "if(imageTab){const cls=String(imageTab.className||'').toLowerCase();const selected=imageTab.getAttribute('aria-selected')==='true'||imageTab.getAttribute('aria-pressed')==='true'||imageTab.getAttribute('data-state')==='active'||/(active|selected|checked)/.test(cls);if(!window.__astraFlowImageModeSelected&&!selected){imageTab.click();window.__astraFlowImageModeSelected=true;return 'IMAGE_MODE_SELECTED';}}"
                 : "";
             return "(function(){try{"
                 + imageModeGuard
-                + "const b=Array.from(document.querySelectorAll('button,[role=button]')).find(x=>x.getAttribute('aria-label')==='Начать генерацию'||x.getAttribute('aria-label')==='Generate');"
+                + "const visible=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden'&&Number(s.opacity||1)>0.05;};"
+                + "const norm=e=>((e.innerText||e.textContent||e.getAttribute('aria-label')||e.getAttribute('title')||'').replace(/\\s+/g,' ').trim().toLowerCase());"
+                + "const candidates=Array.from(document.querySelectorAll('button,[role=button]')).filter(visible);"
+                + "const exact=/^(начать генерацию|сгенерировать|генерировать|создать изображение|создать|generate|generate image|create image|start generation)$/i;"
+                + "let b=candidates.find(x=>exact.test(norm(x))||exact.test((x.getAttribute('aria-label')||'').trim()));"
+                + "if(!b)b=candidates.find(x=>/^(создать|generate|create)/i.test(norm(x))&&norm(x).length<48);"
+                + "if(!b)return 'GENERATE_BUTTON_NOT_FOUND|'+JSON.stringify(candidates.slice(0,30).map(x=>({text:norm(x).slice(0,70),aria:x.getAttribute('aria-label')||'',disabled:!!x.disabled})));"
                 + "if(!b)return 'GENERATE_BUTTON_NOT_FOUND';"
                 + "if(b.disabled||b.getAttribute('aria-disabled')==='true')return 'GENERATE_BUTTON_DISABLED';"
                 + "window.__astraFlowBaselineTiles=" + (imageMode
