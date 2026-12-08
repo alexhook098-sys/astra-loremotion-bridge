@@ -20,8 +20,8 @@ import java.util.concurrent.Executors
 /**
  * Standalone turquoise Motion generator shell.
  * It reuses the existing ASTRA contact-sheet splitter and FFmpeg motion engine.
- * Prompt-driven generation and the 6x2 profile are intentionally left for the next
- * design step; the current engine does not consume prompt text and does not decode 6x2.
+ * The three existing ASTRA motion engines are reused without changing their processing logic.
+ * Prompt-to-generation semantics can be connected in the next design step.
  */
 class TurquoiseMotionActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
@@ -100,7 +100,7 @@ class TurquoiseMotionActivity : Activity() {
         }
         promptCard.addView(promptInput, match().apply { topMargin = dp(12) })
         promptCard.addView(TextView(this).apply {
-            text = "Текст промпта сохранён в интерфейсе. Подключение его к механизму генерации уточним на следующем этапе."
+            text = "Поле промпта подготовлено. Сейчас выбранный режим обрабатывает контактный лист локальным движком ASTRA."
             setTextColor(muted)
             textSize = 11f
         }, match().apply { topMargin = dp(8) })
@@ -202,18 +202,17 @@ class TurquoiseMotionActivity : Activity() {
             status.setTextColor(Color.rgb(255, 190, 120))
             return
         }
-        if (selectedPreset == 2) {
-            status.text = "ПРОФИЛЬ 6×2 БУДЕТ ПОДКЛЮЧЁН ОТДЕЛЬНО: ТЕКУЩИЙ SPLITTER ЕГО НЕ ПОДДЕРЖИВАЕТ"
-            status.setTextColor(Color.rgb(255, 190, 120))
-            return
-        }
         generateButton.isEnabled = false
         generateButton.alpha = .55f
         status.text = "ASTRA ОБРАБАТЫВАЕТ КАДРЫ…"
         status.setTextColor(cyanBright)
         worker.execute {
             try {
-                val video = AstraMotionEngine.createVideo(this, uri)
+                val video = when (selectedPreset) {
+                    1 -> AstraCinematicMotionEngine.createVideo(this, uri)
+                    2 -> AstraCinematicMotion15Engine.createVideo(this, uri)
+                    else -> AstraMotionEngine.createVideo(this, uri)
+                }
                 runOnUiThread {
                     status.text = "ГОТОВО  ·  ВИДЕО СОХРАНЕНО В MOVIES/ASTRA"
                     status.setTextColor(cyanBright)
