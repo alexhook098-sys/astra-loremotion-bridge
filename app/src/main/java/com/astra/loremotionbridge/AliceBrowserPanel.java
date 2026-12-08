@@ -510,7 +510,7 @@ public final class AliceBrowserPanel extends LinearLayout {
                 + "var files=[...document.querySelectorAll('input[type=file]')].reduce((n,e)=>n+(e.files?e.files.length:0),0);"
                 + "var previews=panel?[...panel.querySelectorAll('img,video,canvas')].filter(e=>{var r=e.getBoundingClientRect();"
                 + "return vis(e)&&r.width>64&&r.height>64&&(e.tagName==='CANVAS'||e.tagName==='VIDEO'||!!(e.currentSrc||e.src));}):[];"
-                + "return JSON.stringify({ok:files>0||previews.length>0,files:files,previews:previews.length,panel:!!panel,fields:fields.length});})()";
+                + "return JSON.stringify({ok:previews.length>0,files:files,previews:previews.length,panel:!!panel,fields:fields.length});})()";
         webView.evaluateJavascript(js, raw -> {
             JSONObject state = null;
             try {
