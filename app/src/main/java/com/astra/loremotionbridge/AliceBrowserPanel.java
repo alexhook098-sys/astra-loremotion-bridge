@@ -72,6 +72,12 @@ public final class AliceBrowserPanel extends LinearLayout {
     private Uri queuedAutomationImage;
     private String queuedAutomationPrompt;
     private boolean automationUploadStarted;
+    private enum AliceTaskState {
+        IDLE, WAITING_FOR_PAGE, REQUESTING_UPLOAD, WAITING_FOR_FILE,
+        VERIFYING_IMAGE, ENTERING_PROMPT, SUBMITTING, GENERATING
+    }
+    private AliceTaskState taskState = AliceTaskState.IDLE;
+    private long taskSequence = 0L;
     private boolean revealedForPhotoTap;
     // Serialize upload startup and prompt continuation across asynchronous picker callbacks.
     private boolean uploadControlRequested;
@@ -196,6 +202,7 @@ public final class AliceBrowserPanel extends LinearLayout {
                 }
                 if (queuedAutomationImage != null && automationUploadStarted
                         && queuedAutomationPrompt != null) {
+                    setTaskState(AliceTaskState.VERIFYING_IMAGE, "native file chooser received queued image");
                     Uri image = queuedAutomationImage;
                     try {
                         callback.onReceiveValue(new Uri[]{image});
@@ -214,6 +221,7 @@ public final class AliceBrowserPanel extends LinearLayout {
                 }
                 if (automationUploadStarted && queuedAutomationPrompt != null
                         && host instanceof ChatActivity) {
+                    setTaskState(AliceTaskState.WAITING_FOR_FILE, "waiting for ASTRA Gallery selection");
                     pendingFileCallback = callback;
                     Log.i(TAG, "Routing prompt-first Alice upload to ASTRA Gallery");
                     ((ChatActivity) host).requestAliceGalleryForPendingChooser();
@@ -326,6 +334,7 @@ public final class AliceBrowserPanel extends LinearLayout {
                     if (status != null) status.setText("Alice: интерфейс готов · наблюдатель активен");
                     Log.i(TAG, "ALICE_READY: upload control and prompt composer confirmed");
                     if (automationUploadStarted && queuedAutomationPrompt != null && !uploadControlRequested) {
+                        setTaskState(AliceTaskState.REQUESTING_UPLOAD, "Alice DOM ready");
                         main.post(() -> clickUploadControl());
                     }
                     return;
@@ -351,6 +360,18 @@ public final class AliceBrowserPanel extends LinearLayout {
         }
     }
 
+    private void setTaskState(AliceTaskState next, String reason) {
+        if (taskState == next) return;
+        AliceTaskState previous = taskState;
+        taskState = next;
+        Log.i(TAG, "ALICE_TASK_STATE task=" + taskSequence + " " + previous + " -> " + next
+                + " reason=" + reason);
+    }
+
+    private boolean isTaskActive() {
+        return taskState != AliceTaskState.IDLE && taskState != AliceTaskState.GENERATING;
+    }
+
     private void captureBaselineAndStartMonitor(WebView view) {
         String js = "(function(){var u=[];document.querySelectorAll('video,video source,a[href]').forEach(e=>{var x=e.currentSrc||e.src||e.href||'';if(x)u.push(x)});"
                 + "performance.getEntriesByType('resource').forEach(e=>{if(/webalice|yaart-images|video/i.test(e.name))u.push(e.name)});"
@@ -373,6 +394,8 @@ public final class AliceBrowserPanel extends LinearLayout {
         if (destroyed || prompt == null || prompt.trim().isEmpty() || automationUploadStarted || generationSubmitted) {
             progress("Не удалось начать: промпт отсутствует или задание уже выполняется."); return;
         }
+        taskSequence++;
+        setTaskState(pageLoaded && aliceReady ? AliceTaskState.REQUESTING_UPLOAD : AliceTaskState.WAITING_FOR_PAGE, "startAutomaticAnimation");
         queuedAutomationImage = null;
         queuedAutomationPrompt = prompt.trim();
         automationUploadStarted = true;
@@ -412,6 +435,8 @@ public final class AliceBrowserPanel extends LinearLayout {
             progress("Предыдущее задание Alice ещё выполняется; повторный запуск не отправлен.");
             return;
         }
+        taskSequence++;
+        setTaskState(pageLoaded && aliceReady ? AliceTaskState.REQUESTING_UPLOAD : AliceTaskState.WAITING_FOR_PAGE, "submitImageAndPrompt");
         queuedAutomationImage = image;
         queuedAutomationPrompt = prompt.trim();
         automationUploadStarted = true;
@@ -438,6 +463,7 @@ public final class AliceBrowserPanel extends LinearLayout {
             return;
         }
         uploadControlRequested = true;
+        setTaskState(AliceTaskState.REQUESTING_UPLOAD, "request upload control");
         progress("Нажимаю загрузку фотографии Alice…");
         // Bypass Alice's Camera / Photo / Files sheet. Trigger the page's file input
         // directly so WebChromeClient.onShowFileChooser can supply ASTRA's existing URI.
@@ -482,6 +508,7 @@ public final class AliceBrowserPanel extends LinearLayout {
         if (destroyed || webView == null || !automationUploadStarted || queuedAutomationImage == null
                 || photoMenuTapStarted) return;
         photoMenuTapStarted = true;
+        setTaskState(AliceTaskState.WAITING_FOR_FILE, "select Photo menu item");
         if (getVisibility() != View.VISIBLE) {
             revealedForPhotoTap = true;
             setVisibility(View.VISIBLE);
@@ -605,6 +632,7 @@ public final class AliceBrowserPanel extends LinearLayout {
             Log.i(TAG, "Alice image preview verification attempt=" + imageVerificationAttempts + " state=" + state);
             if (state != null && state.optBoolean("ok")) {
                 promptContinuationStarted = true;
+                setTaskState(AliceTaskState.ENTERING_PROMPT, "image preview confirmed");
                 imageVerificationAttempts = 0;
                 progress("Фото появилось в редакторе Alice. Проверяю промпт…");
                 main.postDelayed(() -> enterPromptAndStart(), 350L);
@@ -621,6 +649,7 @@ public final class AliceBrowserPanel extends LinearLayout {
         if (destroyed || webView == null || queuedAutomationPrompt == null || !automationUploadStarted) return;
         final String prompt = queuedAutomationPrompt;
         final String quoted = JSONObject.quote(prompt);
+        setTaskState(AliceTaskState.ENTERING_PROMPT, "enter prompt");
         progress("Ищу поле промпта Alice…");
         String js = "(function(){"
                 + "var vis=e=>!!(e&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&getComputedStyle(e).display!=='none');"
@@ -686,6 +715,7 @@ public final class AliceBrowserPanel extends LinearLayout {
                 up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
                 try { webView.dispatchTouchEvent(up); } finally { up.recycle(); }
                 Log.i(TAG,"Alice bottom-right send arrow native touch delivered");
+                setTaskState(AliceTaskState.SUBMITTING, "send arrow touched; verify generation");
                 progress("Нажала нижнюю правую стрелку. Проверяю запуск генерации…");
                 main.postDelayed(() -> verifyAliceGenerationStarted(), 1400L);
             },75L);
@@ -716,6 +746,7 @@ public final class AliceBrowserPanel extends LinearLayout {
                 queuedAutomationImage = null;
                 automationUploadStarted = false;
                 generationSubmitted = true;
+                setTaskState(AliceTaskState.GENERATING, "Alice generation activity confirmed");
                 generationVerificationAttempts = 0;
                 main.removeCallbacks(setupTimeout);
                 main.removeCallbacks(generationTimeout);
@@ -758,6 +789,7 @@ public final class AliceBrowserPanel extends LinearLayout {
         queuedAutomationImage = null;
         queuedAutomationPrompt = null;
         automationUploadStarted = false;
+        setTaskState(AliceTaskState.IDLE, "task reset");
         imageVerificationAttempts = 0;
         imageVerificationInFlight = false;
         generationVerificationAttempts = 0;
@@ -789,6 +821,7 @@ public final class AliceBrowserPanel extends LinearLayout {
     public void replaceQueuedAutomationImage(Uri image) {
         if (destroyed || image == null || !automationUploadStarted) return;
         queuedAutomationImage = image;
+        setTaskState(AliceTaskState.WAITING_FOR_FILE, "ASTRA Gallery image selected");
         progress("Фото выбрано в ASTRA Gallery. Жду запрос файла от Alice для передачи…");
         Log.i(TAG, "Queued automation image replaced from in-chat ASTRA Gallery");
     }
@@ -799,6 +832,7 @@ public final class AliceBrowserPanel extends LinearLayout {
             return;
         }
         queuedAutomationImage = image;
+        setTaskState(AliceTaskState.WAITING_FOR_FILE, "ASTRA Gallery URI queued");
         Log.i(TAG, "ASTRA Gallery URI queued for Alice: mime="
                 + host.getContentResolver().getType(image));
         main.post(() -> {
@@ -812,6 +846,7 @@ public final class AliceBrowserPanel extends LinearLayout {
                 pendingFileCallback = null;
                 try {
                     callback.onReceiveValue(new Uri[]{queuedAutomationImage});
+                    setTaskState(AliceTaskState.VERIFYING_IMAGE, "ASTRA Gallery URI delivered");
                     queuedAutomationImage = null;
                     Log.i(TAG, "Selected ASTRA Gallery URI delivered to Alice's pending file chooser");
                     progress("Alice получила фото через штатный запрос файла. Проверяю предпросмотр…");
@@ -854,6 +889,7 @@ public final class AliceBrowserPanel extends LinearLayout {
         pendingFileCallback = null;
         try {
             callback.onReceiveValue(new Uri[]{image});
+            setTaskState(AliceTaskState.VERIFYING_IMAGE, "Gallery image supplied to chooser");
             Log.i(TAG, "ASTRA Gallery image and prompt supplied to pending Alice chooser");
             progress("Фото и промпт переданы в Alice. Проверяю миниатюру…");
             main.postDelayed(() -> verifyImageAndContinue(), 1800L);
