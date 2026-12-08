@@ -85,10 +85,9 @@ public final class MainActivity extends Activity {
         });
 
         root.addView(section("ТВОИ СЕРВИСЫ"));
-        addService(root, "Google Flow", "Видео и сцены", "https://flow.google.com/");
-        addService(root, "PixVerse", "Видео и анимация", "https://pixverse.ai/");
-        addService(root, "Perchance", "Творческие генераторы", "https://perchance.org/");
-        addService(root, "LoreMotion", "Анимация", "https://loremotion.com/generate/");
+        for (ServiceRegistry.Service service : ServiceRegistry.all()) {
+            addService(root, service.name, service.category + " · " + service.description, service.startUrl, service.id);
+        }
 
         TextView note = text("V2 — ранний прототип. Сервисы открываются в отдельной браузерной рабочей области. Вход, создание и скачивание выполняет пользователь.", 12, muted, false);
         LinearLayout.LayoutParams noteLp = params();
