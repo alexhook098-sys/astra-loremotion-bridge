@@ -96,7 +96,7 @@ public final class MainActivity extends Activity {
         root.addView(note, noteLp);
     }
 
-    private void addService(LinearLayout root, String name, String description, String url) {
+    private void addService(LinearLayout root, String name, String description, String url, String serviceId) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(15), dp(13), dp(15), dp(13));
@@ -116,6 +116,7 @@ public final class MainActivity extends Activity {
         open.setOnClickListener(v -> {
             Intent i = new Intent(this, BrowserEngineActivity.class);
             i.putExtra("url", url);
+            i.putExtra("service_id", serviceId);
             i.putExtra("title", name);
             i.putExtra("prompt", prompt.getText().toString().trim());
             startActivity(i);
