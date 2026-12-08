@@ -8,7 +8,7 @@
         android:usesCleartextTraffic="false"
         android:supportsRtl="true">
         <activity
-            android:name=".BrowserActivity"
+            android:name=".BrowserEngineActivity"
             android:exported="false"
             android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize"
             android:windowSoftInputMode="adjustResize" />
