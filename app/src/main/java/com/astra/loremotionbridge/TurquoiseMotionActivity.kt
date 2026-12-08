@@ -266,7 +266,7 @@ class TurquoiseMotionActivity : Activity() {
         worker.execute {
             try {
                 val video = when (preset) {
-                    1 -> AstraCinematicMotionEngine.createVideo(this, uri)
+                    1, 3 -> AstraCinematicMotionEngine.createVideo(this, uri)
                     2 -> AstraCinematicMotion15Engine.createVideo(this, uri)
                     else -> AstraMotionEngine.createVideo(this, uri)
                 }
