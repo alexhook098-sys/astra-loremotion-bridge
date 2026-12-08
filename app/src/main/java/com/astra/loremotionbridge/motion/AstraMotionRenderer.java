@@ -114,7 +114,14 @@ public final class AstraMotionRenderer {
                 if (foreground != null) {
                     // Foreground receives a smaller independent translation/scale.
                     Matrix subject = buildSubjectMatrix(sample, pose);
-                    canvas.drawBitmap(foreground, subject, paint);
+                    if (pose != null && pose.hasReliableBody()) {
+                        canvas.save();
+                        canvas.concat(subject);
+                        drawPoseWarpedForeground(canvas, foreground, pose, sample, paint);
+                        canvas.restore();
+                    } else {
+                        canvas.drawBitmap(foreground, subject, paint);
+                    }
                 } else {
                     // Non-human images remain usable with camera motion only.
                     canvas.drawBitmap(base, camera, paint);
@@ -189,6 +196,65 @@ public final class AstraMotionRenderer {
                 anchorY + sample.getCameraY() * HEIGHT
                         + sample.getSubjectY() * HEIGHT);
         return matrix;
+    }
+
+
+    /**
+     * A conservative 2D skeletal warp. ML Kit landmarks guide a smooth mesh:
+     * wrists/ankles receive the largest periodic offsets, elbows/knees smaller
+     * offsets. This adds subtle pose-aware motion without pretending to be 3D.
+     */
+    private static void drawPoseWarpedForeground(Canvas canvas, Bitmap bitmap,
+            AstraPoseAnalyzer.PoseSnapshot pose, MotionSample sample, Paint paint) {
+        final int meshW = 12, meshH = 18;
+        final int columns = meshW + 1, rows = meshH + 1;
+        float[] vertices = new float[columns * rows * 2];
+        float phase = sample.getTimeSeconds() * 2.0f * (float) Math.PI;
+        float energy = Math.max(0.12f, sample.getMotionEnergy());
+        float gait = (float) Math.sin(phase * 1.35f) * energy;
+        float[] jointX = new float[8], jointY = new float[8];
+        float[] shiftX = new float[8], shiftY = new float[8];
+        int[] types = {
+                PoseLandmark.LEFT_ELBOW, PoseLandmark.RIGHT_ELBOW,
+                PoseLandmark.LEFT_WRIST, PoseLandmark.RIGHT_WRIST,
+                PoseLandmark.LEFT_KNEE, PoseLandmark.RIGHT_KNEE,
+                PoseLandmark.LEFT_ANKLE, PoseLandmark.RIGHT_ANKLE
+        };
+        float[] amplitudes = {5f, 5f, 11f, 11f, 6f, 6f, 10f, 10f};
+        for (int j = 0; j < types.length; j++) {
+            AstraPoseAnalyzer.Landmark point = pose.get(types[j]);
+            if (point == null || point.confidence < 0.55f) {
+                jointX[j] = Float.NaN;
+                continue;
+            }
+            jointX[j] = point.x * WIDTH;
+            jointY[j] = point.y * HEIGHT;
+            float side = (j % 2 == 0) ? 1f : -1f;
+            float limbPhase = gait * side;
+            shiftX[j] = amplitudes[j] * limbPhase;
+            shiftY[j] = amplitudes[j] * (j < 4 ? Math.abs(limbPhase) * 0.35f : -Math.abs(limbPhase) * 0.45f);
+        }
+        int index = 0;
+        final float radiusSquared = 92f * 92f;
+        for (int gy = 0; gy <= meshH; gy++) {
+            float y = HEIGHT * gy / (float) meshH;
+            for (int gx = 0; gx <= meshW; gx++) {
+                float x = WIDTH * gx / (float) meshW;
+                float dx = 0f, dy = 0f, total = 0f;
+                for (int j = 0; j < types.length; j++) {
+                    if (Float.isNaN(jointX[j])) continue;
+                    float ox = x - jointX[j], oy = y - jointY[j];
+                    float weight = (float) Math.exp(-(ox * ox + oy * oy) * 3f / radiusSquared);
+                    dx += shiftX[j] * weight;
+                    dy += shiftY[j] * weight;
+                    total += weight;
+                }
+                float attenuation = Math.min(1f, total);
+                vertices[index++] = x + dx * attenuation;
+                vertices[index++] = y + dy * attenuation;
+            }
+        }
+        canvas.drawBitmapMesh(bitmap, meshW, meshH, vertices, 0, null, 0, paint);
     }
 
     private static Bitmap extractHumanForeground(Bitmap image) {
