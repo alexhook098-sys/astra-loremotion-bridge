@@ -34,6 +34,7 @@
         android:supportsRtl="true">
         <uses-native-library android:name="libagifencoder.quram.so" android:required="false" />
 
+        <activity android:name=".TurquoiseMotionActivity" android:exported="false" />
         <activity android:name=".GifStudioActivity" android:exported="false" />
         <activity android:name=".VideoStudioActivity" android:exported="false" />
         <activity android:name=".RadioActivity" android:exported="false" />
