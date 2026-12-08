@@ -15,6 +15,7 @@ import android.provider.MediaStore;
 
 import com.google.android.gms.tasks.Tasks;
 import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.pose.PoseLandmark;
 import com.google.mlkit.vision.segmentation.Segmentation;
 import com.google.mlkit.vision.segmentation.SegmentationMask;
 import com.google.mlkit.vision.segmentation.Segmenter;
@@ -85,6 +86,14 @@ public final class AstraMotionRenderer {
             // Person segmentation is performed once per still image, not once per frame.
             // If the model rejects an unusual image, retain the safe camera-only fallback.
             foreground = extractHumanForeground(base);
+            // Analyze the same cropped frame once. The torso anchor lets the subject
+            // layer transform around the detected body instead of the image center.
+            // Pose failure is non-fatal: the renderer falls back to the frame center.
+            AstraPoseAnalyzer.PoseSnapshot pose = null;
+            if (foreground != null) {
+                try { pose = AstraPoseAnalyzer.analyze(base); }
+                catch (Exception ignored) { pose = null; }
+            }
             // Reconstruct the area behind the cut-out at low resolution, then blend it
             // into the original plate. This preserves untouched background detail.
             backgroundPlate = foreground != null
@@ -104,10 +113,7 @@ public final class AstraMotionRenderer {
 
                 if (foreground != null) {
                     // Foreground receives a smaller independent translation/scale.
-                    Matrix subject = buildMatrix(sample,
-                            sample.getSubjectX() * WIDTH,
-                            sample.getSubjectY() * HEIGHT,
-                            sample.getSubjectScale());
+                    Matrix subject = buildSubjectMatrix(sample, pose);
                     canvas.drawBitmap(foreground, subject, paint);
                 } else {
                     // Non-human images remain usable with camera motion only.
@@ -141,6 +147,47 @@ public final class AstraMotionRenderer {
         matrix.postRotate(sample.getCameraRotationDegrees());
         matrix.postTranslate(WIDTH / 2f + sample.getCameraX() * WIDTH + extraX,
                 HEIGHT / 2f + sample.getCameraY() * HEIGHT + extraY);
+        return matrix;
+    }
+
+    /**
+     * Uses the detected torso center as the transform pivot. This is pose-guided
+     * framing, not articulated limb animation: the segmented person remains one
+     * foreground layer. If shoulders/hips are unavailable, use the image center.
+     */
+    private static Matrix buildSubjectMatrix(MotionSample sample,
+                                             AstraPoseAnalyzer.PoseSnapshot pose) {
+        float anchorX = WIDTH / 2f;
+        float anchorY = HEIGHT / 2f;
+        if (pose != null && pose.hasReliableBody()) {
+            float sumX = 0f, sumY = 0f, weight = 0f;
+            int[] torsoPoints = {
+                    PoseLandmark.LEFT_SHOULDER, PoseLandmark.RIGHT_SHOULDER,
+                    PoseLandmark.LEFT_HIP, PoseLandmark.RIGHT_HIP
+            };
+            for (int type : torsoPoints) {
+                AstraPoseAnalyzer.Landmark point = pose.get(type);
+                if (point != null && point.confidence >= 0.55f) {
+                    float w = point.confidence;
+                    sumX += point.x * WIDTH * w;
+                    sumY += point.y * HEIGHT * w;
+                    weight += w;
+                }
+            }
+            if (weight >= 1.1f) {
+                anchorX = sumX / weight;
+                anchorY = sumY / weight;
+            }
+        }
+        float zoom = sample.getCameraZoom() * sample.getSubjectScale();
+        Matrix matrix = new Matrix();
+        matrix.postTranslate(-anchorX, -anchorY);
+        matrix.postScale(zoom, zoom);
+        matrix.postRotate(sample.getCameraRotationDegrees());
+        matrix.postTranslate(anchorX + sample.getCameraX() * WIDTH
+                        + sample.getSubjectX() * WIDTH,
+                anchorY + sample.getCameraY() * HEIGHT
+                        + sample.getSubjectY() * HEIGHT);
         return matrix;
     }
 
