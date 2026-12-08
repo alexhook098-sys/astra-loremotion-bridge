@@ -1,12 +1,19 @@
 package com.astra.publicapp
 
+import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.InputMethodManager
@@ -15,344 +22,595 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.Locale
+import java.util.concurrent.Executors
 
-class MainActivity : Activity() {
-    private val bg = Color.rgb(10, 12, 22)
-    private val panel = Color.rgb(24, 28, 46)
-    private val panel2 = Color.rgb(32, 35, 59)
-    private val accent = Color.rgb(164, 112, 255)
-    private val accent2 = Color.rgb(104, 119, 255)
-    private val fg = Color.rgb(244, 244, 255)
-    private val muted = Color.rgb(164, 169, 196)
-
-    private lateinit var root: LinearLayout
+class MainActivity : Activity(), TextToSpeech.OnInitListener {
+    private val ink = Color.rgb(9, 11, 19)
+    private val surface = Color.rgb(19, 23, 36)
+    private val surface2 = Color.rgb(27, 32, 49)
+    private val surface3 = Color.rgb(36, 41, 62)
+    private val violet = Color.rgb(163, 112, 255)
+    private val cyan = Color.rgb(104, 204, 255)
+    private val white = Color.rgb(245, 246, 255)
+    private val muted = Color.rgb(155, 163, 187)
+    private val green = Color.rgb(100, 224, 165)
+    private val prefs by lazy { getSharedPreferences("astra_v2", Context.MODE_PRIVATE) }
+    private val worker = Executors.newSingleThreadExecutor()
+    private val main = Handler(Looper.getMainLooper())
+    private val history = mutableListOf<JSONObject>()
+    private lateinit var tts: TextToSpeech
     private lateinit var transcript: LinearLayout
     private lateinit var composer: EditText
-    private var draft = ""
+    private lateinit var statusText: TextView
+    private var ttsReady = false
+    private var speakReplies = false
+    private var voiceMode = false
+    private var currentTab = "chat"
     private var activeTool = ""
     private var flowSection = "prompt"
     private var flowPrompt = ""
-    private var currentTab = "chat"
-    private val messages = mutableListOf<Pair<String, String>>()
+    private var selectedModel = "openai/gpt-4o-mini"
+    private var busy = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = bg
-        window.navigationBarColor = bg
-        if (messages.isEmpty()) {
-            messages += "ASTRA" to "Привет! Я ASTRA. Давай вместе развивать идеи. Попроси меня открыть инструмент — и его рабочая панель появится прямо здесь, в чате."
-        }
+        window.statusBarColor = ink
+        window.navigationBarColor = ink
+        window.decorView.systemUiVisibility = 0
+        selectedModel = prefs.getString("model", selectedModel) ?: selectedModel
+        loadHistory()
+        tts = TextToSpeech(this, this)
         render()
+    }
+
+    override fun onInit(status: Int) {
+        ttsReady = status == TextToSpeech.SUCCESS
+        if (ttsReady) tts.language = Locale("ru", "RU")
+    }
+
+    override fun onDestroy() {
+        if (::tts.isInitialized) tts.shutdown()
+        worker.shutdownNow()
+        super.onDestroy()
     }
 
     private fun render() {
-        root = LinearLayout(this).apply {
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(bg)
+            setBackgroundColor(ink)
+            setPadding(dp(14), dp(8), dp(14), dp(8))
         }
-        val scroll = ScrollView(this).apply {
-            isFillViewport = true
-            clipToPadding = false
-            setPadding(dp(16), dp(14), dp(16), dp(12))
-        }
-        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        scroll.addView(page)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-
+        root.addView(buildTopBar(), LinearLayout.LayoutParams(-1, dp(54)))
         when (currentTab) {
-            "chat" -> buildChat(page)
-            "tools" -> buildTools(page)
-            "results" -> buildResults(page)
-            else -> buildMore(page)
+            "chat" -> root.addView(buildChat(), LinearLayout.LayoutParams(-1, 0, 1f))
+            "gallery" -> root.addView(buildGallery(), LinearLayout.LayoutParams(-1, 0, 1f))
+            "memory" -> root.addView(buildMemory(), LinearLayout.LayoutParams(-1, 0, 1f))
+            else -> root.addView(buildLab(), LinearLayout.LayoutParams(-1, 0, 1f))
         }
-        root.addView(buildBottomBar(), LinearLayout.LayoutParams(-1, dp(68)))
+        root.addView(buildNavigation(), LinearLayout.LayoutParams(-1, dp(70)))
         setContentView(root)
     }
 
-    private fun buildChat(page: LinearLayout) {
-        page.addView(label("ASTRA  /  V2", 12, accent, true))
-        page.addView(label("Творческая мастерская", 27, fg, true, 6))
-        page.addView(label("Обсуждаем идеи и работаем с инструментами в одном диалоге", 13, muted, false, 3))
-
-        page.addView(label("ДИАЛОГ", 11, accent, true, 22))
-        messages.forEach { (who, body) -> addMessage(page, who, body) }
-
-        if (activeTool == "google-flow") buildFlowPanel(page)
-
-        composer = EditText(this).apply {
-            setText(draft)
-            setTextColor(fg)
-            setHintTextColor(muted)
-            hint = "Напиши Лире, что будем делать…"
-            textSize = 15f
-            minLines = 2
-            maxLines = 5
-            gravity = Gravity.TOP or Gravity.START
-            setPadding(dp(14), dp(13), dp(14), dp(13))
-            background = round(panel, 16)
+    private fun buildTopBar(): View {
+        val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val mark = TextView(this).apply {
+            text = "✦"
+            textSize = 25f
+            gravity = Gravity.CENTER
+            setTextColor(white)
+            background = gradient(violet, Color.rgb(91, 104, 229), 17)
         }
-        page.addView(composer, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
-        page.addView(action("Отправить сообщение  ↗", true) {
-            sendMessage(composer.text.toString())
-        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(9) })
-        page.addView(label("Инструменты открываются прямо в переписке. Браузер не является главным экраном ASTRA.", 11, muted, false, 14))
+        row.addView(mark, LinearLayout.LayoutParams(dp(42), dp(42)))
+        val brand = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), 0, 0, 0)
+        }
+        brand.addView(label("ASTRA", 16, white, true))
+        brand.addView(label("ТВОЁ ТВОРЧЕСКОЕ ПРОСТРАНСТВО", 9, muted, true, 2))
+        row.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        val status = label(if (prefs.getString("api_key", "").isNullOrBlank()) "●  офлайн" else "●  готова", 10,
+            if (prefs.getString("api_key", "").isNullOrBlank()) muted else green, true)
+        row.addView(status)
+        return row
     }
 
-    private fun addMessage(page: LinearLayout, who: String, body: String) {
-        val mine = who == "Ты"
+    private fun buildChat(): View {
+        val outer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val control = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(9), dp(10), dp(9))
+            background = round(surface, 20)
+        }
+        val avatar = TextView(this).apply {
+            text = "A"
+            textSize = 22f
+            gravity = Gravity.CENTER
+            setTextColor(white)
+            typeface = Typeface.DEFAULT_BOLD
+            background = gradient(Color.rgb(31, 104, 82), Color.rgb(20, 58, 64), 50)
+        }
+        control.addView(avatar, LinearLayout.LayoutParams(dp(46), dp(46)))
+        val identity = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), 0, 0, 0)
+        }
+        identity.addView(label("Лира · ASTRA", 15, white, true))
+        identity.addView(label(if (busy) "● думаю…" else "● личный ИИ-ассистент", 11, if (busy) violet else green, false, 3))
+        control.addView(identity, LinearLayout.LayoutParams(0, -2, 1f))
+        control.addView(iconButton("☷") { showHistory() })
+        control.addView(iconButton("+") { newChat() })
+        control.addView(iconButton("⚙") { showSettings() })
+        outer.addView(control, LinearLayout.LayoutParams(-1, dp(66)))
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            setPadding(dp(2), dp(12), dp(2), dp(12))
+        }
+        transcript = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        if (history.isEmpty()) addAssistantMessage("Привет! Я ASTRA. 💜 Давай создавать вместе. Можешь просто рассказать, что задумала, или попросить открыть инструмент — я покажу его прямо здесь.")
+        history.forEach { msg ->
+            val role = msg.optString("role")
+            val content = msg.optString("content")
+            if (role == "user") addUserBubble(content) else if (role == "assistant") addAssistantBubble(content)
+        }
+        if (activeTool == "flow") addFlowPanel(transcript)
+        scroll.addView(transcript)
+        outer.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        val composerRow = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(5), dp(7), dp(5))
+            background = round(surface, 22)
+        }
+        composer = EditText(this).apply {
+            setTextColor(white)
+            setHintTextColor(muted)
+            hint = "Напиши Лире что-нибудь…"
+            textSize = 15f
+            minLines = 1
+            maxLines = 4
+            background = null
+            setPadding(dp(5), dp(10), dp(5), dp(10))
+            isEnabled = !busy
+        }
+        composerRow.addView(composer, LinearLayout.LayoutParams(0, -2, 1f))
+        composerRow.addView(actionButton("➤", true, 48) { sendChat() })
+        outer.addView(composerRow, LinearLayout.LayoutParams(-1, -2))
+
+        val quick = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(2)) }
+        listOf("Объясни проще", "Сократи", "Сделай список", "Продолжи").forEachIndexed { i, text ->
+            quick.addView(chip(text) { applyQuick(text) }, LinearLayout.LayoutParams(0, dp(34), 1f).apply {
+                if (i < 3) rightMargin = dp(5)
+            })
+        }
+        outer.addView(quick)
+        val voice = LinearLayout(this).apply { gravity = Gravity.CENTER }
+        voice.addView(chip(if (voiceMode) "🎙 Говорить · вкл" else "🎙 Говорить", true) { startVoiceInput() },
+            LinearLayout.LayoutParams(0, dp(38), 1f).apply { rightMargin = dp(5) })
+        voice.addView(chip(if (speakReplies) "🔊 Озвучивание · вкл" else "🔇 Озвучивание · выкл") {
+            speakReplies = !speakReplies
+            Toast.makeText(this@MainActivity, if (speakReplies) "Озвучивание включено" else "Озвучивание выключено", Toast.LENGTH_SHORT).show()
+            render()
+        }, LinearLayout.LayoutParams(0, dp(38), 1f))
+        outer.addView(voice)
+        val foot = label("Голосовой ввод использует системное распознавание Android · ASTRA V2", 9, muted, false, 4)
+        foot.gravity = Gravity.CENTER
+        outer.addView(foot)
+        return outer
+    }
+
+    private fun addAssistantMessage(text: String) {
+        addAssistantBubble(text)
+    }
+
+    private fun addAssistantBubble(text: String) {
         val bubble = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(11), dp(14), dp(11))
-            background = round(if (mine) panel2 else panel, 18)
+            setPadding(dp(15), dp(13), dp(15), dp(12))
+            background = round(surface, 20)
         }
-        bubble.addView(label(who, 11, if (mine) accent else Color.rgb(126, 190, 255), true))
-        bubble.addView(label(body, 14, fg, false, 4))
-        page.addView(bubble, LinearLayout.LayoutParams(-1, -2).apply {
-            topMargin = dp(8)
-            leftMargin = if (mine) dp(30) else 0
-            rightMargin = if (mine) 0 else dp(30)
+        bubble.addView(label("Лира · сейчас", 10, green, true))
+        bubble.addView(label(text, 15, white, false, 7))
+        val actions = LinearLayout(this).apply { gravity = Gravity.END }
+        actions.addView(chip("Копировать") {
+            val clip = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            clip.setPrimaryClip(android.content.ClipData.newPlainText("ASTRA", text))
+            Toast.makeText(this@MainActivity, "Скопировано", Toast.LENGTH_SHORT).show()
+        })
+        if (speakReplies) actions.addView(chip("Озвучить") { speak(text) })
+        bubble.addView(actions, LinearLayout.LayoutParams(-1, dp(32)).apply { topMargin = dp(7) })
+        transcript.addView(bubble, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(7); rightMargin = dp(28)
         })
     }
 
-    private fun sendMessage(raw: String) {
-        val value = raw.trim()
-        if (value.isEmpty()) {
-            Toast.makeText(this, "Напиши сообщение для ASTRA", Toast.LENGTH_SHORT).show()
-            return
+    private fun addUserBubble(text: String) {
+        val bubble = TextView(this).apply {
+            this.text = text
+            textSize = 14f
+            setTextColor(white)
+            setPadding(dp(14), dp(11), dp(14), dp(11))
+            background = gradient(Color.rgb(65, 43, 105), Color.rgb(42, 53, 105), 18)
         }
-        draft = ""
-        messages += "Ты" to value
-        val normalized = value.lowercase()
-        when {
-            normalized.contains("flow") || normalized.contains("флоу") -> {
-                activeTool = "google-flow"
-                flowSection = "prompt"
-                messages += "ASTRA" to "Открываю Google Flow здесь, в нашем чате. Давай подготовим запрос и посмотрим доступные действия."
-            }
-            normalized.contains("закрой инструмент") || normalized.contains("сверни панель") -> {
-                activeTool = ""
-                messages += "ASTRA" to "Хорошо, убрала рабочую панель. Разговор остаётся здесь."
-            }
-            normalized.contains("мои видео") || normalized.contains("готовое видео") -> {
-                activeTool = "google-flow"
-                flowSection = "videos"
-                messages += "ASTRA" to "Открываю раздел результатов Flow. Когда появится подключение к сервису, здесь будут отображаться полученные видео."
-            }
-            else -> {
-                messages += "ASTRA" to "Я сохранила твоё сообщение в этом прототипе. Настоящий ИИ-диалог и память подключим отдельным следующим этапом. Можешь попросить открыть Flow, чтобы проверить встроенную панель."
-            }
-        }
-        hideKeyboard()
-        render()
+        transcript.addView(bubble, LinearLayout.LayoutParams(-2, -2).apply {
+            gravity = Gravity.END
+            topMargin = dp(8)
+            leftMargin = dp(42)
+        })
     }
 
-    private fun buildFlowPanel(page: LinearLayout) {
+    private fun addFlowPanel(parent: LinearLayout) {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(13), dp(14), dp(13), dp(14))
-            background = round(Color.rgb(19, 20, 32), 20)
+            background = round(Color.rgb(21, 22, 37), 20)
         }
-        val heading = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        heading.addView(label("✧  ASTRA — GOOGLE FLOW", 16, fg, true), LinearLayout.LayoutParams(0, -2, 1f))
-        heading.addView(label("ИНСТРУМЕНТ", 9, Color.rgb(112, 224, 160), true))
-        card.addView(heading)
-
-        val tabs = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        val sections = listOf("prompt" to "Промпт", "generation" to "Генерация", "videos" to "Мои видео")
-        sections.forEach { (key, title) ->
-            val selected = flowSection == key
-            val tab = action(title, selected) {
+        val title = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        title.addView(label("✧  GOOGLE FLOW", 15, white, true), LinearLayout.LayoutParams(0, -2, 1f))
+        title.addView(label("ВСТРОЕННЫЙ ИНСТРУМЕНТ", 8, green, true))
+        card.addView(title)
+        val tabs = LinearLayout(this).apply { gravity = Gravity.CENTER }
+        listOf("prompt" to "Промпт", "generation" to "Генерация", "videos" to "Мои видео").forEach { (key, name) ->
+            tabs.addView(chip(name, flowSection == key) {
                 flowSection = key
-                draft = composer.text.toString()
                 render()
-            }
-            tabs.addView(tab, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
-                if (key != "videos") rightMargin = dp(6)
-            })
+            }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { rightMargin = dp(4) })
         }
-        card.addView(tabs, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(13) })
-
+        card.addView(tabs, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
         when (flowSection) {
             "prompt" -> {
-                card.addView(label("Подготовим запрос", 18, fg, true, 17))
-                card.addView(label("Опиши сцену, движение камеры, стиль и атмосферу. Здесь мы будем вместе редактировать промпт.", 12, muted, false, 5))
-                val input = EditText(this).apply {
+                card.addView(label("Соберём сильный запрос", 17, white, true, 15))
+                val prompt = EditText(this).apply {
                     setText(flowPrompt)
-                    setTextColor(fg)
-                    setHintTextColor(muted)
-                    hint = "Например: королева пробуждает древнюю магию…"
-                    textSize = 14f
-                    minLines = 4
-                    maxLines = 8
-                    gravity = Gravity.TOP or Gravity.START
+                    setTextColor(white); setHintTextColor(muted)
+                    hint = "Опиши сцену, движение камеры, стиль и атмосферу…"
+                    minLines = 4; maxLines = 7; textSize = 14f
+                    gravity = Gravity.TOP
                     setPadding(dp(12), dp(12), dp(12), dp(12))
-                    background = round(panel2, 14)
+                    background = round(surface2, 14)
                 }
-                card.addView(input, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-                card.addView(action("Сохранить промпт", true) {
-                    flowPrompt = input.text.toString().trim()
-                    if (flowPrompt.isEmpty()) {
-                        Toast.makeText(this, "Сначала напиши промпт", Toast.LENGTH_SHORT).show()
-                    } else {
-                        messages += "ASTRA" to "Промпт сохранён в рабочей панели Flow. Можем продолжить его редактировать или перейти к настройкам генерации."
-                        flowSection = "generation"
-                        render()
-                    }
-                }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(10) })
+                card.addView(prompt, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+                card.addView(actionButton("Сохранить промпт", true, 44) {
+                    flowPrompt = prompt.text.toString().trim()
+                    prefs.edit().putString("flow_prompt", flowPrompt).apply()
+                    flowSection = "generation"
+                    render()
+                }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(9) })
             }
             "generation" -> {
-                card.addView(label("Подготовка генерации", 18, fg, true, 17))
-                card.addView(label(if (flowPrompt.isBlank()) "Промпт пока не подготовлен. Сначала открой раздел «Промпт»." else flowPrompt, 13, muted, false, 6))
-                card.addView(action("Настройки видео", false) { showFlowSettings() },
-                    LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(12) })
-                card.addView(action("Создать видео", true) {
-                    messages += "ASTRA" to "Панель готова, но реальный запуск Google Flow пока не подключён. Я не отправляла запрос и не создавала видео. Следующий технический этап — интеграция исполнителя и возврат статуса/файла в этот чат."
-                    render()
-                }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(9) })
-                card.addView(label("Статус: интеграция генерации ещё не подключена", 11, muted, false, 10))
+                card.addView(label(if (flowPrompt.isBlank()) "Сначала подготовим промпт." else flowPrompt, 13, muted, false, 15))
+                card.addView(actionButton("Параметры проекта", false, 42) { showFlowSettings() },
+                    LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(10) })
+                card.addView(actionButton("Создать видео", true, 46) {
+                    addAssistantBubble("Мини-панель Flow готова, но исполнитель Google Flow пока не подключён. Я не запускаю фиктивную генерацию. Следующий этап — реальный коннектор и получение видео обратно в ASTRA.")
+                }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
             }
             else -> {
-                card.addView(label("Мои видео", 18, fg, true, 17))
-                card.addView(label("Готовые ролики будут появляться здесь после подключения получения результатов из Flow.", 13, muted, false, 6))
-                val empty = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    gravity = Gravity.CENTER
-                    setPadding(dp(12), dp(24), dp(12), dp(24))
-                    background = round(panel, 14)
-                }
-                empty.addView(label("▣", 30, muted, true))
-                empty.addView(label("Пока нет полученных видео", 13, muted, false, 5))
-                card.addView(empty, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+                card.addView(label("Готовые видео появятся здесь после подключения получения результатов Flow.", 13, muted, false, 14))
+                card.addView(label("▣  Пока результатов нет", 14, muted, true, 16))
             }
         }
-        card.addView(action("Закрыть панель", false) {
-            activeTool = ""
-            render()
-        }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(12) })
-        page.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+        card.addView(chip("Свернуть инструмент") { activeTool = ""; render() },
+            LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(10) })
+        parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(13) })
     }
 
-    private fun showFlowSettings() {
-        val options = arrayOf("360p · 3 секунды", "720p · 5 секунд", "1080p · 8 секунд")
-        AlertDialog.Builder(this)
-            .setTitle("Параметры проекта")
-            .setItems(options) { _, which ->
-                Toast.makeText(this, "Выбран профиль: ${options[which]}. Он пока хранится только в интерфейсе.", Toast.LENGTH_SHORT).show()
-            }
-            .setNegativeButton("Закрыть", null)
-            .show()
+    private fun buildGallery(): View {
+        val page = pageColumn()
+        page.addView(label("ТВОЯ БИБЛИОТЕКА", 10, violet, true))
+        page.addView(label("Галерея", 27, white, true, 5))
+        page.addView(label("Все результаты творчества ASTRA — в одном месте.", 13, muted, false, 4))
+        page.addView(emptyCard("▧", "Здесь появятся готовые видео, изображения и проекты."))
+        return page
     }
 
-    private fun buildTools(page: LinearLayout) {
-        page.addView(label("РАБОЧИЕ ИНСТРУМЕНТЫ", 12, accent, true))
-        page.addView(label("Мастерские ASTRA", 26, fg, true, 6))
-        page.addView(label("Открой мини-панель нужного инструмента прямо в чате.", 13, muted, false, 4))
-        page.addView(action("✧  Google Flow", true) {
-            currentTab = "chat"; activeTool = "google-flow"; flowSection = "prompt"; render()
-        }, LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(18) })
-        listOf("PixVerse", "Perchance", "LoreMotion").forEach { name ->
-            page.addView(action(name, false) {
-                Toast.makeText(this, "$name добавим как отдельную встроенную панель после Flow.", Toast.LENGTH_SHORT).show()
-            }, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(9) })
-        }
-        page.addView(label("Новые инструменты будут добавляться как панели чата, а не как переходы на сайты.", 11, muted, false, 16))
+    private fun buildMemory(): View {
+        val page = pageColumn()
+        page.addView(label("КОНТЕКСТ", 10, violet, true))
+        page.addView(label("Память ASTRA", 27, white, true, 5))
+        page.addView(label("Сохраняй важные идеи, предпочтения и детали проектов.", 13, muted, false, 4))
+        page.addView(emptyCard("◇", "Память диалогов подключим к постоянному хранилищу. Сейчас история текущего чата сохраняется на устройстве."))
+        return page
     }
 
-    private fun buildResults(page: LinearLayout) {
-        page.addView(label("БИБЛИОТЕКА", 12, accent, true))
-        page.addView(label("Результаты", 26, fg, true, 6))
-        page.addView(label("Здесь соберутся изображения, видео и другие файлы, которые ASTRA получит от подключённых инструментов.", 13, muted, false, 10))
-        infoCard(page, "Видео", "Готовые ролики и варианты генерации")
-        infoCard(page, "Изображения", "Созданные и обработанные изображения")
-        infoCard(page, "Проекты", "Промпты и сохранённые творческие задачи")
+    private fun buildLab(): View {
+        val page = pageColumn()
+        page.addView(label("ТВОРЧЕСКИЙ ЦЕХ", 10, violet, true))
+        page.addView(label("Лаборатория", 27, white, true, 5))
+        page.addView(label("Инструменты, которые можно вызвать прямо из диалога.", 13, muted, false, 4))
+        page.addView(toolTile("Google Flow", "Видео · промпт · результаты") {
+            currentTab = "chat"; activeTool = "flow"; flowSection = "prompt"; render()
+        })
+        page.addView(toolTile("PixVerse", "Видео и анимация") { toast("Панель PixVerse добавим после подключения исполнителя.") })
+        page.addView(toolTile("Perchance", "Генерация изображений") { toast("Панель Perchance добавим после подключения исполнителя.") })
+        page.addView(toolTile("LIRA Motion Studio", "GIF · VIDEO · MOTION") { toast("Откроем LIRA Motion Studio отдельной встроенной панелью.") })
+        return page
     }
 
-    private fun buildMore(page: LinearLayout) {
-        page.addView(label("ASTRA", 12, accent, true))
-        page.addView(label("О приложении", 26, fg, true, 6))
-        infoCard(page, "Диалоговый интерфейс", "Главное рабочее пространство — чат с ASTRA.")
-        infoCard(page, "Инструменты", "Мини-панели открываются прямо в переписке.")
-        infoCard(page, "Подключения", "ИИ-модель, генераторы и получение результатов подключаются отдельными безопасными интеграциями.")
-        infoCard(page, "Версия", "ASTRA V2 · alpha 03 · chat workspace")
-    }
-
-    private fun infoCard(page: LinearLayout, title: String, body: String) {
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(15), dp(13), dp(15), dp(13))
-            background = round(panel, 16)
-        }
-        card.addView(label(title, 15, fg, true))
-        card.addView(label(body, 12, muted, false, 5))
-        page.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-    }
-
-    private fun buildBottomBar(): View {
+    private fun buildNavigation(): View {
         val bar = LinearLayout(this).apply {
             gravity = Gravity.CENTER
-            setPadding(dp(6), dp(6), dp(6), dp(6))
-            background = round(0xff15182a.toInt(), 20)
+            background = round(surface, 21)
+            setPadding(dp(5), dp(5), dp(5), dp(5))
         }
-        listOf(
-            Triple("chat", "◉", "Чат"),
-            Triple("tools", "✧", "Инструменты"),
-            Triple("results", "▣", "Результаты"),
-            Triple("more", "☰", "Ещё")
-        ).forEach { (key, glyph, title) ->
+        listOf(Triple("chat", "◉", "Чат"), Triple("gallery", "▧", "Галерея"),
+            Triple("memory", "◇", "Память"), Triple("lab", "⌘", "Лаборатория")).forEach { (key, glyph, title) ->
             val selected = currentTab == key
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(dp(3), dp(5), dp(3), dp(4))
-                background = if (selected) round(0xff302452.toInt(), 14) else null
-                isClickable = true
-                isFocusable = true
-                setOnClickListener {
-                    if (::composer.isInitialized && currentTab == "chat") draft = composer.text.toString()
-                    currentTab = key
-                    render()
-                }
+                background = if (selected) round(Color.rgb(48, 35, 77), 16) else null
+                setOnClickListener { currentTab = key; render() }
             }
-            item.addView(label(glyph, 19, if (selected) accent else muted, true))
-            item.addView(label(title, 10, if (selected) fg else muted, selected, 1))
+            item.addView(label(glyph, 19, if (selected) violet else muted, true))
+            item.addView(label(title, 10, if (selected) white else muted, selected, 2))
             bar.addView(item, LinearLayout.LayoutParams(0, -1, 1f))
         }
         return bar
     }
 
-    private fun hideKeyboard() {
-        (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
-            ?.hideSoftInputFromWindow(root.windowToken, 0)
+    private fun pageColumn() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(3), dp(18), dp(3), dp(10))
     }
 
-    private fun action(title: String, primary: Boolean, click: () -> Unit): TextView =
-        TextView(this).apply {
-            text = title
-            textSize = 13f
+    private fun emptyCard(icon: String, text: String): View {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setTextColor(fg)
-            typeface = Typeface.DEFAULT_BOLD
-            background = if (primary) gradient(accent, accent2, 14) else round(panel2, 14)
-            isClickable = true
-            isFocusable = true
+            setPadding(dp(20), dp(30), dp(20), dp(30))
+            background = round(surface, 20)
+        }
+        box.addView(label(icon, 32, muted, true))
+        val caption = label(text, 13, muted, false, 8)
+        caption.gravity = Gravity.CENTER
+        box.addView(caption)
+        return box
+    }
+
+    private fun toolTile(title: String, subtitle: String, click: () -> Unit): View {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(15), dp(14), dp(15), dp(14))
+            background = round(surface, 17)
+            setOnClickListener { click() }
+        }
+        box.addView(label(title, 16, white, true))
+        box.addView(label(subtitle, 11, muted, false, 4))
+        return box.also { (it.layoutParams as? LinearLayout.LayoutParams)?.topMargin = dp(10) }
+    }
+
+    private fun sendChat() {
+        val text = composer.text.toString().trim()
+        if (text.isEmpty() || busy) return
+        composer.setText("")
+        hideKeyboard()
+        addUserBubble(text)
+        history.add(JSONObject().put("role", "user").put("content", text))
+        saveHistory()
+        val lower = text.lowercase()
+        if (lower.contains("flow") || lower.contains("флоу")) {
+            activeTool = "flow"; flowSection = "prompt"
+            addAssistantBubble("Открываю Google Flow прямо здесь. Давай подготовим запрос вместе. 💜")
+            render()
+            return
+        }
+        if (lower.contains("закрой инструмент") || lower.contains("сверни панель")) {
+            activeTool = ""
+            addAssistantBubble("Готово, свернула панель. Мы остаёмся в нашем разговоре.")
+            render()
+            return
+        }
+        val key = prefs.getString("api_key", "") ?: ""
+        if (key.isBlank()) {
+            addAssistantBubble("Сообщение принято. Чтобы я могла отвечать как полноценный ИИ-собеседник, добавь свой ключ OpenRouter в настройках (⚙). Ключ хранится локально на устройстве.")
+            render()
+            return
+        }
+        callOpenRouter(key, text)
+    }
+
+    private fun callOpenRouter(key: String, userText: String) {
+        busy = true
+        statusTextSafe("● отправляю запрос…")
+        render()
+        worker.execute {
+            var answer = ""
+            var error: String? = null
+            try {
+                val url = URL("https://openrouter.ai/api/v1/chat/completions")
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 20000
+                    readTimeout = 60000
+                    doOutput = true
+                    setRequestProperty("Authorization", "Bearer $key")
+                    setRequestProperty("Content-Type", "application/json")
+                    setRequestProperty("HTTP-Referer", "https://astra.app")
+                    setRequestProperty("X-Title", "ASTRA V2")
+                }
+                val msgs = JSONArray()
+                history.takeLast(24).forEach { msgs.put(JSONObject().put("role", it.optString("role")).put("content", it.optString("content"))) }
+                val body = JSONObject().put("model", selectedModel).put("messages", msgs).put("temperature", 0.8)
+                conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                val stream = if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream
+                val response = stream.bufferedReader().use { it.readText() }
+                if (conn.responseCode !in 200..299) throw Exception(JSONObject(response).optJSONObject("error")?.optString("message") ?: "HTTP ${conn.responseCode}")
+                answer = JSONObject(response).getJSONArray("choices").getJSONObject(0).getJSONObject("message").optString("content")
+                conn.disconnect()
+            } catch (e: Exception) { error = e.message ?: "Ошибка соединения" }
+            main.post {
+                busy = false
+                val finalText = answer.ifBlank { "Не удалось получить ответ: ${error ?: "неизвестная ошибка"}. Проверь ключ и подключение." }
+                history.add(JSONObject().put("role", "assistant").put("content", finalText))
+                saveHistory()
+                if (speakReplies && answer.isNotBlank()) speak(finalText)
+                render()
+            }
+        }
+    }
+
+    private fun showSettings() {
+        val keyInput = EditText(this).apply {
+            hint = "sk-or-v1-…"
+            setText(prefs.getString("api_key", ""))
+            setTextColor(white); setHintTextColor(muted)
+            inputType = 0x00000081
+        }
+        val modelInput = EditText(this).apply {
+            hint = "openai/gpt-4o-mini"
+            setText(selectedModel)
+            setTextColor(white); setHintTextColor(muted)
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(label("Ключ OpenRouter", 12, muted, true))
+            addView(keyInput, LinearLayout.LayoutParams(-1, dp(52)))
+            addView(label("Модель", 12, muted, true, 10))
+            addView(modelInput, LinearLayout.LayoutParams(-1, dp(52)))
+            addView(label("Ключ хранится в локальных настройках приложения и не встраивается в APK. Используй собственный ключ.", 10, muted, false, 8))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Настройки ASTRA")
+            .setView(content)
+            .setPositiveButton("Сохранить") { _, _ ->
+                prefs.edit().putString("api_key", keyInput.text.toString().trim()).apply()
+                selectedModel = modelInput.text.toString().trim().ifBlank { "openai/gpt-4o-mini" }
+                prefs.edit().putString("model", selectedModel).apply()
+                toast("Настройки сохранены")
+                render()
+            }
+            .setNeutralButton("Очистить ключ") { _, _ ->
+                prefs.edit().remove("api_key").apply()
+                toast("Ключ удалён с устройства")
+                render()
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun showFlowSettings() {
+        val options = arrayOf("360p · 3 секунды", "720p · 5 секунд", "1080p · 8 секунд")
+        AlertDialog.Builder(this).setTitle("Параметры проекта").setItems(options) { _, which ->
+            toast("Профиль выбран: ${options[which]}. Реальный запуск появится после интеграции Flow.")
+        }.setNegativeButton("Закрыть", null).show()
+    }
+
+    private fun showHistory() {
+        val names = arrayOf("Текущий диалог", "Новая беседа")
+        AlertDialog.Builder(this).setTitle("Диалоги").setItems(names) { _, which ->
+            if (which == 1) newChat()
+        }.show()
+    }
+
+    private fun newChat() {
+        history.clear()
+        prefs.edit().remove("chat_history").apply()
+        activeTool = ""
+        render()
+    }
+
+    private fun loadHistory() {
+        val raw = prefs.getString("chat_history", "[]") ?: "[]"
+        try {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) history.add(arr.getJSONObject(i))
+        } catch (_: Exception) { history.clear() }
+        flowPrompt = prefs.getString("flow_prompt", "") ?: ""
+    }
+
+    private fun saveHistory() {
+        val arr = JSONArray()
+        history.takeLast(100).forEach { arr.put(it) }
+        prefs.edit().putString("chat_history", arr.toString()).apply()
+    }
+
+    private fun applyQuick(action: String) {
+        val instruction = when (action) {
+            "Объясни проще" -> "Объясни предыдущий ответ проще."
+            "Сократи" -> "Сократи предыдущий ответ, сохранив главное."
+            "Сделай список" -> "Преобразуй предыдущий ответ в понятный список."
+            else -> "Продолжи мысль с того места, где остановилась."
+        }
+        composer.setText(instruction)
+        sendChat()
+    }
+
+    private fun startVoiceInput() {
+        try {
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "Говори, я слушаю")
+            }
+            startActivityForResult(intent, 501)
+        } catch (_: Exception) { toast("На устройстве не найден сервис распознавания речи Android.") }
+    }
+
+    @Deprecated("Deprecated in Android")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 501 && resultCode == RESULT_OK) {
+            val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+            if (spoken.isNotBlank()) {
+                composer.setText(spoken)
+                composer.setSelection(spoken.length)
+            }
+        }
+    }
+
+    private fun speak(text: String) {
+        if (ttsReady) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "astra_reply")
+        else toast("Синтез речи Android ещё запускается.")
+    }
+
+    private fun statusTextSafe(text: String) { main.post { if (::statusText.isInitialized) statusText.text = text } }
+    private fun hideKeyboard() {
+        (getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
+            ?.hideSoftInputFromWindow(window.decorView.windowToken, 0)
+    }
+
+    private fun iconButton(text: String, click: () -> Unit) = TextView(this).apply {
+        this.text = text; textSize = 18f; gravity = Gravity.CENTER; setTextColor(cyan)
+        background = round(surface2, 13)
+        setOnClickListener { click() }
+        layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)).apply { leftMargin = dp(5) }
+    }
+
+    private fun actionButton(text: String, primary: Boolean, height: Int, click: () -> Unit) =
+        TextView(this).apply {
+            this.text = text; textSize = 13f; gravity = Gravity.CENTER
+            setTextColor(white); typeface = Typeface.DEFAULT_BOLD
+            background = if (primary) gradient(violet, Color.rgb(92, 109, 232), 14) else round(surface3, 14)
             setOnClickListener { click() }
         }
 
-    private fun label(value: String, size: Int, color: Int, bold: Boolean, top: Int = 0): TextView =
+    private fun chip(text: String, selected: Boolean = false, click: () -> Unit = {}) =
         TextView(this).apply {
-            text = value
-            textSize = size.toFloat()
-            setTextColor(color)
+            this.text = text; textSize = 10f; gravity = Gravity.CENTER
+            setTextColor(if (selected) white else muted)
+            setPadding(dp(7), 0, dp(7), 0)
+            background = round(if (selected) Color.rgb(56, 42, 88) else surface2, 30)
+            setOnClickListener { click() }
+        }
+
+    private fun label(text: String, size: Int, color: Int, bold: Boolean, top: Int = 0) =
+        TextView(this).apply {
+            this.text = text; textSize = size.toFloat(); setTextColor(color)
             if (bold) typeface = Typeface.DEFAULT_BOLD
             if (top > 0) setPadding(0, dp(top), 0, 0)
         }
 
     private fun round(color: Int, radius: Int) = GradientDrawable().apply {
-        setColor(color)
-        cornerRadius = dp(radius).toFloat()
+        setColor(color); cornerRadius = dp(radius).toFloat()
+        setStroke(dp(1), Color.argb(28, 190, 198, 230))
     }
 
     private fun gradient(start: Int, end: Int, radius: Int) =
@@ -360,5 +618,6 @@ class MainActivity : Activity() {
             cornerRadius = dp(radius).toFloat()
         }
 
+    private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
     private fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
 }
