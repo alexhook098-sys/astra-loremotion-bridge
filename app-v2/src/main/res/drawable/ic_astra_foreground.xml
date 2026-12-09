@@ -1,6 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FFFFFF" android:pathData="M54,13 C59,32 67,43 94,54 C67,65 59,76 54,95 C49,76 41,65 14,54 C41,43 49,32 54,13 Z"/>
-    <path android:fillColor="#DCCBFF" android:pathData="M83,17 C85,25 89,29 98,32 C89,35 85,39 83,47 C81,39 77,35 68,32 C77,29 81,25 83,17 Z"/>
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Fox ears and outer silhouette -->
+    <path android:fillColor="#FFF2FF" android:pathData="M17,19 L39,29 C44,24 49,22 54,22 C59,22 64,24 69,29 L91,19 L86,51 C91,58 94,66 92,75 C89,88 74,96 54,97 C34,96 19,88 16,75 C14,66 17,58 22,51 Z"/>
+    <!-- Inner ears -->
+    <path android:fillColor="#A66BFF" android:pathData="M24,27 L38,34 L30,48 Z M84,27 L70,34 L78,48 Z"/>
+    <!-- Face -->
+    <path android:fillColor="#7046B8" android:pathData="M26,53 C31,38 42,31 54,31 C66,31 77,38 82,53 C87,71 76,88 54,91 C32,88 21,71 26,53 Z"/>
+    <!-- Cheeks and muzzle -->
+    <path android:fillColor="#F5D9F2" android:pathData="M31,67 C39,63 46,65 54,72 C62,65 69,63 77,67 C73,81 64,87 54,88 C44,87 35,81 31,67 Z"/>
+    <!-- Eyes -->
+    <path android:fillColor="#241A45" android:pathData="M34,57 C39,51 46,51 50,57 C46,64 39,65 34,57 Z M58,57 C62,51 69,51 74,57 C69,65 62,64 58,57 Z"/>
+    <path android:fillColor="#75F0E0" android:pathData="M40,56 C42,55 44,56 44,59 C43,61 41,61 40,59 Z M64,56 C66,55 68,56 68,59 C67,61 65,61 64,59 Z"/>
+    <!-- Nose and smile -->
+    <path android:fillColor="#25183F" android:pathData="M50,70 Q54,66 58,70 L54,74 Z"/>
+    <path android:strokeColor="#7046B8" android:strokeWidth="1.8" android:strokeLineCap="round" android:fillColor="#00000000" android:pathData="M54,74 Q50,79 46,76 M54,74 Q58,79 62,76"/>
+    <!-- Forehead star -->
+    <path android:fillColor="#FFFFFF" android:pathData="M54,36 C56,43 59,46 66,48 C59,50 56,53 54,60 C52,53 49,50 42,48 C49,46 52,43 54,36 Z"/>
 </vector>
