@@ -90,6 +90,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var pillowCrop = "none"
     private var pillowMetrics = ""
     private var pillowAutoEnhance = true
+    private var pillowResultPreview: ImageView? = null
+    private var pillowStatusView: TextView? = null
+    private var pillowMetricsView: TextView? = null
+    private var pillowResultTitle: TextView? = null
+    private var pillowApplyButton: TextView? = null
     private lateinit var workerHost: FrameLayout
     private var flowPanel: FlowBrowserPanel? = null
     private var visibleRoot: View? = null
@@ -510,6 +515,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             card.addView(preview, LinearLayout.LayoutParams(-1, dp(180)).apply { topMargin = dp(6) })
         }
 
+        card.addView(label("РЕЗУЛЬТАТ ОБРАБОТКИ", 12, green, true, 12))
+        pillowResultPreview = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            background = round(Color.rgb(8, 10, 17), 12)
+            pillowResultFile?.takeIf { it.exists() }?.let { setImageURI(Uri.fromFile(it)) }
+        }
+        card.addView(pillowResultPreview, LinearLayout.LayoutParams(-1, dp(190)).apply { topMargin = dp(6) })
+        pillowResultTitle = label(pillowResultFile?.takeIf { it.exists() }?.let { "Результат · ${it.length()/1024} KB" } ?: "Здесь появится обработанное изображение", 11, muted, true, 5)
+        card.addView(pillowResultTitle!!)
+        card.addView(actionButton("Сохранить результат", false, 40) {
+            pillowResultFile?.takeIf { it.exists() }?.let { saveMediaCopy(Uri.fromFile(it), "image") }
+                ?: toast("Сначала обработай изображение.")
+        }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(6) })
+
         card.addView(label("АВТОУЛУЧШЕНИЕ", 11, cyan, true, 14))
         card.addView(actionButton(
             if (pillowAutoEnhance) "✦ Автоулучшение включено" else "Автоулучшение выключено",
@@ -571,27 +590,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         card.addView(label("МАКСИМАЛЬНАЯ ШИРИНА · ПРОПОРЦИИ СОХРАНЯЮТСЯ", 10, muted, true, 14))
         card.addView(widthInput, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(5) })
-        card.addView(actionButton(if (pillowBusy) "Обрабатываю…" else "Применить обработку", true, 46) {
+        pillowApplyButton = actionButton(if (pillowBusy) "Обрабатываю…" else "Применить обработку", true, 46) {
             val uri = pillowSourceUri
             val maxWidth = widthInput.text.toString().toIntOrNull()
             if (uri == null) toast("Сначала выбери изображение.")
             else if (maxWidth == null || maxWidth !in 64..8192) toast("Ширина должна быть от 64 до 8192 пикселей.")
             else { pillowMaxWidth = maxWidth; runPillowProcess(uri, maxWidth) }
-        }.apply { isEnabled = !pillowBusy }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(10) })
-        card.addView(label(pillowStatus, 12, if (pillowBusy) cyan else muted, false, 10))
-        if (pillowMetrics.isNotBlank()) card.addView(label(pillowMetrics, 11, green, true, 6))
-        pillowResultFile?.takeIf { it.exists() }?.let { file ->
-            card.addView(label("РЕЗУЛЬТАТ · ${file.length() / 1024} KB", 13, green, true, 12))
-            val resultPreview = ImageView(this).apply {
-                scaleType = ImageView.ScaleType.FIT_CENTER
-                setImageURI(Uri.fromFile(file))
-                background = round(Color.rgb(8, 10, 17), 12)
-            }
-            card.addView(resultPreview, LinearLayout.LayoutParams(-1, dp(190)).apply { topMargin = dp(6) })
-            card.addView(actionButton("Сохранить в Pictures/ASTRA", false, 42) {
-                saveMediaCopy(Uri.fromFile(file), "image")
-            }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
-        }
+        }.apply { isEnabled = !pillowBusy }
+        card.addView(pillowApplyButton, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(10) })
+        pillowStatusView = label(pillowStatus, 12, if (pillowBusy) cyan else muted, false, 10)
+        card.addView(pillowStatusView!!)
+        pillowMetricsView = label(pillowMetrics, 11, green, true, 6)
+        if (pillowMetrics.isNotBlank()) card.addView(pillowMetricsView!!)
         card.addView(chip("Свернуть инструмент") { activeTool = ""; render() },
             LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(12) })
         parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(13) })
@@ -638,7 +648,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         pillowBusy = true
         pillowStatus = "Обработка фильтра, коррекции и размера…"
         pillowMetrics = ""
-        render()
+        pillowStatusView?.text = pillowStatus
+        pillowStatusView?.setTextColor(cyan)
+        pillowMetricsView?.text = ""
+        pillowApplyButton?.text = "Обрабатываю…"
+        pillowApplyButton?.isEnabled = false
         worker.execute {
             var output: java.io.File? = null
             var resultText = ""
@@ -684,7 +698,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     pillowStatus = "Ошибка: ${failure ?: "не удалось создать результат"}"
                     toast(pillowStatus)
                 }
-                if (!isFinishing && !isDestroyed) render()
+                pillowStatusView?.text = pillowStatus
+                pillowStatusView?.setTextColor(if (failure == null) green else muted)
+                pillowMetricsView?.text = pillowMetrics
+                pillowResultFile?.takeIf { it.exists() }?.let { file ->
+                    pillowResultPreview?.setImageURI(Uri.fromFile(file))
+                    pillowResultTitle?.text = "Результат · ${file.length()/1024} KB"
+                }
+                pillowApplyButton?.text = "Применить обработку"
+                pillowApplyButton?.isEnabled = true
             }
         }
     }
