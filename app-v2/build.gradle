@@ -27,7 +27,7 @@ chaquopy {
         version = '3.11'
         // Explicitly select the matching host interpreter in CI and local builds.
         buildPython("python3.11")
-        pip { install 'Pillow==11.3.0' }
+        pip { install 'Pillow==11.0.0' }
     }
 }
 dependencies {
