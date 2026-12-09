@@ -6,6 +6,7 @@ on:
     branches:
       - feature/astra-v2-public
       - fix/astra-v2-pillow-esrgan-97
+      - fix/astra-v2-video-export-stability
     paths:
       - 'app-v2/**'
       - 'settings.gradle'
