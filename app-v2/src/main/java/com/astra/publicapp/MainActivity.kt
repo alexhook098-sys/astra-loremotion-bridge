@@ -909,7 +909,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val bitmap = retriever.getFrameAtTime(positionUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
                         ?: throw Exception("Кадр в этой позиции недоступен")
                     val dir = java.io.File(cacheDir, "video_frames").apply { mkdirs() }
-                    output = java.io.File(dir, "ASTRA_frame_\${System.currentTimeMillis()}.jpg")
+                    output = java.io.File(dir, "ASTRA_frame_${System.currentTimeMillis()}.jpg")
                     output!!.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 94, it) }
                     bitmap.recycle()
                 } finally { retriever.release() }
@@ -925,7 +925,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     toast("Кадр извлечён — открываю Pillow Studio")
                     activeTool = "pillow"
                 } else {
-                    videoStudioInfo = "Не удалось извлечь кадр: \${error ?: "неизвестная ошибка"}"
+                    videoStudioInfo = "Не удалось извлечь кадр: ${error ?: "неизвестная ошибка"}"
                     toast(videoStudioInfo)
                 }
                 render()
@@ -944,9 +944,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
                 val w = if (rotation == 90 || rotation == 270) height else width
                 val h = if (rotation == 90 || rotation == 270) width else height
-                "Видео: \${w}×\${h} · \${duration / 1000}s · \${if (h > w) "вертикальное" else "горизонтальное"}"
+                "Видео: ${w}×${h} · ${duration / 1000}s · ${if (h > w) "вертикальное" else "горизонтальное"}"
             } finally { retriever.release() }
-        } catch (e: Exception) { "Видео выбрано. Метаданные недоступны: \${e.message ?: "ошибка"}" }
+        } catch (e: Exception) { "Видео выбрано. Метаданные недоступны: ${e.message ?: "ошибка"}" }
     }
 
     private fun pickVideoFromPhone() {
