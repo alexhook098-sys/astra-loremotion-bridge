@@ -39,4 +39,6 @@ dependencies {
     implementation 'org.opencv:opencv:4.10.0'
     // LGPL build: keep ASTRA distributable without inheriting GPL obligations.
     implementation 'dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.7'
+    // FFmpegKit references this runtime class; declare explicitly to prevent NoClassDefFoundError.
+    implementation 'com.arthenica:smart-exception-java:0.2.1'
 }
