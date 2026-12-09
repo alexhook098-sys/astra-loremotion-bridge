@@ -41,6 +41,8 @@ public final class FlowBrowserPanel extends LinearLayout {
     private WebView webView;
     private FlowVideoCaptureBridge videoCaptureBridge;
     private final Set<String> directDownloads = Collections.synchronizedSet(new HashSet<>());
+    private final Set<String> successfulDownloads = Collections.synchronizedSet(new HashSet<>());
+    private volatile long lastSuccessfulFlowDownloadAt = 0L;
     private final ExecutorService flowDownloadExecutor = Executors.newSingleThreadExecutor();
     private PowerManager.WakeLock flowWakeLock;
     private TextView status;
@@ -64,17 +66,16 @@ public final class FlowBrowserPanel extends LinearLayout {
     private int autoOpenAttempts = 0;
     private boolean autoOpenCompleted = false;
     private int baselineFlowTileCount = -1;
+    // Preserve the project composer route while the newly generated card is opened for MP4 capture.
+    private String flowProjectUrlBeforeAutoOpen = "";
     private String flowUserAgent = "";
     private final Runnable generationObserver = new Runnable() {
         @Override public void run() {
             if (webView == null || host.isFinishing() || host.isDestroyed()
                     || generationStartedAt == 0L) return;
-            String script = "(function(){try{const t=(document.body&&document.body.innerText)||'';"
-                + "const videos=[...document.querySelectorAll('video')].filter(x=>x.getBoundingClientRect().width>0).length;"
-                + "const busy=document.querySelectorAll('[aria-busy=true],[role=progressbar]').length;"
-                + "const tiles=document.querySelectorAll('flow-grid-tile-container flow-video-tile').length;"
-                + "const baseline=Number.isFinite(window.__astraFlowBaselineTiles)?window.__astraFlowBaselineTiles:-1;"
-                + "return {tail:t.slice(-1400),videos:videos,busy:busy,tiles:tiles,baseline:baseline};"
+            String script = "(function(){try{"
+                + "const t=(document.body&&document.body.innerText)||'';let videos=0,busy=0,tiles=0;const roots=[],seen=new Set();function collect(r){if(!r||seen.has(r))return;seen.add(r);roots.push(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)collect(f.contentDocument);}catch(e){}});}catch(e){}}collect(document);roots.forEach(r=>{try{videos+=Array.from(r.querySelectorAll('video')).filter(x=>x.getBoundingClientRect().width>0).length;busy+=r.querySelectorAll('[aria-busy=true],[role=progressbar]').length;tiles+=r.querySelectorAll('flow-grid-tile-container flow-video-tile,flow-video-tile').length;}catch(e){}});"
+                + "const baseline=Number.isFinite(window.__astraFlowBaselineTiles)?window.__astraFlowBaselineTiles:-1;return {tail:t.slice(-1400),videos:videos,busy:busy,tiles:tiles,baseline:baseline,roots:roots.length};"
                 + "}catch(e){return {error:String(e)};}})()";
             webView.evaluateJavascript(script, value -> {
                 generationObserverPolls++;
@@ -89,8 +90,9 @@ public final class FlowBrowserPanel extends LinearLayout {
                     if (tail.contains("ошибка генерац") || tail.contains("generation failed")
                             || tail.contains("не удалось создать")) {
                         generationState = "failed";
-                    } else if (busy == 0 && baselineFlowTileCount >= 0
-                            && tiles > baselineFlowTileCount && !autoOpenCompleted) {
+                    } else if (baselineFlowTileCount >= 0
+                            && tiles > baselineFlowTileCount && !autoOpenCompleted
+                            && (busy == 0 || System.currentTimeMillis() - generationStartedAt > 12000L)) {
                         generationState = "completed_waiting_for_card";
                         Log.i("ASTRA-FLOW-OBSERVER", "New Flow result tile detected; opening from background observer");
                         main.post(FlowBrowserPanel.this::tryAutoOpenLatestFlowVideo);
@@ -192,23 +194,10 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         LinearLayout root = new LinearLayout(host);
         root.setOrientation(LinearLayout.VERTICAL);
 
-        LinearLayout flowHeader = new LinearLayout(host);
-        flowHeader.setOrientation(LinearLayout.HORIZONTAL);
-        flowHeader.setGravity(android.view.Gravity.CENTER_VERTICAL);
         status = new TextView(host);
         status.setText("ASTRA Flow: starting...");
-        status.setTextColor(android.graphics.Color.WHITE);
-        status.setPadding(24, 18, 12, 18);
-        flowHeader.addView(status, new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView returnButton = new TextView(host);
-        returnButton.setText("← ASTRA");
-        returnButton.setTextColor(android.graphics.Color.WHITE);
-        returnButton.setTextSize(14f);
-        returnButton.setGravity(android.view.Gravity.CENTER);
-        returnButton.setPadding(18, 14, 18, 14);
-        returnButton.setOnClickListener(v -> hideForChat());
-        flowHeader.addView(returnButton, new LinearLayout.LayoutParams(-2, -2));
-        root.addView(flowHeader, new LinearLayout.LayoutParams(-1, -2));
+        status.setPadding(24, 18, 24, 18);
+        root.addView(status);
 
         webView = new WebView(host);
         videoCaptureBridge = new FlowVideoCaptureBridge();
@@ -431,7 +420,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 + "const b=Array.from(document.querySelectorAll('button,[role=button]')).find(x=>x.getAttribute('aria-label')==='Начать генерацию');"
                 + "if(!b)return 'GENERATE_BUTTON_NOT_FOUND';"
                 + "if(b.disabled||b.getAttribute('aria-disabled')==='true')return 'GENERATE_BUTTON_DISABLED';"
-                + "window.__astraFlowBaselineTiles=document.querySelectorAll('flow-grid-tile-container flow-video-tile').length;"
+                + "const roots=[],seen=new Set();function collect(r){if(!r||seen.has(r))return;seen.add(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)collect(f.contentDocument);}catch(e){}});}catch(e){}}collect(document);window.__astraFlowBaselineTiles=roots.reduce((n,r)=>{try{return n+r.querySelectorAll('flow-grid-tile-container flow-video-tile,flow-video-tile').length;}catch(e){return n;}},0);"
                 + "b.click();return 'GENERATE_CLICKED';"
                 + "}catch(e){return 'ERROR:'+e.message;}})()";
         }
@@ -484,7 +473,8 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         // Never log or persist the temporary signature/query string.
         @JavascriptInterface
         public void reportNetworkCandidate(String videoUrl, String source) {
-            if (videoUrl == null || videoUrl.length() > 8192) return;
+            if (videoUrl == null || videoUrl.length() > 8192 || successfulDownloads.contains(videoUrl)
+                    || directDownloads.contains(videoUrl)) return;
             try {
                 Uri parsed = Uri.parse(videoUrl);
                 if (!"https".equalsIgnoreCase(parsed.getScheme())
@@ -519,7 +509,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                     publishFlowDownloadProgress("Ошибка: Flow не выдал прямую ссылку на MP4");
                     return false;
                 }
-                if (!directDownloads.add(mediaId)) return true;
+                if (successfulDownloads.contains(mediaId) || !directDownloads.add(mediaId)) return true;
                 publishFlowDownloadProgress("Прямая ссылка получена. Подключаюсь к видеохранилищу…");
                 flowDownloadExecutor.execute(() -> downloadSignedFlowVideo(videoUrl, mediaId, title));
                 return true;
@@ -555,7 +545,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
             } catch (Exception e) {
                 return false;
             }
-            if (!directDownloads.add(videoUrl)) return true;
+            if (successfulDownloads.contains(videoUrl) || !directDownloads.add(videoUrl)) return true;
             flowDownloadExecutor.execute(() -> downloadSignedFlowVideo(videoUrl, videoUrl,
                     "flow_" + System.currentTimeMillis() + ".mp4"));
             return true;
@@ -576,6 +566,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         private void downloadSignedFlowVideo(String videoUrl, String mediaId, String title) {
             Uri target = null;
             boolean published = false;
+            boolean deferredAuthError = false;
             HttpURLConnection connection = null;
             try {
                 URL requestUrl = new URL(videoUrl);
@@ -589,8 +580,17 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                     connection.setRequestProperty("User-Agent", flowUserAgent);
                 connection.setRequestProperty("Referer", "https://flow.google.com/");
                 int code = connection.getResponseCode();
-                if (code == 401 || code == 403)
-                    throw new java.io.IOException("CDN отклонил подписанную ссылку (HTTP " + code + "). Запроси новую ссылку и повтори");
+                if (code == 401 || code == 403) {
+                    long sinceSuccess = System.currentTimeMillis() - lastSuccessfulFlowDownloadAt;
+                    if (lastSuccessfulFlowDownloadAt > 0L && sinceSuccess >= 0L && sinceSuccess < 120000L) {
+                        successfulDownloads.add(mediaId);
+                        Log.w("ASTRA-FLOW-DOWNLOAD", "Ignoring expired duplicate Flow URL after a valid MP4 was already saved");
+                        reportVideoDownloadResult(videoUrl, true);
+                        return;
+                    }
+                    deferredAuthError = true;
+                    throw new java.io.IOException("CDN отклонил устаревшую подписанную ссылку (HTTP " + code + ")");
+                }
                 if (code != HttpURLConnection.HTTP_OK && code != HttpURLConnection.HTTP_PARTIAL)
                     throw new java.io.IOException("Видеохранилище Flow вернуло HTTP " + code);
                 String mime = connection.getContentType();
@@ -656,16 +656,30 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                         throw new java.io.IOException("MediaStore publish failed");
                 }
                 published = true;
+                successfulDownloads.add(mediaId);
+                lastSuccessfulFlowDownloadAt = System.currentTimeMillis();
                 Log.i("ASTRA-FLOW-DOWNLOAD", "Direct MP4 saved: " + target + " bytes=" + written);
                 if (resultListener != null) resultListener.onFlowVideoReady(target);
                 reportVideoDownloadResult(videoUrl, true);
                 publishFlowDownloadProgress("Готово · MP4 сохранён в Movies/ASTRA/Flow и отправлен в чат");
+                // Return Flow to its project composer after capture so the next prompt can run
+                // in the same authenticated WebView without closing or recreating the chat.
+                main.postDelayed(FlowBrowserPanel.this::restoreFlowProjectComposer, 1800L);
             } catch (Exception e) {
                 reportVideoDownloadResult(videoUrl, false);
                 Log.e("ASTRA-FLOW-DOWNLOAD", "Direct Flow MP4 download failed media=" + mediaId, e);
                 String reason = e.getMessage();
                 if (reason == null || reason.trim().isEmpty()) reason = e.getClass().getSimpleName();
-                publishFlowDownloadProgress("Ошибка скачивания: " + reason);
+                if (deferredAuthError) {
+                    final String delayedReason = reason;
+                    final long failedAt = System.currentTimeMillis();
+                    main.postDelayed(() -> {
+                        if (lastSuccessfulFlowDownloadAt < failedAt)
+                            publishFlowDownloadProgress("Ссылка Flow устарела, и резервная загрузка не завершилась: " + delayedReason);
+                    }, 9000L);
+                } else {
+                    publishFlowDownloadProgress("Ошибка скачивания: " + reason);
+                }
             } finally {
                 if (!published && target != null) {
                     try { host.getContentResolver().delete(target, null, null); }
@@ -855,7 +869,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
             + "root.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)scanRoot(n.shadowRoot);});"
             + "root.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)scanRoot(f.contentDocument);}catch(e){}});"
             + "}catch(e){console.warn('ASTRA_FLOW_SCAN_ROOT:'+e);}}"
-            + "window.__astraFlowVideoScan=function(){scanRoot(document);try{performance.getEntriesByType('resource').forEach(e=>{const u=e.name||'';if(u.startsWith('https://flow-content.google/video/'))window.ASTRAFlowVideo.reportNetworkCandidate(u,'performance-resource');});}catch(e){}};"
+            + "window.__astraFlowVideoScan=function(){scanRoot(document);try{performance.getEntriesByType('resource').forEach(e=>{const u=e.name||'';if(u.startsWith('https://flow-content.google/video/')&&!window.__astraFlowCaptureDone.has(u)&&!window.__astraFlowCaptureBusy.has(u)){window.__astraFlowCaptureBusy.add(u);window.ASTRAFlowVideo.reportNetworkCandidate(u,'performance-resource');}});}catch(e){}};"
             + "window.__astraFlowVideoDownloadResult=function(u,ok){if(!u)return;if(window.__astraFlowCaptureBusy)window.__astraFlowCaptureBusy.delete(u);"
             + "if(ok)window.__astraFlowCaptureDone.add(u);else console.warn('ASTRA_FLOW_DIRECT_DOWNLOAD_FAILED; retrying');};"
             + "window.__astraFlowVideoScan();setInterval(window.__astraFlowVideoScan,2500);"
@@ -871,6 +885,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         backgroundRequested = true;
         generationState = "queued";
         generationStartedAt = 0L;
+        lastSuccessfulFlowDownloadAt = 0L;
         autoOpenAttempts = 0;
         autoOpenCompleted = false;
         baselineFlowTileCount = -1;
@@ -986,19 +1001,22 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
     // When the user returns to Flow after generation, open the newest project tile
     // automatically. The existing video bridge then downloads video.currentSrc.
     private void tryAutoOpenLatestFlowVideo() {
+        String currentProjectUrl = webView == null ? null : webView.getUrl();
+        if (currentProjectUrl != null && currentProjectUrl.contains("/project/")) {
+            flowProjectUrlBeforeAutoOpen = currentProjectUrl;
+        }
         if (webView == null || host.isFinishing() || host.isDestroyed() || autoOpenCompleted) return;
-        if (++autoOpenAttempts > 8) {
+        if (++autoOpenAttempts > 20) {
             Log.w("ASTRA-FLOW-AUTOOPEN", "No ready video tile after resume; attempts=" + autoOpenAttempts);
             return;
         }
-        String js = "(function(){try{"
-            + "if(!location.href.includes('/project/'))return 'NOT_PROJECT';"
-            + "const v=document.querySelector('video');"
-            + "if(v&&(v.currentSrc||v.src)){return 'ALREADY_OPEN';}"
-            + "const t=document.querySelector('flow-grid-tile-container flow-video-tile');"
-            + "if(!t)return 'NO_CARD';"
-            + "t.click();return 'OPENED';"
-            + "}catch(e){return 'ERROR:'+String(e);}})()";
+        String js = "(function(){try{if(!location.href.includes('/project/'))return 'NOT_PROJECT';"
+            + "if(window.__astraFlowCardOpenPending)return 'CLICK_PENDING';const roots=[],seen=new Set();"
+            + "function collect(r){if(!r||seen.has(r))return;seen.add(r);roots.push(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)collect(f.contentDocument);}catch(e){}});}catch(e){}}collect(document);"
+            + "const cards=[];roots.forEach(r=>{try{r.querySelectorAll('flow-grid-tile-container flow-video-tile,flow-video-tile').forEach(t=>{const b=t.getBoundingClientRect(),s=getComputedStyle(t);if(b.width>0&&b.height>0&&s.display!=='none'&&s.visibility!=='hidden')cards.push(t);});}catch(e){}});"
+            + "if(!cards.length)return 'NO_CARD';const t=cards[0],target=t.closest('button,[role=button]')||t;window.__astraFlowCardOpenPending=true;setTimeout(()=>{window.__astraFlowCardOpenPending=false;},4000);"
+            + "try{target.click();}catch(e){}if(!target.matches('button,[role=button]')){try{t.click();}catch(e){}}return 'OPENED:'+cards.length;"
+            + "}catch(e){window.__astraFlowCardOpenPending=false;return 'ERROR:'+String(e);}})()";
         webView.evaluateJavascript(js, value -> {
             String result = value == null ? "" : value;
             Log.i("ASTRA-FLOW-AUTOOPEN", "attempt=" + autoOpenAttempts + " result=" + result);
@@ -1012,9 +1030,57 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 }, 1200L);
             } else if (result.contains("NOT_PROJECT")) {
                 Log.w("ASTRA-FLOW-AUTOOPEN", "Current page is not the Flow project grid");
-            } else if (autoOpenAttempts < 8) {
+            } else if (autoOpenAttempts < 20) {
                 main.postDelayed(FlowBrowserPanel.this::tryAutoOpenLatestFlowVideo, 1500L);
             }
+        });
+    }
+
+
+    /**
+     * The result-card click can leave Flow on its video viewer. Restore the
+     * same project composer after the MP4 has been safely published so the
+     * next submitPrompt() sees the same controls as the first generation.
+     * This deliberately keeps the existing WebView, cookies and download bridge.
+     */
+    private void restoreFlowProjectComposer() {
+        if (webView == null || host.isFinishing() || host.isDestroyed()) return;
+        final String projectUrl = flowProjectUrlBeforeAutoOpen;
+        String inspect = "(function(){try{"
+            + "const e=Array.from(document.querySelectorAll('[role=textbox]')).find(x=>x.getAttribute('aria-label')==='Что вы хотите создать?')||document.querySelector('.ProseMirror[contenteditable=true]');"
+            + "return e?'COMPOSER_READY':'COMPOSER_MISSING';"
+            + "}catch(e){return 'CHECK_ERROR:'+String(e);}})()";
+        webView.evaluateJavascript(inspect, value -> {
+            if (webView == null || host.isFinishing() || host.isDestroyed()) return;
+            String state = value == null ? "" : value;
+            if (state.contains("COMPOSER_READY")) {
+                Log.i("ASTRA-FLOW-SESSION", "Project composer already ready for next generation");
+                return;
+            }
+            String currentUrl = webView.getUrl();
+            if (projectUrl != null && !projectUrl.isEmpty()
+                    && currentUrl != null && !currentUrl.equals(projectUrl)) {
+                Log.i("ASTRA-FLOW-SESSION", "Returning from result viewer to saved Flow project route");
+                webView.loadUrl(projectUrl);
+                return;
+            }
+            String backScript = "(function(){try{"
+                + "const buttons=Array.from(document.querySelectorAll('button,[role=button]'));"
+                + "const back=buttons.find(b=>{const v=((b.getAttribute('aria-label')||'')+' '+(b.getAttribute('title')||'')+' '+(b.innerText||'')).toLowerCase().trim();return v==='back'||v==='назад'||v.includes('go back')||v.includes('вернуться к проекту');});"
+                + "if(back){back.click();return 'BACK_BUTTON_CLICKED';}"
+                + "if(history.length>1){history.back();return 'HISTORY_BACK';}"
+                + "return 'NO_BACK_CONTROL';"
+                + "}catch(e){return 'BACK_ERROR:'+String(e);}})()";
+            webView.evaluateJavascript(backScript, result -> {
+                Log.i("ASTRA-FLOW-SESSION", "Composer restore fallback=" + result);
+                main.postDelayed(() -> {
+                    if (webView != null && !host.isFinishing() && !host.isDestroyed()) {
+                        webView.evaluateJavascript(inspect, check -> {
+                            Log.i("ASTRA-FLOW-SESSION", "Composer after restore=" + check);
+                        });
+                    }
+                }, 1200L);
+            });
         });
     }
 
@@ -1029,8 +1095,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
     }
 
     /**
-     * Bring the existing authenticated Flow WebView above ASTRA for interactive
-     * sign-in. This is the same WebView later used by background generation.
+     * Bring the authenticated WebView above ASTRA for interactive sign-in.
      */
     public void showForLogin() {
         setVisibility(View.VISIBLE);
@@ -1038,16 +1103,30 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         if (parent instanceof View) {
             View hostLayer = (View) parent;
             hostLayer.setAlpha(1f);
+            hostLayer.setVisibility(View.VISIBLE);
+            hostLayer.setClickable(true);
+            hostLayer.setFocusable(true);
             hostLayer.bringToFront();
         }
         onHostResume();
     }
 
-    /** Return to the ASTRA chat without destroying the Flow WebView or cookies. */
+    /** Return to ASTRA without destroying the authenticated Flow session. */
     private void hideForChat() {
+        if (webView != null) webView.evaluateJavascript(
+            "(function(){document.querySelectorAll('video,audio').forEach(m=>{try{m.pause();m.muted=true;}catch(e){}});return 'media-paused';})()", null);
         android.view.ViewParent parent = getParent();
-        if (parent instanceof View) ((View) parent).setAlpha(0f);
-        setVisibility(View.VISIBLE);
+        if (parent instanceof View) {
+            View hostLayer = (View) parent;
+            hostLayer.setAlpha(0f);
+            hostLayer.setClickable(false);
+            hostLayer.setFocusable(false);
+            android.view.ViewParent shell = hostLayer.getParent();
+            if (shell instanceof android.view.ViewGroup && host instanceof MainActivity) {
+                View ui = ((MainActivity) host).getVisibleRoot();
+                if (ui != null) ((android.view.ViewGroup) shell).bringChildToFront(ui);
+            }
+        }
         onHostPause();
     }
 

@@ -68,6 +68,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var busy = false
     private lateinit var workerHost: FrameLayout
     private var flowPanel: FlowBrowserPanel? = null
+    private var visibleRoot: View? = null
     private var perchancePanel: PerchanceBrowserPanel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -102,6 +103,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onDestroy()
     }
 
+    fun getVisibleRoot(): View? = visibleRoot
+
     private fun render() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -116,6 +119,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             else -> root.addView(buildLab(), LinearLayout.LayoutParams(-1, 0, 1f))
         }
         root.addView(buildNavigation(), LinearLayout.LayoutParams(-1, dp(68)))
+        visibleRoot = root
         val shell = FrameLayout(this)
         (workerHost.parent as? android.view.ViewGroup)?.removeView(workerHost)
         // Keep the transparent automation host BEHIND the visible UI.
