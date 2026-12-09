@@ -85,67 +85,22 @@ public final class BrowserEngineActivity extends Activity {
 
         LinearLayout navigation = new LinearLayout(this);
         navigation.setGravity(Gravity.CENTER_VERTICAL);
-        navigation.setPadding(dp(7), dp(5), dp(7), dp(5));
-        backButton = toolButton("‹");
-        forwardButton = toolButton("›");
-        reloadButton = toolButton("↻");
-        Button promptButton = toolButton("Промпт");
-        navigation.addView(backButton);
-        navigation.addView(forwardButton);
-        navigation.addView(reloadButton);
-        navigation.addView(promptButton);
-        root.addView(navigation);
+        navigation.setPadding(dp(10), dp(7), dp(10), dp(7));
+        Button returnButton = toolButton("‹  В ЧАТ");
+        returnButton.setTextSize(14);
+        returnButton.setOnClickListener(v -> returnToChat());
+        navigation.addView(returnButton, new LinearLayout.LayoutParams(-2, dp(44)));
+        root.addView(navigation, new LinearLayout.LayoutParams(-1, dp(58)));
 
-        LinearLayout addressRow = new LinearLayout(this);
-        addressRow.setGravity(Gravity.CENTER_VERTICAL);
-        addressRow.setPadding(dp(9), dp(4), dp(9), dp(8));
+        // User-facing Flow mode: show the service itself, not browser chrome.
         address = new EditText(this);
-        address.setSingleLine(true);
-        address.setTextSize(14);
-        address.setTextColor(FG);
-        address.setHintTextColor(MUTED);
-        address.setHint("Введи адрес сайта");
-        address.setPadding(dp(12), dp(8), dp(12), dp(8));
-        address.setBackground(round(PANEL, 12));
-        address.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
-        address.setImeOptions(EditorInfo.IME_ACTION_GO);
-        addressRow.addView(address, new LinearLayout.LayoutParams(0, dp(44), 1f));
-        root.addView(addressRow);
-
-        HorizontalScrollView tabsScroll = new HorizontalScrollView(this);
-        tabsScroll.setHorizontalScrollBarEnabled(false);
         tabStrip = new LinearLayout(this);
-        tabStrip.setOrientation(LinearLayout.HORIZONTAL);
-        tabStrip.setPadding(dp(8), dp(2), dp(8), dp(8));
-        tabsScroll.addView(tabStrip);
-        root.addView(tabsScroll);
-
         webContainer = new FrameLayout(this);
         root.addView(webContainer, new LinearLayout.LayoutParams(-1, 0, 1f));
         setContentView(root);
 
         sharedPrompt = getIntent().getStringExtra("prompt");
         if (sharedPrompt == null) sharedPrompt = "";
-        promptButton.setOnClickListener(v -> showPrompt());
-
-        backButton.setOnClickListener(v -> {
-            if (activeTab != null && activeTab.webView.canGoBack()) activeTab.webView.goBack();
-            updateNavigationButtons();
-        });
-        forwardButton.setOnClickListener(v -> {
-            if (activeTab != null && activeTab.webView.canGoForward()) activeTab.webView.goForward();
-            updateNavigationButtons();
-        });
-        reloadButton.setOnClickListener(v -> {
-            if (activeTab != null) activeTab.webView.reload();
-        });
-        address.setOnEditorActionListener((v, actionId, event) -> {
-            if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE) {
-                navigateFromAddress();
-                return true;
-            }
-            return false;
-        });
 
         Button addTab = toolButton("+");
         addTab.setContentDescription("Новая вкладка");
@@ -426,18 +381,16 @@ public final class BrowserEngineActivity extends Activity {
         super.onPause();
     }
 
+    private void returnToChat() {
+        // Keep this Activity and its WebViews alive underneath the chat.
+        Intent chat = new Intent(this, MainActivity.class);
+        chat.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        startActivity(chat);
+    }
+
     @Override public void onBackPressed() {
-        if (activeTab != null && activeTab.webView.canGoBack()) {
-            activeTab.webView.goBack();
-        } else if (tabs.size() > 1 && activeTab != null) {
-            closeTab(activeTab);
-        } else {
-            // Keep this Activity and its WebViews alive underneath the chat.
-            // Returning to MainActivity must not finish the browser session.
-            Intent chat = new Intent(this, MainActivity.class);
-            chat.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            startActivity(chat);
-        }
+        // Android Back leaves Flow and returns to ASTRA; it must not exit the project.
+        returnToChat();
     }
 
     @Override protected void onNewIntent(Intent intent) {
