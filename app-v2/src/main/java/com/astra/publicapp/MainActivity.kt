@@ -71,6 +71,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var flowPromptInput: EditText? = null
     private var selectedModel = "openai/gpt-4o-mini"
     private var busy = false
+    private val REQUEST_PICK_VIDEO = 502
     private lateinit var workerHost: FrameLayout
     private var flowPanel: FlowBrowserPanel? = null
     private var visibleRoot: View? = null
@@ -455,6 +456,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         page.addView(label("Галерея", 27, white, true, 5))
         page.addView(label("Результаты генерации Flow и Perchance.", 13, muted, false, 4))
         val items = try { JSONArray(prefs.getString("generated_media", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
+        page.addView(actionButton("＋  Добавить видео с телефона", true, 46) { pickVideoFromPhone() },
+            LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(10); bottomMargin = dp(5) })
         page.addView(actionButton("Открыть «Мои видео» Flow", false, 42) {
             currentTab = "chat"; activeTool = "flow"; flowSection = "videos"; render()
         }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8); bottomMargin = dp(8) })
@@ -547,9 +550,78 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val date = if (created > 0) java.text.DateFormat.getDateTimeInstance().format(java.util.Date(created)) else "Сохранено в ASTRA"
         card.addView(label(if (type == "video") "▶  Видео Google Flow" else "▧  Изображение Perchance", 14, white, true, 5))
         card.addView(label("$date  ·  Нажми, чтобы открыть", 11, muted, false, 2))
+        val actions = LinearLayout(this).apply { gravity = Gravity.END; setPadding(0, dp(8), 0, 0) }
+        actions.addView(chip("Поделиться") { shareMedia(uri, type) }, LinearLayout.LayoutParams(0, dp(34), 1f).apply { rightMargin = dp(5) })
+        actions.addView(chip("Сохранить копию") { saveMediaCopy(uri, type) }, LinearLayout.LayoutParams(0, dp(34), 1f).apply { rightMargin = dp(5) })
+        actions.addView(chip("Убрать") { removeMediaFromLibrary(uri) }, LinearLayout.LayoutParams(0, dp(34), 1f))
+        card.addView(actions)
         parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(9) })
     }
 
+    private fun pickVideoFromPhone() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "video/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        try { startActivityForResult(intent, REQUEST_PICK_VIDEO) }
+        catch (_: Exception) { toast("Не удалось открыть выбор видео.") }
+    }
+
+    private fun addImportedVideo(uri: Uri) {
+        try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+        if (saveGeneratedMedia(uri, "video")) {
+            history.add(JSONObject().put("role", "assistant").put("content", "Добавлено видео с телефона")
+                .put("mediaUri", uri.toString()).put("mediaType", "video").put("created", System.currentTimeMillis()))
+            saveHistory()
+            toast("Видео добавлено в библиотеку ASTRA")
+        } else toast("Это видео уже есть в библиотеке ASTRA")
+        currentTab = "gallery"
+        render()
+    }
+
+    private fun shareMedia(uri: Uri, type: String) {
+        try {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                this.type = if (type == "video") "video/*" else "image/*"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = android.content.ClipData.newUri(contentResolver, "ASTRA media", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(send, "Поделиться из ASTRA"))
+        } catch (_: Exception) { toast("Не удалось поделиться файлом.") }
+    }
+
+    private fun saveMediaCopy(uri: Uri, type: String) {
+        if (android.os.Build.VERSION.SDK_INT < 29) { toast("Копирование в общую галерею доступно на Android 10 и новее."); return }
+        val video = type == "video"
+        val collection = if (video) android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI else android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, "ASTRA_" + System.currentTimeMillis() + if (video) ".mp4" else ".jpg")
+            put(android.provider.MediaStore.MediaColumns.MIME_TYPE, if (video) "video/mp4" else "image/jpeg")
+            put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, if (video) "Movies/ASTRA" else "Pictures/ASTRA")
+            put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        try {
+            val target = contentResolver.insert(collection, values) ?: throw Exception("Не удалось создать файл")
+            contentResolver.openInputStream(uri).use { input -> contentResolver.openOutputStream(target).use { output ->
+                if (input == null || output == null) throw Exception("Не удалось открыть файл")
+                input.copyTo(output)
+            } }
+            val done = android.content.ContentValues().apply { put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0) }
+            contentResolver.update(target, done, null, null)
+            toast(if (video) "Копия сохранена в Movies/ASTRA" else "Копия сохранена в Pictures/ASTRA")
+        } catch (e: Exception) { toast("Не удалось сохранить копию: " + (e.message ?: "ошибка")) }
+    }
+
+    private fun removeMediaFromLibrary(uri: Uri) {
+        val old = JSONArray(prefs.getString("generated_media", "[]") ?: "[]")
+        val updated = JSONArray()
+        for (i in 0 until old.length()) { val item = old.optJSONObject(i) ?: continue; if (item.optString("uri") != uri.toString()) updated.put(item) }
+        prefs.edit().putString("generated_media", updated.toString()).apply()
+        toast("Убрано из ASTRA. Исходный файл не удалён.")
+        render()
+    }
     private fun openMediaViewer(uri: Uri, type: String) {
         if (type != "video") {
             try {
@@ -956,11 +1028,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun showComposerActions(anchor: View) {
         val menu = PopupMenu(this, anchor)
-        listOf("Сократить", "Объясни проще", "Сделай список", "Продолжи").forEachIndexed { index, title ->
+        listOf("Добавить видео с телефона", "Сократить", "Объясни проще", "Сделай список", "Продолжи").forEachIndexed { index, title ->
             menu.menu.add(0, index, index, title)
         }
         menu.setOnMenuItemClickListener { item ->
-            applyQuick(item.title.toString())
+            if (item.title.toString() == "Добавить видео с телефона") pickVideoFromPhone() else applyQuick(item.title.toString())
             true
         }
         menu.show()
@@ -991,6 +1063,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Deprecated("Deprecated in Android")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_PICK_VIDEO && resultCode == RESULT_OK) {
+            data?.data?.let { addImportedVideo(it) } ?: toast("Видео не выбрано.")
+            return
+        }
         if (requestCode == 501 && resultCode == RESULT_OK) {
             val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
             if (spoken.isNotBlank()) {
