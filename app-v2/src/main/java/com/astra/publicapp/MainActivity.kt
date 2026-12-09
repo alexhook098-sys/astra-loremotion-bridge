@@ -28,6 +28,7 @@ import android.widget.VideoView
 import android.widget.MediaController
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONArray
@@ -79,6 +80,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var pillowResultFile: java.io.File? = null
     private var pillowStatus = "Выбери изображение, чтобы начать."
     private var pillowBusy = false
+    private var pillowMaxWidth = 1280
+    private var pillowBrightness = 100
+    private var pillowContrast = 100
+    private var pillowSaturation = 100
+    private var pillowSharpness = 100
+    private var pillowFilter = "Original"
+    private var pillowRotate = 0
+    private var pillowCrop = "none"
+    private var pillowMetrics = ""
     private lateinit var workerHost: FrameLayout
     private var flowPanel: FlowBrowserPanel? = null
     private var visibleRoot: View? = null
@@ -483,40 +493,82 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(dp(14), dp(15), dp(14), dp(14))
             background = round(Color.rgb(21, 22, 37), 20)
         }
-        card.addView(label("✦  PILLOW STUDIO", 15, white, true))
-        card.addView(label("Локальная обработка изображений на устройстве. Файлы не отправляются в интернет.", 12, muted, false, 7))
+        card.addView(label("✦  PILLOW STUDIO · PHOTO LAB", 15, white, true))
+        card.addView(label("Полноценная локальная фотолаборатория. Обработка выполняется на телефоне.", 12, muted, false, 7))
         card.addView(actionButton("Выбрать изображение", false, 44) { pickImageForPillow() },
             LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(12) })
         pillowSourceUri?.let { source ->
-            card.addView(label("Исходное изображение выбрано", 12, green, true, 10))
+            card.addView(label("Оригинал", 12, green, true, 10))
             val preview = ImageView(this).apply {
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 setImageURI(source)
                 background = round(Color.rgb(8, 10, 17), 12)
             }
-            card.addView(preview, LinearLayout.LayoutParams(-1, dp(190)).apply { topMargin = dp(7) })
+            card.addView(preview, LinearLayout.LayoutParams(-1, dp(180)).apply { topMargin = dp(6) })
         }
+
+        card.addView(label("ФИЛЬТРЫ", 11, cyan, true, 14))
+        val filterNames = linkedMapOf(
+            "Original" to "Оригинал", "Cinema" to "Кино", "Neon" to "Неон",
+            "Warm Film" to "Тёплая плёнка", "Cold Noir" to "Холодный нуар",
+            "Vintage" to "Винтаж", "Horror" to "Хоррор", "Mono" to "Ч/Б"
+        )
+        card.addView(actionButton("Фильтр: ${filterNames[pillowFilter] ?: "Оригинал"} · выбрать", false, 42) {
+            val keys = filterNames.keys.toList()
+            AlertDialog.Builder(this).setTitle("Стиль обработки")
+                .setItems(filterNames.values.toTypedArray()) { _, which ->
+                    pillowFilter = keys[which]
+                    render()
+                }.setNegativeButton("Отмена", null).show().also { styleDialog(it) }
+        }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(6) })
+
+        card.addView(label("УЛУЧШЕНИЕ ИЗОБРАЖЕНИЯ", 11, cyan, true, 14))
+        card.addView(pillowSlider("Яркость", pillowBrightness) { pillowBrightness = it })
+        card.addView(pillowSlider("Контраст", pillowContrast) { pillowContrast = it })
+        card.addView(pillowSlider("Насыщенность", pillowSaturation) { pillowSaturation = it })
+        card.addView(pillowSlider("Резкость", pillowSharpness) { pillowSharpness = it })
+
+        card.addView(label("КАДРИРОВАНИЕ И ПОВОРОТ", 11, cyan, true, 14))
+        val cropNames = linkedMapOf("none" to "Без обрезки", "square" to "Квадрат 1:1", "portrait" to "Портрет 4:5", "landscape" to "Широкий 16:9")
+        card.addView(actionButton("Обрезка: ${cropNames[pillowCrop] ?: "Без обрезки"}", false, 40) {
+            val keys = cropNames.keys.toList()
+            AlertDialog.Builder(this).setTitle("Центральная обрезка")
+                .setItems(cropNames.values.toTypedArray()) { _, which ->
+                    pillowCrop = keys[which]
+                    render()
+                }.setNegativeButton("Отмена", null).show().also { styleDialog(it) }
+        }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(6) })
+        val transformRow = LinearLayout(this).apply { gravity = Gravity.CENTER }
+        transformRow.addView(chip("↶ Поворот 90°") { pillowRotate = (pillowRotate + 90) % 360; render() },
+            LinearLayout.LayoutParams(0, dp(38), 1f).apply { rightMargin = dp(5) })
+        transformRow.addView(chip("Сбросить настройки") {
+            pillowBrightness = 100; pillowContrast = 100; pillowSaturation = 100
+            pillowSharpness = 100; pillowFilter = "Original"; pillowRotate = 0; pillowCrop = "none"
+            render()
+        }, LinearLayout.LayoutParams(0, dp(38), 1f))
+        card.addView(transformRow, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(6) })
+
         val widthInput = EditText(this).apply {
-            setTextColor(white)
-            setHintTextColor(muted)
-            hint = "Максимальная ширина, например 1280"
-            setText("1280")
+            setTextColor(white); setHintTextColor(muted)
+            hint = "Максимальная ширина"
+            setText(pillowMaxWidth.toString())
             inputType = android.text.InputType.TYPE_CLASS_NUMBER
             setPadding(dp(12), dp(10), dp(12), dp(10))
             background = round(surface2, 12)
         }
-        card.addView(label("Размер по ширине (пропорции сохраняются)", 11, muted, true, 12))
-        card.addView(widthInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(5) })
-        card.addView(actionButton(if (pillowBusy) "Обрабатываю…" else "Обработать через Pillow", true, 46) {
+        card.addView(label("МАКСИМАЛЬНАЯ ШИРИНА · ПРОПОРЦИИ СОХРАНЯЮТСЯ", 10, muted, true, 14))
+        card.addView(widthInput, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(5) })
+        card.addView(actionButton(if (pillowBusy) "Обрабатываю…" else "Применить обработку", true, 46) {
             val uri = pillowSourceUri
             val maxWidth = widthInput.text.toString().toIntOrNull()
             if (uri == null) toast("Сначала выбери изображение.")
             else if (maxWidth == null || maxWidth !in 64..8192) toast("Ширина должна быть от 64 до 8192 пикселей.")
-            else runPillowResize(uri, maxWidth)
+            else { pillowMaxWidth = maxWidth; runPillowProcess(uri, maxWidth) }
         }.apply { isEnabled = !pillowBusy }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(10) })
         card.addView(label(pillowStatus, 12, if (pillowBusy) cyan else muted, false, 10))
+        if (pillowMetrics.isNotBlank()) card.addView(label(pillowMetrics, 11, green, true, 6))
         pillowResultFile?.takeIf { it.exists() }?.let { file ->
-            card.addView(label("Результат Pillow", 13, green, true, 12))
+            card.addView(label("РЕЗУЛЬТАТ · ${file.length() / 1024} KB", 13, green, true, 12))
             val resultPreview = ImageView(this).apply {
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 setImageURI(Uri.fromFile(file))
@@ -532,6 +584,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(13) })
     }
 
+    private fun pillowSlider(title: String, initial: Int, changed: (Int) -> Unit): View {
+        val block = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val valueLabel = label("$title · $initial%", 11, muted, false)
+        block.addView(valueLabel)
+        val seek = SeekBar(this).apply {
+            max = 200
+            progress = initial.coerceIn(0, 200)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {
+                    valueLabel.text = "$title · $value%"
+                    if (fromUser) changed(value)
+                }
+                override fun onStartTrackingTouch(bar: SeekBar?) {}
+                override fun onStopTrackingTouch(bar: SeekBar?) {}
+            })
+        }
+        block.addView(seek, LinearLayout.LayoutParams(-1, dp(34)))
+        return block
+    }
+
     private fun pickImageForPillow() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
@@ -542,14 +614,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         catch (_: Exception) { toast("Не удалось открыть выбор изображения.") }
     }
 
-    private fun runPillowResize(uri: Uri, maxWidth: Int) {
+    private fun runPillowProcess(uri: Uri, maxWidth: Int) {
         if (pillowBusy) return
         pillowBusy = true
-        pillowStatus = "Подготовка изображения…"
+        pillowStatus = "Обработка фильтра, коррекции и размера…"
+        pillowMetrics = ""
         render()
         worker.execute {
             var output: java.io.File? = null
             var resultText = ""
+            var metricsText = ""
             var failure: String? = null
             var input: java.io.File? = null
             try {
@@ -561,10 +635,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val directory = java.io.File(filesDir, "pillow-studio").apply { mkdirs() }
                 output = java.io.File(directory, "ASTRA_Pillow_" + System.currentTimeMillis() + ".jpg")
                 val module = Python.getInstance().getModule("pillow_tools")
-                val response = module.callAttr("resize_image", input.absolutePath, output.absolutePath, maxWidth).toString()
+                val response = module.callAttr(
+                    "process_image", input.absolutePath, output.absolutePath, maxWidth,
+                    pillowBrightness, pillowContrast, pillowSaturation, pillowSharpness,
+                    pillowFilter, pillowRotate, pillowCrop
+                ).toString()
                 val details = JSONObject(response)
                 if (!details.optBoolean("ok")) throw Exception(details.optString("error", "Pillow не смог обработать изображение."))
                 resultText = "Готово: ${details.optInt("width")} × ${details.optInt("height")} px · JPEG"
+                val before = details.optLong("original_bytes")
+                val after = details.optLong("output_bytes")
+                val saved = details.optLong("saved_bytes")
+                val percent = details.optDouble("saved_percent")
+                metricsText = "До: ${before / 1024} KB · После: ${after / 1024} KB · Экономия: ${saved / 1024} KB (${percent}%)"
             } catch (e: Exception) {
                 failure = e.message ?: "Неизвестная ошибка обработки."
                 output?.delete()
@@ -576,7 +659,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (failure == null && output != null && output.exists()) {
                     pillowResultFile = output
                     pillowStatus = resultText
-                    toast("Pillow Studio: изображение обработано.")
+                    pillowMetrics = metricsText
+                    toast("Pillow Studio: обработка завершена.")
                 } else {
                     pillowStatus = "Ошибка: ${failure ?: "не удалось создать результат"}"
                     toast(pillowStatus)
