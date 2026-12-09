@@ -82,6 +82,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var videoStudioPlayer: VideoView? = null
     private var videoStudioInfoView: TextView? = null
     private var videoStudioCaptureButton: TextView? = null
+    private var videoTrimStart = "0"
+    private var videoTrimEnd = ""
+    private var videoAspectMode = "9:16 · кадрировать"
+    private var videoExportSize = "720p"
+    private var videoExportFps = "30 FPS"
+    private var videoExportStatus = "Выбери ролик и параметры экспорта."
+    private var videoTrimStartInput: EditText? = null
+    private var videoTrimEndInput: EditText? = null
+    private var videoExportStatusView: TextView? = null
+    private var videoExportBusy = false
     private var pillowSourceUri: Uri? = null
     private var pillowResultFile: java.io.File? = null
     private var pillowStatus = "Выбери изображение, чтобы начать."
@@ -869,8 +879,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(dp(14), dp(15), dp(14), dp(14))
             background = round(Color.rgb(21, 22, 37), 20)
         }
-        card.addView(label("▶ VIDEO STUDIO · LOCAL WORKSPACE", 15, white, true))
-        card.addView(label("Просмотр ролика и извлечение отдельных кадров прямо на телефоне.", 12, muted, false, 6))
+        card.addView(label("▶ VIDEO STUDIO PRO · LOCAL EDITOR", 15, white, true))
+        card.addView(label("Монтаж выполняется на телефоне. Исходный ролик не отправляется в облако.", 12, muted, false, 6))
         card.addView(actionButton("Выбрать видео", false, 44) { pickVideoForStudio() },
             LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(10) })
         videoStudioUri?.let { uri ->
@@ -897,13 +907,142 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(7) })
             card.addView(actionButton("Извлечь текущий кадр", true, 44) { extractVideoStudioFrame(uri) },
                 LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(7) })
+
+            card.addView(label("МОНТАЖ · ОБРЕЗКА", 12, cyan, true, 12))
+            card.addView(label("Начало и конец фрагмента в секундах. Пустой конец — до конца ролика.", 11, muted, false, 4))
+            val trimRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            videoTrimStartInput = EditText(this).apply {
+                setText(videoTrimStart); hint = "Начало, сек"; setSingleLine(true)
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                setTextColor(white); setHintTextColor(muted); textSize = 14f
+                background = round(surface2, 12); setPadding(dp(12), dp(10), dp(12), dp(10))
+            }
+            videoTrimEndInput = EditText(this).apply {
+                setText(videoTrimEnd); hint = "Конец, сек"; setSingleLine(true)
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                setTextColor(white); setHintTextColor(muted); textSize = 14f
+                background = round(surface2, 12); setPadding(dp(12), dp(10), dp(12), dp(10))
+            }
+            trimRow.addView(videoTrimStartInput, LinearLayout.LayoutParams(0, dp(46), 1f).apply { rightMargin = dp(6) })
+            trimRow.addView(videoTrimEndInput, LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(6) })
+            card.addView(trimRow)
+
+            card.addView(label("ФОРМАТ КАДРА", 12, cyan, true, 12))
+            card.addView(actionButton("Кадрирование: $videoAspectMode", false, 40) {
+                videoAspectMode = when (videoAspectMode) {
+                    "9:16 · кадрировать" -> "9:16 · вписать"
+                    "9:16 · вписать" -> "1:1 · кадрировать"
+                    "1:1 · кадрировать" -> "Оригинал"
+                    else -> "9:16 · кадрировать"
+                }
+                render()
+            }, LinearLayout.LayoutParams(-1, dp(40)))
+            val exportOptions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            exportOptions.addView(actionButton("Размер: $videoExportSize", false, 38) {
+                videoExportSize = if (videoExportSize == "720p") "1080p" else "720p"
+                render()
+            }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { rightMargin = dp(5) })
+            exportOptions.addView(actionButton("Частота: $videoExportFps", false, 38) {
+                videoExportFps = if (videoExportFps == "30 FPS") "24 FPS" else "30 FPS"
+                render()
+            }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { leftMargin = dp(5) })
+            card.addView(exportOptions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+            card.addView(actionButton(if (videoExportBusy) "Выполняется экспорт…" else "Экспортировать MP4", true, 46) {
+                if (!videoExportBusy) exportVideoWithFfmpeg(uri)
+            }.apply { isEnabled = !videoExportBusy }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(10) })
+            videoExportStatusView = label(videoExportStatus, 11, muted, false, 7)
+            card.addView(videoExportStatusView!!)
         }
         videoStudioInfoView = label(videoStudioInfo, 12, muted, false, 10)
         card.addView(videoStudioInfoView!!)
-        card.addView(label("Следующий этап: точная обрезка, экспорт 9:16 и пакетная обработка через FFmpeg.", 11, cyan, false, 8))
+        card.addView(label("FFmpeg: локальная обрезка, масштабирование, кадрирование и экспорт MP4.", 11, cyan, false, 8))
         card.addView(chip("Свернуть Video Studio") { activeTool = ""; render() },
             LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(12) })
         parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+    }
+
+    private fun exportVideoWithFfmpeg(uri: Uri) {
+        val startText = videoTrimStartInput?.text?.toString()?.trim().orEmpty().ifBlank { videoTrimStart }
+        val endText = videoTrimEndInput?.text?.toString()?.trim().orEmpty().ifBlank { videoTrimEnd }
+        val startSeconds = startText.toDoubleOrNull() ?: 0.0
+        val endSeconds = endText.toDoubleOrNull()
+        if (startSeconds < 0 || (endSeconds != null && endSeconds <= startSeconds)) {
+            toast("Проверь начало и конец фрагмента.")
+            return
+        }
+        videoTrimStart = startText
+        videoTrimEnd = endText
+        val durationMs = try {
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(this, uri)
+                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            } finally { retriever.release() }
+        } catch (_: Exception) { 0L }
+        val durationSeconds = durationMs / 1000.0
+        val actualEnd = endSeconds ?: durationSeconds
+        if (durationSeconds > 0 && (startSeconds >= durationSeconds || actualEnd > durationSeconds + 0.25)) {
+            toast("Время выходит за длительность видео ($durationSeconds сек).")
+            return
+        }
+        val clipDuration = actualEnd - startSeconds
+        if (clipDuration <= 0.05) { toast("Слишком короткий фрагмент."); return }
+        val size = if (videoExportSize == "1080p") 1080 else 720
+        val fps = if (videoExportFps == "24 FPS") 24 else 30
+        val portraitHeight = size * 16 / 9
+        val filter = when (videoAspectMode) {
+            "9:16 · кадрировать" -> "scale=$size:\${portraitHeight}:force_original_aspect_ratio=increase,crop=$size:\${portraitHeight}"
+            "9:16 · вписать" -> "scale=$size:\${portraitHeight}:force_original_aspect_ratio=decrease,pad=$size:\${portraitHeight}:(ow-iw)/2:(oh-ih)/2:black"
+            "1:1 · кадрировать" -> "scale=$size:$size:force_original_aspect_ratio=increase,crop=$size:$size"
+            else -> ""
+        }
+        videoExportBusy = true
+        videoExportStatus = "Подготовка видео…"
+        videoExportStatusView?.text = videoExportStatus
+        render()
+        worker.execute {
+            try {
+                val workDir = java.io.File(filesDir, "video_workspace").apply { mkdirs() }
+                val input = java.io.File(workDir, "source_video")
+                contentResolver.openInputStream(uri).use { source ->
+                    if (source == null) throw Exception("Не удалось открыть исходное видео")
+                    input.outputStream().use { target -> source.copyTo(target) }
+                }
+                val output = java.io.File(workDir, "ASTRA_export_\${System.currentTimeMillis()}.mp4")
+                val encoderProbe = com.arthenica.ffmpegkit.FFmpegKit.execute("-hide_banner -encoders")
+                val encoderList = encoderProbe.output.orEmpty()
+                val encoder = if (encoderList.contains("libopenh264")) "libopenh264" else "mpeg4"
+                val codecArgs = if (encoder == "libopenh264") "-c:v libopenh264 -b:v \${if (size == 1080) "6M" else "3M"}" else "-c:v mpeg4 -q:v 3"
+                val vf = if (filter.isNotBlank()) " -vf \\"$filter\\" " else " "
+                val command = "-y -ss $startSeconds -i \\"\${input.absolutePath}\\" -t $clipDuration$vf-r $fps $codecArgs -c:a aac -b:a 128k -movflags +faststart \\"\${output.absolutePath}\\""
+                com.arthenica.ffmpegkit.FFmpegKit.executeAsync(command) { session ->
+                    val success = com.arthenica.ffmpegkit.ReturnCode.isSuccess(session.returnCode) && output.exists() && output.length() > 0L
+                    main.post {
+                        if (isFinishing || isDestroyed) return@post
+                        videoExportBusy = false
+                        if (success) {
+                            videoExportStatus = "Готово: \${output.length() / 1024} КБ · $size · $fps FPS"
+                            videoExportStatusView?.text = videoExportStatus
+                            toast("Видео обработано. Сохраняю в Movies/ASTRA")
+                            saveMediaCopy(Uri.fromFile(output), "video")
+                        } else {
+                            videoExportStatus = "Ошибка FFmpeg: \${session.failStackTrace ?: session.output.orEmpty().takeLast(500)}"
+                            videoExportStatusView?.text = videoExportStatus
+                            toast("Не удалось обработать видео. Подробности в статусе Video Studio.")
+                        }
+                        render()
+                    }
+                }
+            } catch (e: Exception) {
+                main.post {
+                    videoExportBusy = false
+                    videoExportStatus = "Ошибка подготовки: \${e.message ?: "неизвестная ошибка"}"
+                    videoExportStatusView?.text = videoExportStatus
+                    toast("Не удалось подготовить видео.")
+                    render()
+                }
+            }
+        }
     }
 
     private fun extractVideoStudioFrame(uri: Uri) {
