@@ -1,5 +1,5 @@
 name: Build ASTRA V2 (Public Browser Workspace)
-# Rebuild after Video Studio native-error guard update
+# Build includes explicit FFmpegKit smart-exception runtime dependency
 
 on:
   workflow_dispatch:
