@@ -1123,7 +1123,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
             hostLayer.setFocusable(false);
             android.view.ViewParent shell = hostLayer.getParent();
             if (shell instanceof android.view.ViewGroup && host instanceof MainActivity) {
-                View ui = ((MainActivity) host).getVisibleRoot();
+                View ui = ((MainActivity) host).visibleRootView();
                 if (ui != null) ((android.view.ViewGroup) shell).bringChildToFront(ui);
             }
         }

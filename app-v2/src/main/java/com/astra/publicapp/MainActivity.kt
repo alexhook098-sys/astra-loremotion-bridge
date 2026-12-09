@@ -103,7 +103,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onDestroy()
     }
 
-    fun getVisibleRoot(): View? = visibleRoot
+    fun visibleRootView(): View? = visibleRoot
 
     private fun render() {
         val root = LinearLayout(this).apply {
