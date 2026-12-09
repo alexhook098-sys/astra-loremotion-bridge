@@ -93,6 +93,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var workerHost: FrameLayout
     private var flowPanel: FlowBrowserPanel? = null
     private var visibleRoot: View? = null
+    private var chatScrollY = 0
     private var perchancePanel: PerchanceBrowserPanel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -208,8 +209,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (activeTool == "pillow") addPillowPanel(transcript)
         scroll.addView(transcript)
         outer.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        // Every chat refresh should keep the newest message and tool panel in view.
-        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+        // Preserve the reader's position when a tool control rebuilds the chat.
+        scroll.setOnScrollChangeListener { _, _, y, _, _ -> chatScrollY = y }
+        scroll.post { scroll.scrollTo(0, chatScrollY.coerceAtLeast(0)) }
 
         val composerRow = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
