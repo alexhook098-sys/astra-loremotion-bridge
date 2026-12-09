@@ -4,6 +4,8 @@
     <application
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:label="ASTRA V2"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:allowBackup="false"
         android:usesCleartextTraffic="false"
         android:supportsRtl="true">
