@@ -1,5 +1,5 @@
 name: Build ASTRA V2 (Public Browser Workspace)
-# Build includes explicit FFmpegKit smart-exception runtime dependency
+# Build includes explicit FFmpegKit runtime dependency and batch frame extraction
 
 on:
   workflow_dispatch:
