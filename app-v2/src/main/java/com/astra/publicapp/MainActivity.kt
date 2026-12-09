@@ -92,6 +92,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var videoTrimEndInput: EditText? = null
     private var videoExportStatusView: TextView? = null
     private var videoExportBusy = false
+    private var videoBatchInterval = "1"
+    private var videoBatchBusy = false
+    private var videoBatchStatus = "Интервал 1 сек · максимум 30 кадров за запуск."
+    private var videoBatchIntervalInput: EditText? = null
+    private var videoBatchStatusView: TextView? = null
     private var pillowSourceUri: Uri? = null
     private var pillowResultFile: java.io.File? = null
     private var pillowStatus = "Выбери изображение, чтобы начать."
@@ -908,6 +913,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             card.addView(actionButton("Извлечь текущий кадр", true, 44) { extractVideoStudioFrame(uri) },
                 LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(7) })
 
+            card.addView(label("ПАКЕТНОЕ ИЗВЛЕЧЕНИЕ КАДРОВ", 12, cyan, true, 12))
+            card.addView(label("Сохраняет кадры с заданным интервалом в Pictures/ASTRA. За один запуск — не более 30 кадров.", 11, muted, false, 4))
+            videoBatchIntervalInput = EditText(this).apply {
+                setText(videoBatchInterval); hint = "Интервал, сек"; setSingleLine(true)
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                setTextColor(white); setHintTextColor(muted); textSize = 14f
+                background = round(surface2, 12); setPadding(dp(12), dp(10), dp(12), dp(10))
+            }
+            card.addView(videoBatchIntervalInput, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(5) })
+            card.addView(actionButton(if (videoBatchBusy) "Извлекаю кадры…" else "Извлечь серию кадров", true, 44) {
+                if (!videoBatchBusy) extractVideoStudioFrames(uri)
+            }.apply { isEnabled = !videoBatchBusy }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(7) })
+            videoBatchStatusView = label(videoBatchStatus, 11, muted, false, 5)
+            card.addView(videoBatchStatusView!!)
+
             card.addView(label("МОНТАЖ · ОБРЕЗКА", 12, cyan, true, 12))
             card.addView(label("Начало и конец фрагмента в секундах. Пустой конец — до конца ролика.", 11, muted, false, 4))
             val trimRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -1092,6 +1112,100 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     videoStudioInfo = "Не удалось извлечь кадр: ${error ?: "неизвестная ошибка"}"
                     toast(videoStudioInfo)
                 }
+                render()
+            }
+        }
+    }
+
+    private fun extractVideoStudioFrames(uri: Uri) {
+        val intervalText = videoBatchIntervalInput?.text?.toString()?.trim().orEmpty().ifBlank { videoBatchInterval }
+        val interval = intervalText.replace(',', '.').toDoubleOrNull()
+        if (interval == null || interval < 0.25 || interval > 3600.0) {
+            toast("Интервал должен быть от 0,25 до 3600 секунд.")
+            return
+        }
+        videoBatchInterval = intervalText
+        videoBatchBusy = true
+        videoBatchStatus = "Подготовка серии кадров…"
+        videoBatchStatusView?.text = videoBatchStatus
+        android.util.Log.i("ASTRA_VIDEO_DIAG", "batch_frames:start interval=$interval uri=$uri")
+        render()
+
+        worker.execute {
+            var saved = 0
+            var failed = 0
+            var total = 0
+            var firstError = ""
+            try {
+                val retriever = MediaMetadataRetriever()
+                try {
+                    retriever.setDataSource(this@MainActivity, uri)
+                    val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+                        ?: throw Exception("Не удалось определить длительность видео")
+                    val durationUs = durationMs * 1000L
+                    total = minOf(30, kotlin.math.ceil((durationMs / 1000.0) / interval).toInt().coerceAtLeast(1))
+                    for (index in 0 until total) {
+                        val timeUs = (index * interval * 1_000_000.0).toLong().coerceAtMost((durationUs - 1).coerceAtLeast(0))
+                        try {
+                            android.util.Log.d("ASTRA_VIDEO_DIAG", "batch_frames:extract index=$index time_us=$timeUs")
+                            val bitmap = retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
+                                ?: throw Exception("Кадр недоступен на ${timeUs / 1_000_000.0} сек")
+                            try {
+                                val name = "ASTRA_frame_${System.currentTimeMillis()}_${index + 1}.jpg"
+                                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                                    val values = android.content.ContentValues().apply {
+                                        put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
+                                        put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+                                        put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/ASTRA")
+                                        put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+                                    }
+                                    val target = contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                                        ?: throw Exception("MediaStore не создал файл кадра")
+                                    try {
+                                        contentResolver.openOutputStream(target).use { output ->
+                                            if (output == null || !bitmap.compress(Bitmap.CompressFormat.JPEG, 94, output))
+                                                throw Exception("Не удалось записать кадр")
+                                        }
+                                        val done = android.content.ContentValues().apply {
+                                            put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
+                                        }
+                                        contentResolver.update(target, done, null, null)
+                                    } catch (t: Throwable) {
+                                        contentResolver.delete(target, null, null)
+                                        throw t
+                                    }
+                                } else {
+                                    val dir = java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES), "ASTRA")
+                                    if (!dir.exists() && !dir.mkdirs()) throw Exception("Не удалось создать Pictures/ASTRA")
+                                    java.io.File(dir, name).outputStream().use { output ->
+                                        if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 94, output)) throw Exception("Не удалось записать кадр")
+                                    }
+                                }
+                                saved++
+                            } finally { bitmap.recycle() }
+                        } catch (t: Throwable) {
+                            failed++
+                            if (firstError.isBlank()) firstError = "${t.javaClass.simpleName}: ${t.message ?: "ошибка"}"
+                            android.util.Log.e("ASTRA_VIDEO_DIAG", "batch_frames:frame_failed index=$index", t)
+                        }
+                    }
+                } finally { retriever.release() }
+            } catch (t: Throwable) {
+                failed = maxOf(failed, 1)
+                firstError = "${t.javaClass.simpleName}: ${t.message ?: "ошибка"}"
+                android.util.Log.e("ASTRA_VIDEO_DIAG", "batch_frames:fatal", t)
+            }
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                videoBatchBusy = false
+                videoBatchStatus = if (saved > 0) {
+                    "Готово: сохранено $saved из $total кадров" + if (failed > 0) " · ошибок: $failed" else ""
+                } else {
+                    "Не удалось извлечь кадры: ${firstError.ifBlank { "неизвестная ошибка"} }"
+                }
+                videoBatchStatusView?.text = videoBatchStatus
+                android.util.Log.i("ASTRA_VIDEO_DIAG", "batch_frames:finished saved=$saved failed=$failed total=$total")
+                toast(if (saved > 0) "Сохранено кадров: $saved · Pictures/ASTRA" else "Не удалось извлечь кадры.")
                 render()
             }
         }
