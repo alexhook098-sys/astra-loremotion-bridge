@@ -516,7 +516,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             pillowAutoEnhance, 42
         ) {
             pillowAutoEnhance = !pillowAutoEnhance
-            render()
+            previewPillowSettings()
         }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(6) })
         card.addView(label("Автоматическая мягкая коррекция света, тонального диапазона, цвета и резкости. Ручные настройки применяются поверх неё.", 11, muted, false, 5))
 
@@ -531,7 +531,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             AlertDialog.Builder(this).setTitle("Стиль обработки")
                 .setItems(filterNames.values.toTypedArray()) { _, which ->
                     pillowFilter = keys[which]
-                    render()
+                    previewPillowSettings()
                 }.setNegativeButton("Отмена", null).show().also { styleDialog(it) }
         }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(6) })
 
@@ -548,7 +548,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             AlertDialog.Builder(this).setTitle("Центральная обрезка")
                 .setItems(cropNames.values.toTypedArray()) { _, which ->
                     pillowCrop = keys[which]
-                    render()
+                    previewPillowSettings()
                 }.setNegativeButton("Отмена", null).show().also { styleDialog(it) }
         }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(6) })
         val transformRow = LinearLayout(this).apply { gravity = Gravity.CENTER }
@@ -597,6 +597,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(13) })
     }
 
+    private fun previewPillowSettings() {
+        val uri = pillowSourceUri ?: return
+        if (pillowBusy) return
+        runPillowProcess(uri, pillowMaxWidth)
+    }
+
     private fun pillowSlider(title: String, initial: Int, changed: (Int) -> Unit): View {
         val block = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val valueLabel = label("$title · $initial%", 11, muted, false)
@@ -610,7 +616,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (fromUser) changed(value)
                 }
                 override fun onStartTrackingTouch(bar: SeekBar?) {}
-                override fun onStopTrackingTouch(bar: SeekBar?) {}
+                override fun onStopTrackingTouch(bar: SeekBar?) { previewPillowSettings() }
             })
         }
         block.addView(seek, LinearLayout.LayoutParams(-1, dp(34)))
