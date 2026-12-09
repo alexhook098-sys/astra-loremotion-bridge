@@ -1037,12 +1037,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         render()
                     }
                 }
-            } catch (e: Exception) {
+            } catch (t: Throwable) {
+                // Native FFmpeg/JNI initialization can throw LinkageError or another Error,
+                // not only Exception. Catch it at the worker boundary so it cannot terminate
+                // the entire ASTRA process; expose the exact failure in Video Studio.
+                android.util.Log.e("ASTRA_VIDEO_EXPORT", "Video export failed before completion", t)
                 main.post {
+                    if (isFinishing || isDestroyed) return@post
                     videoExportBusy = false
-                    videoExportStatus = "Ошибка подготовки: ${e.message ?: "неизвестная ошибка"}"
+                    val reason = t.javaClass.simpleName + ": " + (t.message ?: "без подробностей")
+                    videoExportStatus = "Ошибка запуска экспорта: $reason"
                     videoExportStatusView?.text = videoExportStatus
-                    toast("Не удалось подготовить видео.")
+                    toast("Ошибка экспорта. Подробности показаны в Video Studio.")
                     render()
                 }
             }
