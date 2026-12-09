@@ -15,6 +15,7 @@ import android.os.Looper
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import android.view.Gravity
+import android.widget.PopupMenu
 import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
@@ -112,20 +113,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun buildTopBar(): View {
         val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        val mark = TextView(this).apply {
-            text = "✦"
-            textSize = 25f
-            gravity = Gravity.CENTER
-            setTextColor(white)
-            background = gradient(violet, Color.rgb(91, 104, 229), 17)
-        }
-        row.addView(mark, LinearLayout.LayoutParams(dp(42), dp(42)))
         val brand = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), 0, 0, 0)
+            gravity = Gravity.CENTER_VERTICAL
         }
-        brand.addView(label("ASTRA", 16, white, true))
-        brand.addView(label("ТВОЁ ТВОРЧЕСКОЕ ПРОСТРАНСТВО", 9, muted, true, 2))
+        brand.addView(label("Лира · ASTRA", 17, white, true))
+        brand.addView(label(if (busy) "● думаю…" else "● личный ИИ-ассистент", 10, if (busy) violet else green, false, 1))
         row.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
         val status = label(if (prefs.getString("api_key", "").isNullOrBlank()) "●  офлайн" else "●  готова", 10,
             if (prefs.getString("api_key", "").isNullOrBlank()) muted else green, true)
@@ -140,22 +133,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(dp(12), dp(9), dp(10), dp(9))
             background = round(surface, 20)
         }
-        val avatar = TextView(this).apply {
-            text = "A"
-            textSize = 22f
-            gravity = Gravity.CENTER
-            setTextColor(white)
-            typeface = Typeface.DEFAULT_BOLD
-            background = gradient(Color.rgb(31, 104, 82), Color.rgb(20, 58, 64), 50)
-        }
-        control.addView(avatar, LinearLayout.LayoutParams(dp(46), dp(46)))
-        val identity = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), 0, 0, 0)
-        }
-        identity.addView(label("Лира · ASTRA", 15, white, true))
-        identity.addView(label(if (busy) "● думаю…" else "● личный ИИ-ассистент", 11, if (busy) violet else green, false, 3))
-        control.addView(identity, LinearLayout.LayoutParams(0, -2, 1f))
+        val spacer = View(this)
+        control.addView(spacer, LinearLayout.LayoutParams(0, dp(1), 1f))
         control.addView(iconButton("☷") { showHistory() })
         control.addView(iconButton("+") { newChat() })
         control.addView(iconButton("⚙") { showSettings() })
@@ -195,32 +174,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(dp(5), dp(10), dp(5), dp(10))
             isEnabled = !busy
         }
-        composerRow.addView(composer, LinearLayout.LayoutParams(0, -2, 1f))
-        composerRow.addView(actionButton("➤", true, 48) { sendChat() })
+        composerRow.addView(actionButton("+", false, 48) { showComposerActions(it) }, LinearLayout.LayoutParams(dp(42), dp(44)))
+        composerRow.addView(composer, LinearLayout.LayoutParams(0, -2, 1f).apply {
+            leftMargin = dp(7); rightMargin = dp(5)
+        })
+        composerRow.addView(actionButton("➤", true, 54) { sendChat() }.apply {
+            textSize = 21f
+            layoutParams = LinearLayout.LayoutParams(dp(54), dp(50))
+        })
         outer.addView(composerRow, LinearLayout.LayoutParams(-1, -2))
 
-        val quick = LinearLayout(this).apply { gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(2)) }
-        listOf("Объясни проще", "Сократи", "Сделай список", "Продолжи").forEachIndexed { i, text ->
-            quick.addView(chip(text) { applyQuick(text) }, LinearLayout.LayoutParams(0, dp(34), 1f).apply {
-                if (i < 3) rightMargin = dp(5)
-            })
+        val voice = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(7), 0, 0)
         }
-        outer.addView(quick)
-        val voice = LinearLayout(this).apply { gravity = Gravity.CENTER }
         voice.addView(chip("🎙 Говорить", true) { startVoiceInput() },
-            LinearLayout.LayoutParams(0, dp(38), 1f).apply { rightMargin = dp(5) })
-        voice.addView(chip(if (speakReplies) "🔊 Озвучивание · вкл" else "🔇 Озвучивание · выкл") {
+            LinearLayout.LayoutParams(0, dp(34), 1f).apply { rightMargin = dp(5) })
+        voice.addView(chip(if (speakReplies) "🔊 Озвучивание" else "🔇 Без озвучки") {
             speakReplies = !speakReplies
             Toast.makeText(this@MainActivity, if (speakReplies) "Озвучивание включено" else "Озвучивание выключено", Toast.LENGTH_SHORT).show()
             render()
-        }, LinearLayout.LayoutParams(0, dp(38), 1f))
+        }, LinearLayout.LayoutParams(0, dp(34), 1f).apply { rightMargin = dp(5) })
+        voice.addView(chip("■ Стоп") {
+            if (::tts.isInitialized) tts.stop()
+        }, LinearLayout.LayoutParams(dp(62), dp(34)))
         outer.addView(voice)
-        val voiceControls = LinearLayout(this).apply { gravity = Gravity.END; setPadding(0, dp(4), 0, 0) }
-        voiceControls.addView(chip("■ Стоп") { if (::tts.isInitialized) tts.stop() }, LinearLayout.LayoutParams(dp(84), dp(34)))
-        outer.addView(voiceControls)
-        val foot = label("Голосовой ввод использует системное распознавание Android · ASTRA V2", 9, muted, false, 4)
-        foot.gravity = Gravity.CENTER
-        outer.addView(foot)
         return outer
     }
 
@@ -612,10 +590,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         prefs.edit().putString("chat_history", arr.toString()).apply()
     }
 
+    private fun showComposerActions(anchor: View) {
+        val menu = PopupMenu(this, anchor)
+        listOf("Сократить", "Объясни проще", "Сделай список", "Продолжи").forEachIndexed { index, title ->
+            menu.menu.add(0, index, index, title)
+        }
+        menu.setOnMenuItemClickListener { item ->
+            applyQuick(item.title.toString())
+            true
+        }
+        menu.show()
+    }
+
     private fun applyQuick(action: String) {
         val instruction = when (action) {
             "Объясни проще" -> "Объясни предыдущий ответ проще."
-            "Сократи" -> "Сократи предыдущий ответ, сохранив главное."
+            "Сократи", "Сократить" -> "Сократи предыдущий ответ, сохранив главное."
             "Сделай список" -> "Преобразуй предыдущий ответ в понятный список."
             else -> "Продолжи мысль с того места, где остановилась."
         }
