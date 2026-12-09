@@ -6,7 +6,7 @@ license notice for the Chaquopy components included in the APK.
 Python language/runtime 3.11: Python Software Foundation License Version 2.
 Retain the PSF copyright and license notices. Audit separately licensed
 third-party modules included in the Python distribution.
-Pillow 11.3.0: MIT-CMU License (Pillow's current license identifier).
+Pillow 11.0.0: MIT-CMU License (Pillow's current license identifier).
 Preserve the complete upstream LICENSE text and copyright notices.
 OpenCV Android 4.10.0: Apache License 2.0. Preserve LICENSE, NOTICE where
 provided, and required attribution/modified-file notices.
