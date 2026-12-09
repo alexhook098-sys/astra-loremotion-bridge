@@ -552,12 +552,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }.setNegativeButton("Отмена", null).show().also { styleDialog(it) }
         }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(6) })
         val transformRow = LinearLayout(this).apply { gravity = Gravity.CENTER }
-        transformRow.addView(chip("↶ Поворот 90°") { pillowRotate = (pillowRotate + 90) % 360; render() },
+        transformRow.addView(chip("↶ Поворот 90°") { pillowRotate = (pillowRotate + 90) % 360; previewPillowSettings() },
             LinearLayout.LayoutParams(0, dp(38), 1f).apply { rightMargin = dp(5) })
         transformRow.addView(chip("Сбросить настройки") {
             pillowBrightness = 100; pillowContrast = 100; pillowSaturation = 100
             pillowSharpness = 100; pillowFilter = "Original"; pillowRotate = 0; pillowCrop = "none"; pillowAutoEnhance = true
-            render()
+            previewPillowSettings()
         }, LinearLayout.LayoutParams(0, dp(38), 1f))
         card.addView(transformRow, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(6) })
 
