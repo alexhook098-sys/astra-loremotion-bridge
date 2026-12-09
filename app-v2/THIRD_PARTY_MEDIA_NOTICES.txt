@@ -1,18 +1,24 @@
 ASTRA V2 third-party media components
 ========================================
 
-Python runtime (Chaquopy): MIT license. Preserve the upstream copyright and license notice.
-Python language/runtime: PSF License. Preserve copyright and license notices.
-Pillow: HPND license. Preserve its license and notices.
-OpenCV 4.10.0: Apache License 2.0. Preserve LICENSE and NOTICE where supplied.
+Python runtime (Chaquopy): MIT License. Preserve the upstream copyright and
+license notice for the Chaquopy components included in the APK.
+Python language/runtime 3.11: Python Software Foundation License Version 2.
+Retain the PSF copyright and license notices. Audit separately licensed
+third-party modules included in the Python distribution.
+Pillow 11.3.0: MIT-CMU License (Pillow's current license identifier).
+Preserve the complete upstream LICENSE text and copyright notices.
+OpenCV Android 4.10.0: Apache License 2.0. Preserve LICENSE, NOTICE where
+provided, and required attribution/modified-file notices.
 
-FFmpeg is NOT bundled in this build. It will only be added after selecting and
-auditing an Android build configured for LGPL-only operation (no --enable-gpl,
-no --enable-nonfree, and no GPL codec libraries such as x264), with the exact
-corresponding source, build configuration, modifications, and notices shipped
-or made available as required by the applicable license. Codec patent obligations
-(e.g. H.264/AAC) are separate from copyright licenses and require jurisdiction-
-and distribution-specific review.
+FFmpeg is NOT bundled in this build. It will only be added after selecting
+and auditing an Android build configured for LGPL-only operation. The exact
+build must not enable GPL or nonfree components, and must not include GPL
+external libraries such as libx264. For distribution, provide the exact
+corresponding source, build configuration, modifications, and notices as
+required by the applicable LGPL terms. Review FFmpeg's official legal checklist
+before packaging. Codec patent obligations (e.g. H.264/AAC) are separate from
+copyright licenses and require jurisdiction- and distribution-specific review.
 
 This inventory is a project compliance aid, not legal advice. Each transitive
-Python package and native binary must be audited before release.
+Python package, native binary, and bundled codec must be audited before release.
