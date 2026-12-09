@@ -1,4 +1,5 @@
 name: Build ASTRA V2 (Public Browser Workspace)
+# Rebuild after Video Studio native-error guard update
 
 on:
   workflow_dispatch:
