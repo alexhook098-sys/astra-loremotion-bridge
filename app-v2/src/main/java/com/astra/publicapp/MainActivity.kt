@@ -117,9 +117,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         root.addView(buildNavigation(), LinearLayout.LayoutParams(-1, dp(68)))
         val shell = FrameLayout(this)
-        shell.addView(root, FrameLayout.LayoutParams(-1, -1))
         (workerHost.parent as? android.view.ViewGroup)?.removeView(workerHost)
+        // Keep the transparent automation host BEHIND the visible UI.
+        // An alpha=0 WebView still receives touch events when placed on top.
         shell.addView(workerHost, FrameLayout.LayoutParams(-1, -1))
+        shell.addView(root, FrameLayout.LayoutParams(-1, -1))
         setContentView(shell)
     }
 
@@ -367,7 +369,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 card.addView(prompt, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
                 card.addView(actionButton("Сохранить промпт", true, 44) {
                     flowPrompt = prompt.text.toString().trim()
-                    ensureFlowPanel(flowPrompt)
                     prefs.edit().putString("flow_prompt", flowPrompt).apply()
                     flowSection = "generation"
                     render()
@@ -474,7 +475,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         page.addView(label("Лаборатория", 27, white, true, 5))
         page.addView(label("Инструменты, которые можно вызвать прямо из диалога.", 13, muted, false, 4))
         page.addView(toolTile("Google Flow", "Видео · промпт · результаты") {
-            currentTab = "chat"; activeTool = "flow"; flowSection = "prompt"; ensureFlowPanel(); render()
+            currentTab = "chat"; activeTool = "flow"; flowSection = "prompt"; render()
         })
         page.addView(toolTile("PixVerse", "Видео и анимация") { toast("Панель PixVerse добавим после подключения исполнителя.") })
         page.addView(toolTile("Perchance", "Генерация изображений") { currentTab = "chat"; activeTool = "perchance"; render() })
