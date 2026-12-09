@@ -192,10 +192,23 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         LinearLayout root = new LinearLayout(host);
         root.setOrientation(LinearLayout.VERTICAL);
 
+        LinearLayout flowHeader = new LinearLayout(host);
+        flowHeader.setOrientation(LinearLayout.HORIZONTAL);
+        flowHeader.setGravity(android.view.Gravity.CENTER_VERTICAL);
         status = new TextView(host);
         status.setText("ASTRA Flow: starting...");
-        status.setPadding(24, 18, 24, 18);
-        root.addView(status);
+        status.setTextColor(android.graphics.Color.WHITE);
+        status.setPadding(24, 18, 12, 18);
+        flowHeader.addView(status, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView returnButton = new TextView(host);
+        returnButton.setText("← ASTRA");
+        returnButton.setTextColor(android.graphics.Color.WHITE);
+        returnButton.setTextSize(14f);
+        returnButton.setGravity(android.view.Gravity.CENTER);
+        returnButton.setPadding(18, 14, 18, 14);
+        returnButton.setOnClickListener(v -> hideForChat());
+        flowHeader.addView(returnButton, new LinearLayout.LayoutParams(-2, -2));
+        root.addView(flowHeader, new LinearLayout.LayoutParams(-1, -2));
 
         webView = new WebView(host);
         videoCaptureBridge = new FlowVideoCaptureBridge();
@@ -1013,6 +1026,29 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 .replace("\"", "\\\"")
                 .replace("\n", "\\n")
                 .replace("\r", "\\r");
+    }
+
+    /**
+     * Bring the existing authenticated Flow WebView above ASTRA for interactive
+     * sign-in. This is the same WebView later used by background generation.
+     */
+    public void showForLogin() {
+        setVisibility(View.VISIBLE);
+        android.view.ViewParent parent = getParent();
+        if (parent instanceof View) {
+            View hostLayer = (View) parent;
+            hostLayer.setAlpha(1f);
+            hostLayer.bringToFront();
+        }
+        onHostResume();
+    }
+
+    /** Return to the ASTRA chat without destroying the Flow WebView or cookies. */
+    private void hideForChat() {
+        android.view.ViewParent parent = getParent();
+        if (parent instanceof View) ((View) parent).setAlpha(0f);
+        setVisibility(View.VISIBLE);
+        onHostPause();
     }
 
     public void onHostPause() {
