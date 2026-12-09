@@ -107,7 +107,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "memory" -> root.addView(buildMemory(), LinearLayout.LayoutParams(-1, 0, 1f))
             else -> root.addView(buildLab(), LinearLayout.LayoutParams(-1, 0, 1f))
         }
-        root.addView(buildNavigation(), LinearLayout.LayoutParams(-1, dp(70)))
+        root.addView(buildNavigation(), LinearLayout.LayoutParams(-1, dp(68)))
         setContentView(root)
     }
 
@@ -195,16 +195,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(0, dp(4), 0, 0)
         }
         voice.addView(chip("🎙 Говорить", true) { startVoiceInput() },
-            LinearLayout.LayoutParams(0, dp(32), 1f).apply { rightMargin = dp(5) })
+            LinearLayout.LayoutParams(0, dp(30), 1f).apply { rightMargin = dp(4) })
         voice.addView(chip(if (speakReplies) "🔊 Озвучивание" else "🔇 Без озвучки") {
             speakReplies = !speakReplies
             Toast.makeText(this@MainActivity, if (speakReplies) "Озвучивание включено" else "Озвучивание выключено", Toast.LENGTH_SHORT).show()
             render()
-        }, LinearLayout.LayoutParams(0, dp(32), 1f).apply { rightMargin = dp(5) })
+        }, LinearLayout.LayoutParams(0, dp(30), 1f).apply { rightMargin = dp(4) })
         voice.addView(chip("■ Стоп") {
             if (::tts.isInitialized) tts.stop()
-        }, LinearLayout.LayoutParams(0, dp(32), 0.72f))
-        outer.addView(voice, LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(1) })
+        }, LinearLayout.LayoutParams(0, dp(30), 1f))
+        outer.addView(voice, LinearLayout.LayoutParams(-1, dp(34)).apply { topMargin = dp(0); bottomMargin = dp(4) })
         return outer
     }
 
@@ -520,6 +520,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return generator.generateKey()
     }
 
+    private fun styleDialog(dialog: AlertDialog) {
+        dialog.window?.setBackgroundDrawable(round(surface, 22))
+        dialog.window?.setDimAmount(0.68f)
+        dialog.findViewById<TextView>(android.R.id.alertTitle)?.apply {
+            setTextColor(white)
+            textSize = 20f
+            typeface = Typeface.DEFAULT_BOLD
+        }
+        dialog.findViewById<TextView>(android.R.id.message)?.setTextColor(muted)
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(violet)
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(cyan)
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.setTextColor(green)
+        dialog.listView?.let { list ->
+            list.setBackgroundColor(surface)
+            list.setSelector(round(surface2, 12))
+        }
+    }
+
     private fun showSettings() {
         val keyInput = EditText(this).apply {
             hint = "sk-or-v1-…"
@@ -557,21 +575,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 render()
             }
             .setNegativeButton("Отмена", null)
-            .show()
+            .show().also { styleDialog(it) }
     }
 
     private fun showFlowSettings() {
         val options = arrayOf("360p · 3 секунды", "720p · 5 секунд", "1080p · 8 секунд")
         AlertDialog.Builder(this).setTitle("Параметры проекта").setItems(options) { _, which ->
             toast("Профиль выбран: ${options[which]}. Реальный запуск появится после интеграции Flow.")
-        }.setNegativeButton("Закрыть", null).show()
+        }.setNegativeButton("Закрыть", null).show().also { styleDialog(it) }
     }
 
     private fun showHistory() {
         val names = arrayOf("Текущий диалог", "Новая беседа")
         AlertDialog.Builder(this).setTitle("Диалоги").setItems(names) { _, which ->
             if (which == 1) newChat()
-        }.show()
+        }.show().also { styleDialog(it) }
     }
 
     private fun newChat() {
