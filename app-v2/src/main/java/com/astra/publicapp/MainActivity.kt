@@ -1,6 +1,7 @@
 package com.astra.publicapp
 
 import android.Manifest
+import android.net.Uri
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
@@ -19,6 +20,7 @@ import android.widget.PopupMenu
 import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
