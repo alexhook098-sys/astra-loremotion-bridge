@@ -333,7 +333,7 @@ public final class BrowserEngineActivity extends Activity {
     }
 
     private void updateNavigationButtons() {
-        if (activeTab == null) return;
+        if (activeTab == null || backButton == null || forwardButton == null) return;
         backButton.setEnabled(activeTab.webView.canGoBack());
         forwardButton.setEnabled(activeTab.webView.canGoForward());
         backButton.setAlpha(backButton.isEnabled() ? 1f : 0.4f);
