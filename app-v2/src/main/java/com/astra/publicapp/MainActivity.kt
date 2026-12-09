@@ -523,11 +523,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun styleDialog(dialog: AlertDialog) {
         dialog.window?.setBackgroundDrawable(round(surface, 22))
         dialog.window?.setDimAmount(0.68f)
-        dialog.findViewById<TextView>(android.R.id.alertTitle)?.apply {
-            setTextColor(white)
-            textSize = 20f
-            typeface = Typeface.DEFAULT_BOLD
-        }
         dialog.findViewById<TextView>(android.R.id.message)?.setTextColor(muted)
         dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(violet)
         dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(cyan)
