@@ -1,0 +1,18 @@
+ASTRA V2 third-party media components
+========================================
+
+Python runtime (Chaquopy): MIT license. Preserve the upstream copyright and license notice.
+Python language/runtime: PSF License. Preserve copyright and license notices.
+Pillow: HPND license. Preserve its license and notices.
+OpenCV 4.10.0: Apache License 2.0. Preserve LICENSE and NOTICE where supplied.
+
+FFmpeg is NOT bundled in this build. It will only be added after selecting and
+auditing an Android build configured for LGPL-only operation (no --enable-gpl,
+no --enable-nonfree, and no GPL codec libraries such as x264), with the exact
+corresponding source, build configuration, modifications, and notices shipped
+or made available as required by the applicable license. Codec patent obligations
+(e.g. H.264/AAC) are separate from copyright licenses and require jurisdiction-
+and distribution-specific review.
+
+This inventory is a project compliance aid, not legal advice. Each transitive
+Python package and native binary must be audited before release.

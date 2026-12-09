@@ -468,7 +468,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val type = item.optString("type")
             addMediaCard(page, uri, type, item.optLong("created"), false)
         }
-        return page
+        // The gallery content must scroll independently between the top bar and bottom navigation.
+        return ScrollView(this).apply {
+            isFillViewport = false
+            clipToPadding = false
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            setVerticalScrollBarEnabled(false)
+            addView(page, ScrollView.LayoutParams(-1, -2))
+        }
     }
 
     private fun addMediaCard(parent: LinearLayout, uri: Uri, type: String, created: Long, compact: Boolean) {
