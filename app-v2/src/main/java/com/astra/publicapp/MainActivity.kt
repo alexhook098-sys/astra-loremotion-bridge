@@ -557,17 +557,123 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } catch (_: Exception) { toast("Не удалось открыть изображение.") }
             return
         }
+
+        // Full-screen ASTRA player. VideoView preserves the source aspect ratio,
+        // so portrait Flow clips remain portrait instead of being stretched to 16:9.
+        val dialog = android.app.Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.rgb(7, 9, 16))
+            setPadding(dp(14), dp(12), dp(14), dp(14))
+        }
+        val header = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(4), dp(4), dp(12))
+        }
+        val titleBlock = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        titleBlock.addView(label("ASTRA VIDEO", 11, violet, true))
+        titleBlock.addView(label("Google Flow · оригинал", 14, white, true, 3))
+        header.addView(titleBlock, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(chip("Закрыть") { dialog.dismiss() }, LinearLayout.LayoutParams(dp(78), dp(38)))
+        root.addView(header, LinearLayout.LayoutParams(-1, -2))
+
+        val stage = FrameLayout(this).apply {
+            background = round(Color.BLACK, 18)
+            clipToOutline = true
+        }
         val video = VideoView(this)
-        val controller = MediaController(this)
-        controller.setAnchorView(video)
-        video.setMediaController(controller)
-        video.setVideoURI(uri)
-        val dialog = AlertDialog.Builder(this).setView(video).setPositiveButton("Закрыть", null).create()
+        stage.addView(video, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+        root.addView(stage, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        val timeRow = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), dp(10), dp(2), 0)
+        }
+        val currentTime = label("00:00", 11, white, true)
+        val totalTime = label("00:00", 11, muted, false)
+        timeRow.addView(currentTime)
+        timeRow.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
+        timeRow.addView(totalTime)
+        root.addView(timeRow, LinearLayout.LayoutParams(-1, -2))
+
+        val seek = android.widget.SeekBar(this).apply {
+            max = 1000
+            progressTintList = android.content.res.ColorStateList.valueOf(violet)
+            thumbTintList = android.content.res.ColorStateList.valueOf(white)
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(surface3)
+        }
+        root.addView(seek, LinearLayout.LayoutParams(-1, dp(34)))
+
+        val controls = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(2), 0, dp(8))
+        }
+        val rewind = actionButton("−10 сек", false, 48) { video.seekTo((video.currentPosition - 10000).coerceAtLeast(0)) }
+        val play = actionButton("Ⅱ  Пауза", true, 52) {
+            if (video.isPlaying) { video.pause(); playButtonText(play, "▶  Продолжить") }
+            else { video.start(); playButtonText(play, "Ⅱ  Пауза") }
+        }
+        val forward = actionButton("+10 сек", false, 48) { video.seekTo((video.currentPosition + 10000).coerceAtMost(video.duration)) }
+        controls.addView(rewind, LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(6) })
+        controls.addView(play, LinearLayout.LayoutParams(0, dp(52), 1.25f).apply { rightMargin = dp(6) })
+        controls.addView(forward, LinearLayout.LayoutParams(0, dp(48), 1f))
+        root.addView(controls, LinearLayout.LayoutParams(-1, -2))
+
+        dialog.setContentView(root)
         dialog.setOnDismissListener { video.stopPlayback() }
         dialog.show()
-        val viewerHeight = (resources.displayMetrics.heightPixels * 0.72f).toInt().coerceAtLeast(dp(320))
-        dialog.window?.setLayout(-1, viewerHeight)
-        video.start()
+        dialog.window?.setLayout(-1, -1)
+        dialog.window?.statusBarColor = Color.rgb(7, 9, 16)
+        dialog.window?.navigationBarColor = Color.rgb(7, 9, 16)
+
+        val clock = Handler(Looper.getMainLooper())
+        fun formatTime(ms: Int): String {
+            val seconds = (ms / 1000).coerceAtLeast(0)
+            return String.format(Locale.getDefault(), "%02d:%02d", seconds / 60, seconds % 60)
+        }
+        var dragging = false
+        seek.setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+            override fun onStartTrackingTouch(bar: android.widget.SeekBar?) { dragging = true }
+            override fun onStopTrackingTouch(bar: android.widget.SeekBar?) {
+                dragging = false
+                if (video.duration > 0) video.seekTo(video.duration * (bar?.progress ?: 0) / 1000)
+            }
+            override fun onProgressChanged(bar: android.widget.SeekBar?, progress: Int, fromUser: Boolean) {
+                if (fromUser && video.duration > 0) currentTime.text = formatTime(video.duration * progress / 1000)
+            }
+        })
+        val ticker = object : Runnable {
+            override fun run() {
+                if (!dialog.isShowing) return
+                if (video.duration > 0) {
+                    if (!dragging) seek.progress = (video.currentPosition * 1000 / video.duration).coerceIn(0, 1000)
+                    currentTime.text = formatTime(video.currentPosition)
+                }
+                clock.postDelayed(this, 500)
+            }
+        }
+        video.setOnPreparedListener { player ->
+            totalTime.text = formatTime(player.duration)
+            video.start()
+            playButtonText(play, "Ⅱ  Пауза")
+            clock.post(ticker)
+        }
+        video.setOnCompletionListener { playButtonText(play, "↻  Повторить") }
+        play.setOnClickListener {
+            if (video.isPlaying) {
+                video.pause()
+                playButtonText(play, "▶  Продолжить")
+            } else {
+                if (video.duration > 0 && video.currentPosition >= video.duration) video.seekTo(0)
+                video.start()
+                playButtonText(play, "Ⅱ  Пауза")
+            }
+        }
+        video.setVideoURI(uri)
+    }
+
+    private fun playButtonText(button: TextView, text: String) {
+        button.text = text
     }
 
     private fun buildMemory(): View {
