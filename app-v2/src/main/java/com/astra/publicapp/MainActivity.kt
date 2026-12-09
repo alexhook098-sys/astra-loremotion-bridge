@@ -289,8 +289,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             main.post { if (!isFinishing) toast("Flow: $message") }
         }
         override fun onFlowVideoReady(uri: Uri) {
-            saveGeneratedMedia(uri, "video")
-            main.post { if (!isFinishing) { toast("Видео Flow сохранено в галерею ASTRA"); if (currentTab == "gallery") render() } }
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                if (saveGeneratedMedia(uri, "video")) {
+                    history.add(JSONObject().put("role", "assistant").put("content", "✅ Google Flow: видео готово и сохранено в галерею телефона и ASTRA. Файл: ${uri.lastPathSegment ?: "Flow video"}"))
+                    saveHistory()
+                    toast("Flow: видео готово · результат добавлен в чат")
+                }
+                if (currentTab == "chat" || currentTab == "gallery") render()
+            }
         }
         override fun onPerchanceImageReady(uri: Uri) {
             saveGeneratedMedia(uri, "image")
@@ -298,11 +305,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun saveGeneratedMedia(uri: Uri, type: String) {
+    private fun saveGeneratedMedia(uri: Uri, type: String): Boolean {
         val key = "generated_media"
         val arr = JSONArray(prefs.getString(key, "[]") ?: "[]")
+        for (i in 0 until arr.length()) if (arr.optJSONObject(i)?.optString("uri") == uri.toString()) return false
         arr.put(JSONObject().put("uri", uri.toString()).put("type", type).put("created", System.currentTimeMillis()))
         prefs.edit().putString(key, arr.toString()).apply()
+        return true
     }
 
     private fun addPerchancePanel(parent: LinearLayout) {
@@ -385,10 +394,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 card.addView(label(if (flowPrompt.isBlank()) "Сначала подготовим промпт." else flowPrompt, 13, muted, false, 15))
                 card.addView(actionButton("Параметры проекта", false, 42) { showFlowSettings() },
                     LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(10) })
-                card.addView(actionButton("Открыть Google Flow внутри ASTRA", false, 42) {
-                    ensureFlowPanel("")
-                    flowPanel?.showForLogin()
-                }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(9) })
                 card.addView(actionButton("Создать видео", true, 46) {
                     flowPrompt = flowPromptInput?.text?.toString()?.trim().orEmpty().ifBlank { flowPrompt }
                     prefs.edit().putString("flow_prompt", flowPrompt).apply()
@@ -401,8 +406,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
             }
             else -> {
-                card.addView(label("Готовые видео появятся здесь после подключения получения результатов Flow.", 13, muted, false, 14))
-                card.addView(label("▣  Пока результатов нет", 14, muted, true, 16))
+                val media = try { JSONArray(prefs.getString("generated_media", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
+                val videos = (0 until media.length()).mapNotNull { media.optJSONObject(it) }.filter { it.optString("type") == "video" }
+                if (videos.isEmpty()) {
+                    card.addView(label("Готовые видео Flow будут собираться здесь автоматически.", 13, muted, false, 14))
+                    card.addView(label("▣  Пока видео нет", 14, muted, true, 16))
+                } else {
+                    card.addView(label("Сохранённые видео · ${videos.size}", 13, muted, false, 12))
+                    videos.asReversed().forEach { item ->
+                        val uri = Uri.parse(item.optString("uri"))
+                        val date = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.optLong("created")))
+                        card.addView(actionButton("▶  Видео Flow · $date", false, 46) {
+                            try { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
+                            catch (_: Exception) { toast("Не удалось открыть сохранённое видео.") }
+                        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(7) })
+                    }
+                }
+                card.addView(actionButton("Вернуться в чат", true, 42) {
+                    flowSection = "prompt"; currentTab = "chat"; activeTool = ""; render()
+                }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(10) })
             }
         }
         card.addView(chip("Свернуть инструмент") { activeTool = ""; render() },
@@ -426,6 +448,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         page.addView(label("Галерея", 27, white, true, 5))
         page.addView(label("Результаты генерации Flow и Perchance.", 13, muted, false, 4))
         val items = try { JSONArray(prefs.getString("generated_media", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
+        page.addView(actionButton("Открыть «Мои видео» Flow", false, 42) {
+            currentTab = "chat"; activeTool = "flow"; flowSection = "videos"; render()
+        }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8); bottomMargin = dp(8) })
         if (items.length() == 0) page.addView(emptyCard("▧", "Здесь появятся готовые видео и изображения."))
         for (i in items.length() - 1 downTo 0) {
             val item = items.optJSONObject(i) ?: continue

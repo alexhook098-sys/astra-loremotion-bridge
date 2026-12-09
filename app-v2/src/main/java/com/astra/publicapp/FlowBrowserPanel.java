@@ -194,9 +194,32 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         LinearLayout root = new LinearLayout(host);
         root.setOrientation(LinearLayout.VERTICAL);
 
+        LinearLayout flowTop = new LinearLayout(host);
+        flowTop.setOrientation(LinearLayout.HORIZONTAL);
+        flowTop.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        flowTop.setPadding(18, 10, 18, 10);
+        flowTop.setBackgroundColor(android.graphics.Color.rgb(18, 22, 36));
+        TextView flowHeading = new TextView(host);
+        flowHeading.setText("GOOGLE FLOW");
+        flowHeading.setTextColor(android.graphics.Color.WHITE);
+        flowHeading.setTextSize(14);
+        flowHeading.setTypeface(null, android.graphics.Typeface.BOLD);
+        flowTop.addView(flowHeading, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView returnButton = new TextView(host);
+        returnButton.setText("←  В ЧАТ");
+        returnButton.setTextColor(android.graphics.Color.WHITE);
+        returnButton.setTextSize(14);
+        returnButton.setTypeface(null, android.graphics.Typeface.BOLD);
+        returnButton.setPadding(18, 12, 18, 12);
+        returnButton.setBackgroundColor(android.graphics.Color.rgb(83, 54, 130));
+        returnButton.setClickable(true);
+        returnButton.setFocusable(true);
+        returnButton.setOnClickListener(v -> hideForChat());
+        flowTop.addView(returnButton);
+        root.addView(flowTop);
         status = new TextView(host);
         status.setText("ASTRA Flow: starting...");
-        status.setPadding(24, 18, 24, 18);
+        status.setPadding(24, 10, 24, 10);
         root.addView(status);
 
         webView = new WebView(host);
