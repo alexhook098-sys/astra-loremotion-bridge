@@ -100,7 +100,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setBackgroundColor(ink)
             setPadding(dp(14), dp(8), dp(14), dp(8))
         }
-        root.addView(buildTopBar(), LinearLayout.LayoutParams(-1, dp(54)))
+        root.addView(buildTopBar(), LinearLayout.LayoutParams(-1, dp(46)))
         when (currentTab) {
             "chat" -> root.addView(buildChat(), LinearLayout.LayoutParams(-1, 0, 1f))
             "gallery" -> root.addView(buildGallery(), LinearLayout.LayoutParams(-1, 0, 1f))
@@ -112,17 +112,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun buildTopBar(): View {
-        val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val row = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), 0, dp(2), 0)
+        }
         val brand = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        brand.addView(label("Лира · ASTRA", 17, white, true))
+        brand.addView(label("Лира · ASTRA", 18, white, true))
         brand.addView(label(if (busy) "● думаю…" else "● личный ИИ-ассистент", 10, if (busy) violet else green, false, 1))
         row.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
-        val status = label(if (prefs.getString("api_key", "").isNullOrBlank()) "●  офлайн" else "●  готова", 10,
-            if (prefs.getString("api_key", "").isNullOrBlank()) muted else green, true)
-        row.addView(status)
         return row
     }
 
@@ -130,15 +130,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val outer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val control = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(9), dp(10), dp(9))
-            background = round(surface, 20)
+            setPadding(dp(10), dp(5), dp(8), dp(5))
+            background = round(surface, 18)
         }
         val spacer = View(this)
         control.addView(spacer, LinearLayout.LayoutParams(0, dp(1), 1f))
         control.addView(iconButton("☷") { showHistory() })
         control.addView(iconButton("+") { newChat() })
         control.addView(iconButton("⚙") { showSettings() })
-        outer.addView(control, LinearLayout.LayoutParams(-1, dp(66)))
+        outer.addView(control, LinearLayout.LayoutParams(-1, dp(56)))
 
         val scroll = ScrollView(this).apply {
             isFillViewport = true
@@ -174,23 +174,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(dp(5), dp(10), dp(5), dp(10))
             isEnabled = !busy
         }
-        val plusButton = actionButton("+", false, 48) { showComposerActions(composerRow.getChildAt(0)) }
-        composerRow.addView(plusButton, LinearLayout.LayoutParams(dp(42), dp(44)))
+        val plusButton = actionButton("+", false, 48) { showComposerActions(composerRow.getChildAt(0)) }.apply { textSize = 22f }
+        composerRow.addView(plusButton, LinearLayout.LayoutParams(dp(48), dp(48)))
         composerRow.addView(composer, LinearLayout.LayoutParams(0, -2, 1f).apply {
             leftMargin = dp(7); rightMargin = dp(5)
         })
         composerRow.addView(actionButton("➤", true, 54) { sendChat() }.apply {
             textSize = 21f
-            layoutParams = LinearLayout.LayoutParams(dp(54), dp(50))
+            layoutParams = LinearLayout.LayoutParams(dp(58), dp(54))
         })
         outer.addView(composerRow, LinearLayout.LayoutParams(-1, -2))
 
         val voice = LinearLayout(this).apply {
             gravity = Gravity.CENTER
-            setPadding(0, dp(7), 0, 0)
+            setPadding(0, dp(4), 0, 0)
         }
         voice.addView(chip("🎙 Говорить", true) { startVoiceInput() },
-            LinearLayout.LayoutParams(0, dp(34), 1f).apply { rightMargin = dp(5) })
+            LinearLayout.LayoutParams(0, dp(32), 1f).apply { rightMargin = dp(8) })
         voice.addView(chip(if (speakReplies) "🔊 Озвучивание" else "🔇 Без озвучки") {
             speakReplies = !speakReplies
             Toast.makeText(this@MainActivity, if (speakReplies) "Озвучивание включено" else "Озвучивание выключено", Toast.LENGTH_SHORT).show()
@@ -198,7 +198,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }, LinearLayout.LayoutParams(0, dp(34), 1f).apply { rightMargin = dp(5) })
         voice.addView(chip("■ Стоп") {
             if (::tts.isInitialized) tts.stop()
-        }, LinearLayout.LayoutParams(dp(62), dp(34)))
+        }, LinearLayout.LayoutParams(dp(66), dp(32)).apply { leftMargin = dp(2) })
         outer.addView(voice)
         return outer
     }
