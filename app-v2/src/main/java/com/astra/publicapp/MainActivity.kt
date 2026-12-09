@@ -206,7 +206,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             background = round(surface, 22)
         }
         composer = EditText(this).apply {
-            setTextColor(white)            setHintTextColor(muted)
+            setTextColor(white)
+            setHintTextColor(muted)
             hint = "Напиши Лире что-нибудь…"
             textSize = 15f
             minLines = 1
@@ -405,7 +406,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 flowPromptInput = prompt
                 card.addView(prompt, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
                 card.addView(actionButton("Сохранить промпт", true, 44) {
-                    flowPrompt = prompt.text.toString().trim()                    prefs.edit().putString("flow_prompt", flowPrompt).apply()
+                    flowPrompt = prompt.text.toString().trim()
+                    prefs.edit().putString("flow_prompt", flowPrompt).apply()
                     flowSection = "generation"
                     render()
                 }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(9) })
@@ -495,7 +497,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             card.addView(preview, LinearLayout.LayoutParams(-1, dp(190)).apply { topMargin = dp(7) })
         }
         val widthInput = EditText(this).apply {
-            setTextColor(white); setHintTextColor(muted)
+            setTextColor(white)
+            setHintTextColor(muted)
             hint = "Максимальная ширина, например 1280"
             setText("1280")
             inputType = android.text.InputType.TYPE_CLASS_NUMBER
@@ -548,8 +551,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             var output: java.io.File? = null
             var resultText = ""
             var failure: String? = null
+            var input: java.io.File? = null
             try {
-                val input = java.io.File(cacheDir, "pillow_input_" + System.currentTimeMillis())
+                input = java.io.File(cacheDir, "pillow_input_" + System.currentTimeMillis())
                 contentResolver.openInputStream(uri).use { stream ->
                     if (stream == null) throw Exception("Не удалось прочитать исходное изображение.")
                     input.outputStream().use { out -> stream.copyTo(out) }
@@ -561,10 +565,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val details = JSONObject(response)
                 if (!details.optBoolean("ok")) throw Exception(details.optString("error", "Pillow не смог обработать изображение."))
                 resultText = "Готово: ${details.optInt("width")} × ${details.optInt("height")} px · JPEG"
-                input.delete()
             } catch (e: Exception) {
                 failure = e.message ?: "Неизвестная ошибка обработки."
                 output?.delete()
+            } finally {
+                input?.delete()
             }
             main.post {
                 pillowBusy = false
@@ -711,7 +716,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "video/*"
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-        }        try { startActivityForResult(intent, REQUEST_PICK_VIDEO) }
+        }
+        try { startActivityForResult(intent, REQUEST_PICK_VIDEO) }
         catch (_: Exception) { toast("Не удалось открыть выбор видео.") }
     }
 
@@ -911,6 +917,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun playButtonText(button: TextView, text: String) {
         button.text = text
     }
+
     private fun buildMemory(): View {
         val page = pageColumn()
         page.addView(label("КОНТЕКСТ", 10, violet, true))
@@ -1110,7 +1117,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         dialog.listView?.let { list ->
             list.setBackgroundColor(surface)
             list.setSelector(round(surface2, 12))
-        }    }
+        }
+    }
 
     private fun showSettings() {
         val keyInput = EditText(this).apply {
@@ -1241,7 +1249,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 pillowSourceUri = uri
                 pillowResultFile = null
                 pillowStatus = "Изображение выбрано. Укажи максимальную ширину и нажми «Обработать»."
-                currentTab = "chat"; activeTool = "pillow"; render()
+                currentTab = "chat"
+                activeTool = "pillow"
+                render()
             } ?: toast("Изображение не выбрано.")
             return
         }
