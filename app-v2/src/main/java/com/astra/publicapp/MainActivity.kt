@@ -997,8 +997,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val fps = if (videoExportFps == "24 FPS") 24 else 30
         val portraitHeight = size * 16 / 9
         val filter = when (videoAspectMode) {
-            "9:16 · кадрировать" -> "scale=$size:\${portraitHeight}:force_original_aspect_ratio=increase,crop=$size:\${portraitHeight}"
-            "9:16 · вписать" -> "scale=$size:\${portraitHeight}:force_original_aspect_ratio=decrease,pad=$size:\${portraitHeight}:(ow-iw)/2:(oh-ih)/2:black"
+            "9:16 · кадрировать" -> "scale=$size:${portraitHeight}:force_original_aspect_ratio=increase,crop=$size:${portraitHeight}"
+            "9:16 · вписать" -> "scale=$size:${portraitHeight}:force_original_aspect_ratio=decrease,pad=$size:${portraitHeight}:(ow-iw)/2:(oh-ih)/2:black"
             "1:1 · кадрировать" -> "scale=$size:$size:force_original_aspect_ratio=increase,crop=$size:$size"
             else -> ""
         }
@@ -1018,8 +1018,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val encoderList = encoderProbe.output.orEmpty()
                 val encoder = if (encoderList.contains("libopenh264")) "libopenh264" else "mpeg4"
                 val codecArgs = if (encoder == "libopenh264") "-c:v libopenh264 -b:v ${if (size == 1080) "6M" else "3M"}" else "-c:v mpeg4 -q:v 3"
-                val vf = if (filter.isNotBlank()) " -vf \\"$filter\\" " else " "
-                val command = "-y -ss $startSeconds -i \\"${input.absolutePath}\\" -t $clipDuration$vf-r $fps $codecArgs -c:a aac -b:a 128k -movflags +faststart \\"${output.absolutePath}\\""
+                val vf = if (filter.isNotBlank()) " -vf \"$filter\" " else " "
+                val command = "-y -ss $startSeconds -i \"${input.absolutePath}\" -t $clipDuration$vf-r $fps $codecArgs -c:a aac -b:a 128k -movflags +faststart \"${output.absolutePath}\""
                 com.arthenica.ffmpegkit.FFmpegKit.executeAsync(command) { session ->
                     val success = com.arthenica.ffmpegkit.ReturnCode.isSuccess(session.returnCode) && output.exists() && output.length() > 0L
                     main.post {
