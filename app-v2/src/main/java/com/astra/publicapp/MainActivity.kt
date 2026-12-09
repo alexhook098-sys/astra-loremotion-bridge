@@ -76,6 +76,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var busy = false
     private val REQUEST_PICK_VIDEO = 502
     private val REQUEST_PICK_IMAGE = 503
+    private val REQUEST_PICK_VIDEO_STUDIO = 504
+    private var videoStudioUri: Uri? = null
+    private var videoStudioInfo = "Выбери видео для просмотра и извлечения кадров."
+    private var videoStudioPlayer: VideoView? = null
+    private var videoStudioInfoView: TextView? = null
+    private var videoStudioCaptureButton: TextView? = null
     private var pillowSourceUri: Uri? = null
     private var pillowResultFile: java.io.File? = null
     private var pillowStatus = "Выбери изображение, чтобы начать."
@@ -212,6 +218,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (activeTool == "flow") addFlowPanel(transcript)
         if (activeTool == "perchance") addPerchancePanel(transcript)
         if (activeTool == "pillow") addPillowPanel(transcript)
+        if (activeTool == "video") addVideoStudioPanel(transcript)
         scroll.addView(transcript)
         outer.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         // Preserve the reader's position when a tool control rebuilds the chat.
@@ -836,6 +843,112 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(9) })
     }
 
+    private fun pickVideoForStudio() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "video/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        try { startActivityForResult(intent, REQUEST_PICK_VIDEO_STUDIO) }
+        catch (_: Exception) { toast("Не удалось открыть выбор видео.") }
+    }
+
+    private fun addVideoStudioPanel(parent: LinearLayout) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(15), dp(14), dp(14))
+            background = round(Color.rgb(21, 22, 37), 20)
+        }
+        card.addView(label("▶ VIDEO STUDIO · LOCAL WORKSPACE", 15, white, true))
+        card.addView(label("Просмотр ролика и извлечение отдельных кадров прямо на телефоне.", 12, muted, false, 6))
+        card.addView(actionButton("Выбрать видео", false, 44) { pickVideoForStudio() },
+            LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(10) })
+        videoStudioUri?.let { uri ->
+            val player = VideoView(this)
+            videoStudioPlayer = player
+            val stage = FrameLayout(this).apply {
+                background = round(Color.BLACK, 13)
+                clipToOutline = true
+                addView(player, FrameLayout.LayoutParams(-1, dp(220), Gravity.CENTER))
+            }
+            card.addView(stage, LinearLayout.LayoutParams(-1, dp(220)).apply { topMargin = dp(10) })
+            player.setVideoURI(uri)
+            player.setOnPreparedListener { mp ->
+                mp.isLooping = false
+                player.start()
+                videoStudioInfoView?.text = videoStudioInfo + " · Воспроизведение"
+            }
+            player.setOnErrorListener { _, _, _ ->
+                videoStudioInfoView?.text = "Не удалось воспроизвести этот формат. Можно попробовать извлечь кадр."
+                true
+            }
+            card.addView(actionButton("▶ / Пауза", false, 38) {
+                if (player.isPlaying) player.pause() else player.start()
+            }, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(7) })
+            card.addView(actionButton("Извлечь текущий кадр", true, 44) { extractVideoStudioFrame(uri) },
+                LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(7) })
+        }
+        videoStudioInfoView = label(videoStudioInfo, 12, muted, false, 10)
+        card.addView(videoStudioInfoView!!)
+        card.addView(label("Следующий этап: точная обрезка, экспорт 9:16 и пакетная обработка через FFmpeg.", 11, cyan, false, 8))
+        card.addView(chip("Свернуть Video Studio") { activeTool = ""; render() },
+            LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(12) })
+        parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+    }
+
+    private fun extractVideoStudioFrame(uri: Uri) {
+        val positionUs = ((videoStudioPlayer?.currentPosition ?: 0).coerceAtLeast(0)).toLong() * 1000L
+        toast("Извлекаю кадр…")
+        worker.execute {
+            var output: java.io.File? = null
+            var error: String? = null
+            try {
+                val retriever = MediaMetadataRetriever()
+                try {
+                    retriever.setDataSource(this@MainActivity, uri)
+                    val bitmap = retriever.getFrameAtTime(positionUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                        ?: throw Exception("Кадр в этой позиции недоступен")
+                    val dir = java.io.File(cacheDir, "video_frames").apply { mkdirs() }
+                    output = java.io.File(dir, "ASTRA_frame_\${System.currentTimeMillis()}.jpg")
+                    output!!.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 94, it) }
+                    bitmap.recycle()
+                } finally { retriever.release() }
+            } catch (e: Exception) { error = e.message ?: "ошибка извлечения" }
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                if (output?.exists() == true) {
+                    val frameUri = Uri.fromFile(output)
+                    pillowSourceUri = frameUri
+                    pillowResultFile = null
+                    pillowStatus = "Кадр извлечён из видео. Можно обработать его в Pillow Studio."
+                    videoStudioInfo = "Кадр сохранён во временную папку ASTRA."
+                    toast("Кадр извлечён — открываю Pillow Studio")
+                    activeTool = "pillow"
+                } else {
+                    videoStudioInfo = "Не удалось извлечь кадр: \${error ?: "неизвестная ошибка"}"
+                    toast(videoStudioInfo)
+                }
+                render()
+            }
+        }
+    }
+
+    private fun readVideoStudioInfo(uri: Uri): String {
+        return try {
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(this, uri)
+                val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+                val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+                val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+                val w = if (rotation == 90 || rotation == 270) height else width
+                val h = if (rotation == 90 || rotation == 270) width else height
+                "Видео: \${w}×\${h} · \${duration / 1000}s · \${if (h > w) "вертикальное" else "горизонтальное"}"
+            } finally { retriever.release() }
+        } catch (e: Exception) { "Видео выбрано. Метаданные недоступны: \${e.message ?: "ошибка"}" }
+    }
+
     private fun pickVideoFromPhone() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
@@ -1063,6 +1176,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         page.addView(toolTile("PixVerse", "Видео и анимация") { toast("Панель PixVerse добавим после подключения исполнителя.") })
         page.addView(toolTile("Perchance", "Генерация изображений") { currentTab = "chat"; activeTool = "perchance"; render() })
         page.addView(toolTile("Pillow Studio", "Изображения · размер · миниатюры") { currentTab = "chat"; activeTool = "pillow"; render() })
+        page.addView(toolTile("Video Studio", "Просмотр · кадры · подготовка видео") { currentTab = "chat"; activeTool = "video"; render() })
         page.addView(toolTile("LIRA Motion Studio", "GIF · VIDEO · MOTION") { toast("Откроем LIRA Motion Studio отдельной встроенной панелью.") })
         return page
     }
@@ -1364,6 +1478,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Deprecated("Deprecated in Android")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_PICK_VIDEO_STUDIO && resultCode == RESULT_OK) {
+            data?.data?.let { uri ->
+                try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+                videoStudioUri = uri
+                videoStudioInfo = readVideoStudioInfo(uri)
+                currentTab = "chat"
+                activeTool = "video"
+                render()
+            } ?: toast("Видео не выбрано.")
+            return
+        }
         if (requestCode == REQUEST_PICK_VIDEO && resultCode == RESULT_OK) {
             data?.data?.let { addImportedVideo(it) } ?: toast("Видео не выбрано.")
             return
