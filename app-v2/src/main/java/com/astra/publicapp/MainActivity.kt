@@ -440,7 +440,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         clipToPadding = false
                         overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
                         setVerticalScrollBarEnabled(true)
-                        addView(videoList, ScrollView.LayoutParams(-1, -2))
+                        addView(videoList, FrameLayout.LayoutParams(-1, -2))
                         setOnTouchListener { view, event ->
                             when (event.actionMasked) {
                                 android.view.MotionEvent.ACTION_DOWN,
@@ -501,7 +501,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             clipToPadding = false
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
             setVerticalScrollBarEnabled(false)
-            addView(page, ScrollView.LayoutParams(-1, -2))
+            addView(page, FrameLayout.LayoutParams(-1, -2))
         }
     }
 
