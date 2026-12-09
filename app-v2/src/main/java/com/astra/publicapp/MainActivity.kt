@@ -1014,12 +1014,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     input.outputStream().use { target -> source.copyTo(target) }
                 }
                 val output = java.io.File(workDir, "ASTRA_export_${System.currentTimeMillis()}.mp4")
-                val encoderProbe = com.arthenica.ffmpegkit.FFmpegKit.execute("-hide_banner -encoders")
-                val encoderList = encoderProbe.output.orEmpty()
-                val encoder = if (encoderList.contains("libopenh264")) "libopenh264" else "mpeg4"
-                val codecArgs = if (encoder == "libopenh264") "-c:v libopenh264 -b:v ${if (size == 1080) "6M" else "3M"}" else "-c:v mpeg4 -q:v 3"
+                // Avoid a separate synchronous FFmpeg encoder-probe session. The packaged full
+                // FFmpeg build includes the built-in MPEG-4 encoder; one async session is enough.
+                // Optional audio mapping keeps silent source videos exportable.
                 val vf = if (filter.isNotBlank()) " -vf \"$filter\" " else " "
-                val command = "-y -ss $startSeconds -i \"${input.absolutePath}\" -t $clipDuration$vf-r $fps $codecArgs -c:a aac -b:a 128k -movflags +faststart \"${output.absolutePath}\""
+                val command = "-hide_banner -y -ss $startSeconds -i \"${input.absolutePath}\" -t $clipDuration -map 0:v:0 -map 0:a? $vf-r $fps -c:v mpeg4 -q:v 3 -pix_fmt yuv420p -c:a aac -b:a 128k -movflags +faststart \"${output.absolutePath}\""
                 com.arthenica.ffmpegkit.FFmpegKit.executeAsync(command) { session ->
                     val success = com.arthenica.ffmpegkit.ReturnCode.isSuccess(session.returnCode) && output.exists() && output.length() > 0L
                     main.post {
