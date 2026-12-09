@@ -1,4 +1,4 @@
-from PIL import Image, ImageOps, ImageEnhance, ImageFilter, ImageDraw
+from PIL import Image, ImageOps, ImageEnhance, ImageFilter, ImageDraw, ImageStat
 import json
 import os
 
@@ -52,7 +52,7 @@ def _apply_filter(image, name):
 def _auto_enhance(image):
     """Gentle adaptive enhancement; preserves natural color and avoids aggressive clipping."""
     image = ImageOps.autocontrast(image, cutoff=0.6)
-    mean = sum(image.convert("L").resize((1, 1)).getpixel((0, 0)) for _ in range(1))
+    mean = ImageStat.Stat(image.convert("L")).mean[0]
     if mean < 92:
         image = ImageEnhance.Brightness(image).enhance(1.08)
     elif mean > 178:
