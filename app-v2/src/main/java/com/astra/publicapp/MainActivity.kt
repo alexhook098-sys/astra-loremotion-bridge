@@ -144,7 +144,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        brand.addView(label("Лира · ASTRA", 18, white, true))
+        brand.addView(label("Лира · АСТРА", 18, white, true))
         brand.addView(label(if (busy) "● думаю…" else "● личный ИИ-ассистент", 10, if (busy) violet else green, false, 1))
         row.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
         return row
@@ -161,7 +161,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        brand.addView(label("Лира · ASTRA", 17, white, true))
+        brand.addView(label("Лира · АСТРА", 17, white, true))
         brand.addView(label(if (busy) "● думаю…" else "● личный ИИ-ассистент", 10, if (busy) violet else green, false, 1))
         control.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
         control.addView(iconButton("☷") { showHistory() })
@@ -175,7 +175,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(dp(2), dp(12), dp(2), dp(12))
         }
         transcript = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        if (history.isEmpty()) { history.add(JSONObject().put("role", "assistant").put("content", "Привет! Я ASTRA. 💜 Давай создавать вместе. Можешь просто рассказать, что задумала, или попросить открыть инструмент — я покажу его прямо здесь.")); saveHistory() }
+        if (history.isEmpty()) { history.add(JSONObject().put("role", "assistant").put("content", "Привет! Я АСТРА. 💜 Давай создавать вместе. Можешь просто рассказать, что задумала, или попросить открыть инструмент — я покажу его прямо здесь.")); saveHistory() }
         history.forEach { msg ->
             val role = msg.optString("role")
             val content = msg.optString("content")
