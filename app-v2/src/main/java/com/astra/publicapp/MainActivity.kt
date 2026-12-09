@@ -609,11 +609,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(0, dp(2), 0, dp(8))
         }
         val rewind = actionButton("−10 сек", false, 48) { video.seekTo((video.currentPosition - 10000).coerceAtLeast(0)) }
-        val play = actionButton("Ⅱ  Пауза", true, 52) {
+        lateinit var play: TextView
+        play = actionButton("Ⅱ  Пауза", true, 52) {
             if (video.isPlaying) { video.pause(); playButtonText(play, "▶  Продолжить") }
             else { video.start(); playButtonText(play, "Ⅱ  Пауза") }
         }
-        val forward = actionButton("+10 сек", false, 48) { video.seekTo((video.currentPosition + 10000).coerceAtMost(video.duration)) }
+        val forward = actionButton("+10 сек", false, 48) { if (video.duration > 0) video.seekTo((video.currentPosition + 10000).coerceAtMost(video.duration)) else video.seekTo(video.currentPosition + 10000) }
         controls.addView(rewind, LinearLayout.LayoutParams(0, dp(48), 1f).apply { rightMargin = dp(6) })
         controls.addView(play, LinearLayout.LayoutParams(0, dp(52), 1.25f).apply { rightMargin = dp(6) })
         controls.addView(forward, LinearLayout.LayoutParams(0, dp(48), 1f))
