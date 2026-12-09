@@ -306,7 +306,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             background = round(Color.rgb(21, 22, 37), 20)
         }
         card.addView(label("✧  PERCHANCE", 15, white, true))
-        card.addView(label("Генерация изображений в скрытой браузерной сессии.", 12, muted, false, 8))
+        card.addView(label("Сначала открой сайт и войди в свой аккаунт. После входа вернись сюда для генерации.", 12, muted, false, 8))
+        card.addView(actionButton("Открыть Perchance и войти", false, 44) {
+            openGeneratorWebsite("https://perchance.org/aigen-rus-edit", "Perchance", "")
+        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(10) })
         val prompt = EditText(this).apply {
             setTextColor(white); setHintTextColor(muted)
             hint = "Опиши изображение…"; minLines = 3; maxLines = 6
@@ -316,7 +319,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         card.addView(actionButton("Создать изображение", true, 46) {
             val value = prompt.text.toString().trim()
             if (value.isBlank()) toast("Сначала введи описание изображения.")
-            else { ensurePerchancePanel(value); toast("Передаю запрос Perchance…") }
+            else {
+                prefs.edit().putString("perchance_prompt", value).apply()
+                openGeneratorWebsite("https://perchance.org/aigen-rus-edit", "Perchance", value)
+            }
         }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(9) })
         card.addView(chip("Свернуть инструмент") { activeTool = ""; render() },
             LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(10) })
@@ -345,6 +351,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         when (flowSection) {
             "prompt" -> {
                 card.addView(label("Соберём сильный запрос", 17, white, true, 15))
+                card.addView(actionButton("Открыть Google Flow и войти", false, 44) {
+                    openGeneratorWebsite("https://flow.google.com/?pli=1", "Google Flow", flowPrompt)
+                }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
                 val prompt = EditText(this).apply {
                     setText(flowPrompt)
                     setTextColor(white); setHintTextColor(muted)
@@ -392,16 +401,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(13) })
     }
 
+    private fun openGeneratorWebsite(url: String, title: String, prompt: String) {
+        val intent = Intent(this, BrowserEngineActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            putExtra("url", url)
+            putExtra("title", title)
+            putExtra("prompt", prompt)
+        }
+        startActivity(intent)
+    }
+
     private fun openFlowBrowser() {
         flowPrompt = flowPromptInput?.text?.toString()?.trim().orEmpty().ifBlank { flowPrompt }
         prefs.edit().putString("flow_prompt", flowPrompt).apply()
-        val intent = Intent(this, BrowserEngineActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-            putExtra("url", "https://flow.google.com/?pli=1")
-            putExtra("title", "Google Flow")
-            putExtra("prompt", flowPrompt)
-        }
-        startActivity(intent)
+        openGeneratorWebsite("https://flow.google.com/?pli=1", "Google Flow", flowPrompt)
     }
 
     private fun buildGallery(): View {
