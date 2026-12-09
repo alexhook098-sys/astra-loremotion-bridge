@@ -783,7 +783,13 @@ public final class PerchanceBrowserPanel extends LinearLayout {
                 + " · ошибки " + failedCount.get();
     }
 
-    public void minimizePerchance() { if (embedded) setVisibility(View.GONE); else host.runOnUiThread(() -> host.moveTaskToBack(true)); }
+    public void minimizePerchance() {
+        if (embedded) {
+            setVisibility(View.GONE);
+            android.view.View parent = (android.view.View) getParent();
+            if (parent != null) { parent.setAlpha(0.01f); parent.setClickable(false); }
+        } else host.runOnUiThread(() -> host.moveTaskToBack(true));
+    }
     public void onHostPause() { if (webView != null) webView.onPause(); }
     public void onHostResume() { if (webView != null) webView.onResume(); }
     public void dispose() {
