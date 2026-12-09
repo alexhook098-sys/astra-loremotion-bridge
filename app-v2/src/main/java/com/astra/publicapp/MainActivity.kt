@@ -1013,25 +1013,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (source == null) throw Exception("Не удалось открыть исходное видео")
                     input.outputStream().use { target -> source.copyTo(target) }
                 }
-                val output = java.io.File(workDir, "ASTRA_export_\${System.currentTimeMillis()}.mp4")
+                val output = java.io.File(workDir, "ASTRA_export_${System.currentTimeMillis()}.mp4")
                 val encoderProbe = com.arthenica.ffmpegkit.FFmpegKit.execute("-hide_banner -encoders")
                 val encoderList = encoderProbe.output.orEmpty()
                 val encoder = if (encoderList.contains("libopenh264")) "libopenh264" else "mpeg4"
-                val codecArgs = if (encoder == "libopenh264") "-c:v libopenh264 -b:v \${if (size == 1080) "6M" else "3M"}" else "-c:v mpeg4 -q:v 3"
+                val codecArgs = if (encoder == "libopenh264") "-c:v libopenh264 -b:v ${if (size == 1080) "6M" else "3M"}" else "-c:v mpeg4 -q:v 3"
                 val vf = if (filter.isNotBlank()) " -vf \\"$filter\\" " else " "
-                val command = "-y -ss $startSeconds -i \\"\${input.absolutePath}\\" -t $clipDuration$vf-r $fps $codecArgs -c:a aac -b:a 128k -movflags +faststart \\"\${output.absolutePath}\\""
+                val command = "-y -ss $startSeconds -i \\"${input.absolutePath}\\" -t $clipDuration$vf-r $fps $codecArgs -c:a aac -b:a 128k -movflags +faststart \\"${output.absolutePath}\\""
                 com.arthenica.ffmpegkit.FFmpegKit.executeAsync(command) { session ->
                     val success = com.arthenica.ffmpegkit.ReturnCode.isSuccess(session.returnCode) && output.exists() && output.length() > 0L
                     main.post {
                         if (isFinishing || isDestroyed) return@post
                         videoExportBusy = false
                         if (success) {
-                            videoExportStatus = "Готово: \${output.length() / 1024} КБ · $size · $fps FPS"
+                            videoExportStatus = "Готово: ${output.length() / 1024} КБ · $size · $fps FPS"
                             videoExportStatusView?.text = videoExportStatus
                             toast("Видео обработано. Сохраняю в Movies/ASTRA")
                             saveMediaCopy(Uri.fromFile(output), "video")
                         } else {
-                            videoExportStatus = "Ошибка FFmpeg: \${session.failStackTrace ?: session.output.orEmpty().takeLast(500)}"
+                            videoExportStatus = "Ошибка FFmpeg: ${session.failStackTrace ?: session.output.orEmpty().takeLast(500)}"
                             videoExportStatusView?.text = videoExportStatus
                             toast("Не удалось обработать видео. Подробности в статусе Video Studio.")
                         }
@@ -1041,7 +1041,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } catch (e: Exception) {
                 main.post {
                     videoExportBusy = false
-                    videoExportStatus = "Ошибка подготовки: \${e.message ?: "неизвестная ошибка"}"
+                    videoExportStatus = "Ошибка подготовки: ${e.message ?: "неизвестная ошибка"}"
                     videoExportStatusView?.text = videoExportStatus
                     toast("Не удалось подготовить видео.")
                     render()
