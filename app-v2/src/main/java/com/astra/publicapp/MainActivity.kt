@@ -907,8 +907,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun extractVideoStudioFrame(uri: Uri) {
-        val positionUs = ((videoStudioPlayer?.currentPosition ?: 0).coerceAtLeast(0)).toLong() * 1000L
-        toast("Извлекаю кадр…")
+        // Read the playhead synchronously on the UI thread before dispatching work.
+        val positionMs = (videoStudioPlayer?.currentPosition ?: 0).coerceAtLeast(0)
+        val positionUs = positionMs.toLong() * 1000L
+        toast("Извлекаю кадр на позиции ${positionMs / 1000.0} с…")
         worker.execute {
             var output: java.io.File? = null
             var error: String? = null
@@ -916,22 +918,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val retriever = MediaMetadataRetriever()
                 try {
                     retriever.setDataSource(this@MainActivity, uri)
-                    val bitmap = retriever.getFrameAtTime(positionUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                        ?: throw Exception("Кадр в этой позиции недоступен")
-                    val dir = java.io.File(cacheDir, "video_frames").apply { mkdirs() }
+                    // CLOSEST_SYNC can jump back to the first keyframe; CLOSEST targets the paused timestamp.
+                    val bitmap = retriever.getFrameAtTime(positionUs, MediaMetadataRetriever.OPTION_CLOSEST)
+                        ?: throw Exception("Кадр на позиции ${positionMs} мс недоступен")
+                    // Keep the source in filesDir: cacheDir may be reclaimed while Pillow Studio is open.
+                    val dir = java.io.File(filesDir, "video_frames").apply { mkdirs() }
                     output = java.io.File(dir, "ASTRA_frame_${System.currentTimeMillis()}.jpg")
-                    output!!.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 94, it) }
+                    output!!.outputStream().use {
+                        if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 96, it)) throw Exception("Не удалось записать JPEG кадр")
+                    }
                     bitmap.recycle()
                 } finally { retriever.release() }
             } catch (e: Exception) { error = e.message ?: "ошибка извлечения" }
             main.post {
                 if (isFinishing || isDestroyed) return@post
-                if (output?.exists() == true) {
-                    val frameUri = Uri.fromFile(output)
-                    pillowSourceUri = frameUri
+                if (output?.exists() == true && output!!.length() > 0L) {
+                    pillowSourceUri = Uri.fromFile(output)
                     pillowResultFile = null
-                    pillowStatus = "Кадр извлечён из видео. Можно обработать его в Pillow Studio."
-                    videoStudioInfo = "Кадр сохранён во временную папку ASTRA."
+                    pillowStatus = "Кадр из видео на ${positionMs / 1000.0} с. Исходник сохранён в рабочей папке ASTRA."
+                    videoStudioInfo = "Извлечён кадр на позиции ${positionMs / 1000.0} с."
                     toast("Кадр извлечён — открываю Pillow Studio")
                     activeTool = "pillow"
                 } else {
