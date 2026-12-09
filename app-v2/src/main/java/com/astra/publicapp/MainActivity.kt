@@ -100,7 +100,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setBackgroundColor(ink)
             setPadding(dp(14), dp(8), dp(14), dp(8))
         }
-        root.addView(buildTopBar(), LinearLayout.LayoutParams(-1, dp(46)))
+        if (currentTab != "chat") root.addView(buildTopBar(), LinearLayout.LayoutParams(-1, dp(46)))
         when (currentTab) {
             "chat" -> root.addView(buildChat(), LinearLayout.LayoutParams(-1, 0, 1f))
             "gallery" -> root.addView(buildGallery(), LinearLayout.LayoutParams(-1, 0, 1f))
@@ -130,15 +130,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val outer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val control = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), dp(5), dp(8), dp(5))
-            background = round(surface, 18)
+            setPadding(dp(13), dp(6), dp(8), dp(6))
+            background = round(surface, 19)
         }
-        val spacer = View(this)
-        control.addView(spacer, LinearLayout.LayoutParams(0, dp(1), 1f))
+        val brand = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        brand.addView(label("Лира · ASTRA", 17, white, true))
+        brand.addView(label(if (busy) "● думаю…" else "● личный ИИ-ассистент", 10, if (busy) violet else green, false, 1))
+        control.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
         control.addView(iconButton("☷") { showHistory() })
         control.addView(iconButton("+") { newChat() })
         control.addView(iconButton("⚙") { showSettings() })
-        outer.addView(control, LinearLayout.LayoutParams(-1, dp(56)))
+        outer.addView(control, LinearLayout.LayoutParams(-1, dp(58)))
 
         val scroll = ScrollView(this).apply {
             isFillViewport = true
@@ -175,13 +180,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             isEnabled = !busy
         }
         val plusButton = actionButton("+", false, 48) { showComposerActions(composerRow.getChildAt(0)) }.apply { textSize = 22f }
-        composerRow.addView(plusButton, LinearLayout.LayoutParams(dp(48), dp(48)))
+        composerRow.addView(plusButton, LinearLayout.LayoutParams(dp(52), dp(52)))
         composerRow.addView(composer, LinearLayout.LayoutParams(0, -2, 1f).apply {
             leftMargin = dp(7); rightMargin = dp(5)
         })
         composerRow.addView(actionButton("➤", true, 54) { sendChat() }.apply {
             textSize = 21f
-            layoutParams = LinearLayout.LayoutParams(dp(58), dp(54))
+            layoutParams = LinearLayout.LayoutParams(dp(60), dp(56))
         })
         outer.addView(composerRow, LinearLayout.LayoutParams(-1, -2))
 
@@ -190,16 +195,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(0, dp(4), 0, 0)
         }
         voice.addView(chip("🎙 Говорить", true) { startVoiceInput() },
-            LinearLayout.LayoutParams(0, dp(32), 1f).apply { rightMargin = dp(8) })
+            LinearLayout.LayoutParams(0, dp(32), 1f).apply { rightMargin = dp(5) })
         voice.addView(chip(if (speakReplies) "🔊 Озвучивание" else "🔇 Без озвучки") {
             speakReplies = !speakReplies
             Toast.makeText(this@MainActivity, if (speakReplies) "Озвучивание включено" else "Озвучивание выключено", Toast.LENGTH_SHORT).show()
             render()
-        }, LinearLayout.LayoutParams(0, dp(34), 1f).apply { rightMargin = dp(5) })
+        }, LinearLayout.LayoutParams(0, dp(32), 1f).apply { rightMargin = dp(5) })
         voice.addView(chip("■ Стоп") {
             if (::tts.isInitialized) tts.stop()
-        }, LinearLayout.LayoutParams(dp(66), dp(32)).apply { leftMargin = dp(2) })
-        outer.addView(voice)
+        }, LinearLayout.LayoutParams(0, dp(32), 0.72f))
+        outer.addView(voice, LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(1) })
         return outer
     }
 
