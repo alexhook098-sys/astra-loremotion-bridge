@@ -263,7 +263,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (flowPanel == null) {
             flowPanel = FlowBrowserPanel(this, prompt, generatorListener)
             workerHost.addView(flowPanel, FrameLayout.LayoutParams(-1, -1))
-        } else if (prompt.isNotBlank()) flowPanel?.submitPrompt(prompt)
+        }
         flowPanel?.onHostResume()
     }
 
@@ -370,9 +370,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     openFlowBrowser()
                 }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(9) })
                 card.addView(actionButton("Создать видео", true, 46) {
-                    val note = "Мини-панель Flow готова, но исполнитель Google Flow пока не подключён. Я не запускаю фиктивную генерацию. Следующий этап — реальный коннектор и получение видео обратно в ASTRA."
-                    history.add(JSONObject().put("role", "assistant").put("content", note)); saveHistory()
-                    addAssistantBubble(note)
+                    flowPrompt = flowPromptInput?.text?.toString()?.trim().orEmpty().ifBlank { flowPrompt }
+                    prefs.edit().putString("flow_prompt", flowPrompt).apply()
+                    if (flowPrompt.isBlank()) toast("Сначала введи промпт.")
+                    else {
+                        ensureFlowPanel()
+                        flowPanel?.submitPrompt(flowPrompt)
+                        toast("Передаю запрос Google Flow…")
+                    }
                 }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
             }
             else -> {
