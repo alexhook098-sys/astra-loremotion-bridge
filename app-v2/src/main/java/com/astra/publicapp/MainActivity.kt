@@ -486,16 +486,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             contentDescription = if (type == "video") "Кадр видео Flow" else "Изображение Perchance"
         }
         var bitmap: Bitmap? = null
+        var mediaWidth = 16
+        var mediaHeight = 9
         try {
             if (type == "video") {
                 val retriever = MediaMetadataRetriever()
                 try {
                     retriever.setDataSource(this@MainActivity, uri)
+                    mediaWidth = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 16
+                    mediaHeight = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 9
+                    val rotation = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: 0
+                    if (rotation == 90 || rotation == 270) {
+                        val swap = mediaWidth; mediaWidth = mediaHeight; mediaHeight = swap
+                    }
                     bitmap = retriever.getFrameAtTime(500_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                        ?: retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
                 } finally { retriever.release() }
             } else {
                 @Suppress("DEPRECATION")
                 bitmap = android.provider.MediaStore.Images.Media.getBitmap(contentResolver, uri)
+                bitmap?.let { mediaWidth = it.width; mediaHeight = it.height }
             }
         } catch (_: Exception) { }
         if (bitmap != null) thumb.setImageBitmap(bitmap)
@@ -504,6 +514,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             thumb.setImageResource(android.R.drawable.ic_media_play)
             thumb.scaleType = ImageView.ScaleType.CENTER
         }
+        // Keep the source aspect ratio visible: portrait clips are no longer forced into a landscape frame.
+        thumb.scaleType = if (type == "video") ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
         preview.addView(thumb, FrameLayout.LayoutParams(-1, -1))
         if (type == "video") {
             val play = TextView(this).apply {
@@ -515,7 +527,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             preview.addView(play, FrameLayout.LayoutParams(dp(54), dp(54), Gravity.CENTER))
         }
-        card.addView(preview, LinearLayout.LayoutParams(-1, if (compact) dp(150) else dp(190)))
+        val availableWidth = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt() - dp(58)
+        val maxPreviewHeight = dp(if (compact) 330 else 390)
+        val safeWidth = availableWidth.coerceAtLeast(dp(160))
+        val ratio = (mediaWidth.toFloat() / mediaHeight.coerceAtLeast(1)).coerceIn(0.35f, 2.4f)
+        val previewHeight: Int
+        val previewWidth: Int
+        if (ratio < 1f) {
+            previewHeight = minOf(maxPreviewHeight, (safeWidth / ratio).toInt())
+            previewWidth = minOf(safeWidth, (previewHeight * ratio).toInt())
+        } else {
+            previewWidth = safeWidth
+            previewHeight = minOf(maxPreviewHeight, (safeWidth / ratio).toInt())
+        }
+        val previewParams = LinearLayout.LayoutParams(previewWidth, previewHeight).apply {
+            gravity = Gravity.CENTER
+        }
+        card.addView(preview, previewParams)
         val date = if (created > 0) java.text.DateFormat.getDateTimeInstance().format(java.util.Date(created)) else "Сохранено в ASTRA"
         card.addView(label(if (type == "video") "▶  Видео Google Flow" else "▧  Изображение Perchance", 14, white, true, 5))
         card.addView(label("$date  ·  Нажми, чтобы открыть", 11, muted, false, 2))
@@ -537,7 +565,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val dialog = AlertDialog.Builder(this).setView(video).setPositiveButton("Закрыть", null).create()
         dialog.setOnDismissListener { video.stopPlayback() }
         dialog.show()
-        dialog.window?.setLayout(-1, dp(300))
+        val viewerHeight = (resources.displayMetrics.heightPixels * 0.72f).toInt().coerceAtLeast(dp(320))
+        dialog.window?.setLayout(-1, viewerHeight)
         video.start()
     }
 
