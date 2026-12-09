@@ -174,7 +174,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(dp(5), dp(10), dp(5), dp(10))
             isEnabled = !busy
         }
-        composerRow.addView(actionButton("+", false, 48) { showComposerActions(it) }, LinearLayout.LayoutParams(dp(42), dp(44)))
+        val plusButton = actionButton("+", false, 48) { showComposerActions(composerRow.getChildAt(0)) }
+        composerRow.addView(plusButton, LinearLayout.LayoutParams(dp(42), dp(44)))
         composerRow.addView(composer, LinearLayout.LayoutParams(0, -2, 1f).apply {
             leftMargin = dp(7); rightMargin = dp(5)
         })
