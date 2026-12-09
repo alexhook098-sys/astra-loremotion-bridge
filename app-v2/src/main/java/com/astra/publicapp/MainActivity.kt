@@ -332,7 +332,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         prefs.edit().putString("flow_prompt", flowPrompt).apply()
         val intent = Intent(this, BrowserEngineActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-            putExtra("url", "https://flow.google.com/")
+            putExtra("url", "https://flow.google.com/?pli=1")
             putExtra("title", "Google Flow")
             putExtra("prompt", flowPrompt)
         }
@@ -386,8 +386,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 background = if (selected) round(Color.rgb(48, 35, 77), 16) else null
                 setOnClickListener { currentTab = key; render() }
             }
-            item.addView(label(glyph, 19, if (selected) violet else muted, true))
-            item.addView(label(title, 10, if (selected) white else muted, selected, 2))
+            item.addView(label(glyph, 19, if (selected) violet else muted, true).apply {
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(-1, dp(27))
+            })
+            item.addView(label(title, 10, if (selected) white else muted, selected, 2).apply {
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(-1, dp(20))
+            })
             bar.addView(item, LinearLayout.LayoutParams(0, -1, 1f))
         }
         return bar
