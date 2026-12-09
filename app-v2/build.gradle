@@ -12,7 +12,9 @@ android {
         targetSdk 35
         versionCode 13
         versionName '2.0.0-alpha13'
-        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
+        // FFmpegKit's maintained Android AAR currently ships 64-bit ARM and x86_64 only.
+        // ASTRA targets modern 64-bit Android phones; the emulator ABI is not packaged in release APK.
+        ndk { abiFilters 'arm64-v8a' }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -34,4 +36,6 @@ dependencies {
     implementation 'androidx.core:core-ktx:1.15.0'
     implementation 'androidx.webkit:webkit:1.18.0'
     implementation 'org.opencv:opencv:4.10.0'
+    // LGPL build: keep ASTRA distributable without inheriting GPL obligations.
+    implementation 'dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.7'
 }
