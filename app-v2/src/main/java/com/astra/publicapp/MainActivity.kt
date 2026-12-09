@@ -44,6 +44,8 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import java.util.concurrent.Executors
+import com.chaquo.python.Python
+import com.chaquo.python.android.AndroidPlatform
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val ink = Color.rgb(9, 11, 19)
@@ -72,6 +74,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var selectedModel = "openai/gpt-4o-mini"
     private var busy = false
     private val REQUEST_PICK_VIDEO = 502
+    private val REQUEST_PICK_IMAGE = 503
+    private var pillowSourceUri: Uri? = null
+    private var pillowResultFile: java.io.File? = null
+    private var pillowStatus = "Выбери изображение, чтобы начать."
+    private var pillowBusy = false
     private lateinit var workerHost: FrameLayout
     private var flowPanel: FlowBrowserPanel? = null
     private var visibleRoot: View? = null
@@ -85,6 +92,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         selectedModel = prefs.getString("model", selectedModel) ?: selectedModel
         loadHistory()
         workerHost = FrameLayout(this).apply { alpha = 0f; isClickable = false; isFocusable = false }
+        if (!Python.isStarted()) Python.start(AndroidPlatform(this))
         tts = TextToSpeech(this, this)
         render()
     }
@@ -186,6 +194,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         if (activeTool == "flow") addFlowPanel(transcript)
         if (activeTool == "perchance") addPerchancePanel(transcript)
+        if (activeTool == "pillow") addPillowPanel(transcript)
         scroll.addView(transcript)
         outer.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         // Every chat refresh should keep the newest message and tool panel in view.
@@ -197,8 +206,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             background = round(surface, 22)
         }
         composer = EditText(this).apply {
-            setTextColor(white)
-            setHintTextColor(muted)
+            setTextColor(white)            setHintTextColor(muted)
             hint = "Напиши Лире что-нибудь…"
             textSize = 15f
             minLines = 1
@@ -397,8 +405,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 flowPromptInput = prompt
                 card.addView(prompt, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
                 card.addView(actionButton("Сохранить промпт", true, 44) {
-                    flowPrompt = prompt.text.toString().trim()
-                    prefs.edit().putString("flow_prompt", flowPrompt).apply()
+                    flowPrompt = prompt.text.toString().trim()                    prefs.edit().putString("flow_prompt", flowPrompt).apply()
                     flowSection = "generation"
                     render()
                 }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(9) })
@@ -465,6 +472,113 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         card.addView(chip("Свернуть инструмент") { activeTool = ""; render() },
             LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(10) })
         parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(13) })
+    }
+
+
+    private fun addPillowPanel(parent: LinearLayout) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(15), dp(14), dp(14))
+            background = round(Color.rgb(21, 22, 37), 20)
+        }
+        card.addView(label("✦  PILLOW STUDIO", 15, white, true))
+        card.addView(label("Локальная обработка изображений на устройстве. Файлы не отправляются в интернет.", 12, muted, false, 7))
+        card.addView(actionButton("Выбрать изображение", false, 44) { pickImageForPillow() },
+            LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(12) })
+        pillowSourceUri?.let { source ->
+            card.addView(label("Исходное изображение выбрано", 12, green, true, 10))
+            val preview = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setImageURI(source)
+                background = round(Color.rgb(8, 10, 17), 12)
+            }
+            card.addView(preview, LinearLayout.LayoutParams(-1, dp(190)).apply { topMargin = dp(7) })
+        }
+        val widthInput = EditText(this).apply {
+            setTextColor(white); setHintTextColor(muted)
+            hint = "Максимальная ширина, например 1280"
+            setText("1280")
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = round(surface2, 12)
+        }
+        card.addView(label("Размер по ширине (пропорции сохраняются)", 11, muted, true, 12))
+        card.addView(widthInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(5) })
+        card.addView(actionButton(if (pillowBusy) "Обрабатываю…" else "Обработать через Pillow", true, 46) {
+            val uri = pillowSourceUri
+            val maxWidth = widthInput.text.toString().toIntOrNull()
+            if (uri == null) toast("Сначала выбери изображение.")
+            else if (maxWidth == null || maxWidth !in 64..8192) toast("Ширина должна быть от 64 до 8192 пикселей.")
+            else runPillowResize(uri, maxWidth)
+        }.apply { isEnabled = !pillowBusy }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(10) })
+        card.addView(label(pillowStatus, 12, if (pillowBusy) cyan else muted, false, 10))
+        pillowResultFile?.takeIf { it.exists() }?.let { file ->
+            card.addView(label("Результат Pillow", 13, green, true, 12))
+            val resultPreview = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setImageURI(Uri.fromFile(file))
+                background = round(Color.rgb(8, 10, 17), 12)
+            }
+            card.addView(resultPreview, LinearLayout.LayoutParams(-1, dp(190)).apply { topMargin = dp(6) })
+            card.addView(actionButton("Сохранить в Pictures/ASTRA", false, 42) {
+                saveMediaCopy(Uri.fromFile(file), "image")
+            }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
+        }
+        card.addView(chip("Свернуть инструмент") { activeTool = ""; render() },
+            LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(12) })
+        parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(13) })
+    }
+
+    private fun pickImageForPillow() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        }
+        try { startActivityForResult(intent, REQUEST_PICK_IMAGE) }
+        catch (_: Exception) { toast("Не удалось открыть выбор изображения.") }
+    }
+
+    private fun runPillowResize(uri: Uri, maxWidth: Int) {
+        if (pillowBusy) return
+        pillowBusy = true
+        pillowStatus = "Подготовка изображения…"
+        render()
+        worker.execute {
+            var output: java.io.File? = null
+            var resultText = ""
+            var failure: String? = null
+            try {
+                val input = java.io.File(cacheDir, "pillow_input_" + System.currentTimeMillis())
+                contentResolver.openInputStream(uri).use { stream ->
+                    if (stream == null) throw Exception("Не удалось прочитать исходное изображение.")
+                    input.outputStream().use { out -> stream.copyTo(out) }
+                }
+                val directory = java.io.File(filesDir, "pillow-studio").apply { mkdirs() }
+                output = java.io.File(directory, "ASTRA_Pillow_" + System.currentTimeMillis() + ".jpg")
+                val module = Python.getInstance().getModule("pillow_tools")
+                val response = module.callAttr("resize_image", input.absolutePath, output.absolutePath, maxWidth).toString()
+                val details = JSONObject(response)
+                if (!details.optBoolean("ok")) throw Exception(details.optString("error", "Pillow не смог обработать изображение."))
+                resultText = "Готово: ${details.optInt("width")} × ${details.optInt("height")} px · JPEG"
+                input.delete()
+            } catch (e: Exception) {
+                failure = e.message ?: "Неизвестная ошибка обработки."
+                output?.delete()
+            }
+            main.post {
+                pillowBusy = false
+                if (failure == null && output != null && output.exists()) {
+                    pillowResultFile = output
+                    pillowStatus = resultText
+                    toast("Pillow Studio: изображение обработано.")
+                } else {
+                    pillowStatus = "Ошибка: ${failure ?: "не удалось создать результат"}"
+                    toast(pillowStatus)
+                }
+                if (!isFinishing && !isDestroyed) render()
+            }
+        }
     }
 
     private fun openGeneratorWebsite(url: String, title: String, prompt: String) {
@@ -597,8 +711,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "video/*"
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-        }
-        try { startActivityForResult(intent, REQUEST_PICK_VIDEO) }
+        }        try { startActivityForResult(intent, REQUEST_PICK_VIDEO) }
         catch (_: Exception) { toast("Не удалось открыть выбор видео.") }
     }
 
@@ -798,7 +911,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun playButtonText(button: TextView, text: String) {
         button.text = text
     }
-
     private fun buildMemory(): View {
         val page = pageColumn()
         page.addView(label("КОНТЕКСТ", 10, violet, true))
@@ -818,6 +930,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         })
         page.addView(toolTile("PixVerse", "Видео и анимация") { toast("Панель PixVerse добавим после подключения исполнителя.") })
         page.addView(toolTile("Perchance", "Генерация изображений") { currentTab = "chat"; activeTool = "perchance"; render() })
+        page.addView(toolTile("Pillow Studio", "Изображения · размер · миниатюры") { currentTab = "chat"; activeTool = "pillow"; render() })
         page.addView(toolTile("LIRA Motion Studio", "GIF · VIDEO · MOTION") { toast("Откроем LIRA Motion Studio отдельной встроенной панелью.") })
         return page
     }
@@ -997,8 +1110,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         dialog.listView?.let { list ->
             list.setBackgroundColor(surface)
             list.setSelector(round(surface2, 12))
-        }
-    }
+        }    }
 
     private fun showSettings() {
         val keyInput = EditText(this).apply {
@@ -1121,6 +1233,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_PICK_VIDEO && resultCode == RESULT_OK) {
             data?.data?.let { addImportedVideo(it) } ?: toast("Видео не выбрано.")
+            return
+        }
+        if (requestCode == REQUEST_PICK_IMAGE && resultCode == RESULT_OK) {
+            data?.data?.let { uri ->
+                try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+                pillowSourceUri = uri
+                pillowResultFile = null
+                pillowStatus = "Изображение выбрано. Укажи максимальную ширину и нажми «Обработать»."
+                currentTab = "chat"; activeTool = "pillow"; render()
+            } ?: toast("Изображение не выбрано.")
             return
         }
         if (requestCode == 501 && resultCode == RESULT_OK) {
