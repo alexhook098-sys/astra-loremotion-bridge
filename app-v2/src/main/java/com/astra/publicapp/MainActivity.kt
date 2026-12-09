@@ -89,6 +89,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var pillowRotate = 0
     private var pillowCrop = "none"
     private var pillowMetrics = ""
+    private var pillowAutoEnhance = true
     private lateinit var workerHost: FrameLayout
     private var flowPanel: FlowBrowserPanel? = null
     private var visibleRoot: View? = null
@@ -507,6 +508,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             card.addView(preview, LinearLayout.LayoutParams(-1, dp(180)).apply { topMargin = dp(6) })
         }
 
+        card.addView(label("АВТОУЛУЧШЕНИЕ", 11, cyan, true, 14))
+        card.addView(actionButton(
+            if (pillowAutoEnhance) "✦ Автоулучшение включено" else "Автоулучшение выключено",
+            pillowAutoEnhance, 42
+        ) {
+            pillowAutoEnhance = !pillowAutoEnhance
+            render()
+        }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(6) })
+        card.addView(label("Автоматическая мягкая коррекция света, тонального диапазона, цвета и резкости. Ручные настройки применяются поверх неё.", 11, muted, false, 5))
+
         card.addView(label("ФИЛЬТРЫ", 11, cyan, true, 14))
         val filterNames = linkedMapOf(
             "Original" to "Оригинал", "Cinema" to "Кино", "Neon" to "Неон",
@@ -543,7 +554,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             LinearLayout.LayoutParams(0, dp(38), 1f).apply { rightMargin = dp(5) })
         transformRow.addView(chip("Сбросить настройки") {
             pillowBrightness = 100; pillowContrast = 100; pillowSaturation = 100
-            pillowSharpness = 100; pillowFilter = "Original"; pillowRotate = 0; pillowCrop = "none"
+            pillowSharpness = 100; pillowFilter = "Original"; pillowRotate = 0; pillowCrop = "none"; pillowAutoEnhance = true
             render()
         }, LinearLayout.LayoutParams(0, dp(38), 1f))
         card.addView(transformRow, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(6) })
@@ -638,7 +649,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val response = module.callAttr(
                     "process_image", input.absolutePath, output.absolutePath, maxWidth,
                     pillowBrightness, pillowContrast, pillowSaturation, pillowSharpness,
-                    pillowFilter, pillowRotate, pillowCrop
+                    pillowFilter, pillowRotate, pillowCrop, pillowAutoEnhance
                 ).toString()
                 val details = JSONObject(response)
                 if (!details.optBoolean("ok")) throw Exception(details.optString("error", "Pillow не смог обработать изображение."))
