@@ -929,6 +929,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
             card.addView(label("ФОРМАТ КАДРА", 12, cyan, true, 12))
             card.addView(actionButton("Кадрирование: $videoAspectMode", false, 40) {
+                videoTrimStart = videoTrimStartInput?.text?.toString()?.trim().orEmpty().ifBlank { videoTrimStart }
+                videoTrimEnd = videoTrimEndInput?.text?.toString()?.trim().orEmpty().ifBlank { videoTrimEnd }
                 videoAspectMode = when (videoAspectMode) {
                     "9:16 · кадрировать" -> "9:16 · вписать"
                     "9:16 · вписать" -> "1:1 · кадрировать"
@@ -939,10 +941,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }, LinearLayout.LayoutParams(-1, dp(40)))
             val exportOptions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             exportOptions.addView(actionButton("Размер: $videoExportSize", false, 38) {
+                videoTrimStart = videoTrimStartInput?.text?.toString()?.trim().orEmpty().ifBlank { videoTrimStart }
+                videoTrimEnd = videoTrimEndInput?.text?.toString()?.trim().orEmpty().ifBlank { videoTrimEnd }
                 videoExportSize = if (videoExportSize == "720p") "1080p" else "720p"
                 render()
             }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { rightMargin = dp(5) })
             exportOptions.addView(actionButton("Частота: $videoExportFps", false, 38) {
+                videoTrimStart = videoTrimStartInput?.text?.toString()?.trim().orEmpty().ifBlank { videoTrimStart }
+                videoTrimEnd = videoTrimEndInput?.text?.toString()?.trim().orEmpty().ifBlank { videoTrimEnd }
                 videoExportFps = if (videoExportFps == "30 FPS") "24 FPS" else "30 FPS"
                 render()
             }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { leftMargin = dp(5) })
@@ -964,8 +970,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun exportVideoWithFfmpeg(uri: Uri) {
         val startText = videoTrimStartInput?.text?.toString()?.trim().orEmpty().ifBlank { videoTrimStart }
         val endText = videoTrimEndInput?.text?.toString()?.trim().orEmpty().ifBlank { videoTrimEnd }
-        val startSeconds = startText.toDoubleOrNull() ?: 0.0
-        val endSeconds = endText.toDoubleOrNull()
+        val startSeconds = startText.replace(',', '.').toDoubleOrNull() ?: 0.0
+        val endSeconds = endText.replace(',', '.').toDoubleOrNull()
         if (startSeconds < 0 || (endSeconds != null && endSeconds <= startSeconds)) {
             toast("Проверь начало и конец фрагмента.")
             return
@@ -999,7 +1005,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         videoExportBusy = true
         videoExportStatus = "Подготовка видео…"
         videoExportStatusView?.text = videoExportStatus
-        render()
         worker.execute {
             try {
                 val workDir = java.io.File(filesDir, "video_workspace").apply { mkdirs() }
