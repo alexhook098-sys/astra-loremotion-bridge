@@ -668,9 +668,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             var input: java.io.File? = null
             try {
                 input = java.io.File(cacheDir, "pillow_input_" + System.currentTimeMillis())
-                contentResolver.openInputStream(uri).use { stream ->
-                    if (stream == null) throw Exception("Не удалось прочитать исходное изображение.")
-                    input.outputStream().use { out -> stream.copyTo(out) }
+                val sourceFile = if (uri.scheme == "file") {
+                    uri.path?.let { java.io.File(it) }?.takeIf { it.isFile && it.canRead() }
+                        ?: throw Exception("Локальный файл кадра не найден или недоступен: ${uri.lastPathSegment ?: "unknown"}")
+                } else null
+                if (sourceFile != null) {
+                    sourceFile.inputStream().use { stream ->
+                        input.outputStream().use { out -> stream.copyTo(out) }
+                    }
+                } else {
+                    contentResolver.openInputStream(uri).use { stream ->
+                        if (stream == null) throw Exception("Не удалось прочитать исходное изображение из хранилища.")
+                        input.outputStream().use { out -> stream.copyTo(out) }
+                    }
                 }
                 val directory = java.io.File(filesDir, "pillow-studio").apply { mkdirs() }
                 output = java.io.File(directory, "ASTRA_Pillow_" + System.currentTimeMillis() + ".jpg")
