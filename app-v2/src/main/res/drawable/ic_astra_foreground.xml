@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <inset xmlns:android="http://schemas.android.com/apk/res/android"
-    android:insetLeft="10%"
-    android:insetTop="10%"
-    android:insetRight="10%"
-    android:insetBottom="10%">
+    android:insetLeft="24%"
+    android:insetTop="24%"
+    android:insetRight="24%"
+    android:insetBottom="24%">
     <bitmap
         android:src="@drawable/ic_astra_fox_launcher"
         android:gravity="fill" />

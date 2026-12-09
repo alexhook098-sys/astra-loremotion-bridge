@@ -570,12 +570,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun addImportedVideo(uri: Uri) {
         try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
-        if (saveGeneratedMedia(uri, "video")) {
+        val uriValue = uri.toString()
+        val addedToLibrary = saveGeneratedMedia(uri, "video")
+        val alreadyInChat = history.any { it.optString("mediaUri") == uriValue }
+        if (!alreadyInChat) {
             history.add(JSONObject().put("role", "assistant").put("content", "Добавлено видео с телефона")
-                .put("mediaUri", uri.toString()).put("mediaType", "video").put("created", System.currentTimeMillis()))
+                .put("mediaUri", uriValue).put("mediaType", "video").put("created", System.currentTimeMillis()))
+        }
+        if (addedToLibrary || !alreadyInChat) {
             saveHistory()
             toast("Видео добавлено в библиотеку ASTRA")
-        } else toast("Это видео уже есть в библиотеке ASTRA")
+        } else toast("Это видео уже добавлено в ASTRA")
         currentTab = "gallery"
         render()
     }
@@ -615,11 +620,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun removeMediaFromLibrary(uri: Uri) {
+        val uriValue = uri.toString()
         val old = JSONArray(prefs.getString("generated_media", "[]") ?: "[]")
         val updated = JSONArray()
-        for (i in 0 until old.length()) { val item = old.optJSONObject(i) ?: continue; if (item.optString("uri") != uri.toString()) updated.put(item) }
+        for (i in 0 until old.length()) {
+            val item = old.optJSONObject(i) ?: continue
+            if (item.optString("uri") != uriValue) updated.put(item)
+        }
         prefs.edit().putString("generated_media", updated.toString()).apply()
-        toast("Убрано из ASTRA. Исходный файл не удалён.")
+
+        // Keep chat and gallery as two views of the same media item.
+        val iterator = history.iterator()
+        while (iterator.hasNext()) {
+            if (iterator.next().optString("mediaUri") == uriValue) iterator.remove()
+        }
+        saveHistory()
+        toast("Видео убрано из ASTRA и чата. Исходный файл не удалён.")
         render()
     }
     private fun openMediaViewer(uri: Uri, type: String) {
@@ -1015,7 +1031,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val raw = prefs.getString("chat_history", "[]") ?: "[]"
         try {
             val arr = JSONArray(raw)
-            for (i in 0 until arr.length()) history.add(arr.getJSONObject(i))
+            val seenMedia = mutableSetOf<String>()
+            for (i in 0 until arr.length()) {
+                val item = arr.getJSONObject(i)
+                val mediaUri = item.optString("mediaUri")
+                if (mediaUri.isNotBlank() && !seenMedia.add(mediaUri)) continue
+                history.add(item)
+            }
         } catch (_: Exception) { history.clear() }
         flowPrompt = prefs.getString("flow_prompt", "") ?: ""
     }
