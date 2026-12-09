@@ -426,9 +426,36 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     card.addView(label("▣  Пока видео нет", 14, muted, true, 16))
                 } else {
                     card.addView(label("Сохранённые видео · ${videos.size}", 13, muted, false, 12))
-                    videos.asReversed().forEach { item ->
-                        addMediaCard(card, Uri.parse(item.optString("uri")), "video", item.optLong("created"), false)
+                    // Keep the video shelf independently scrollable. This prevents the
+                    // chat ScrollView from swallowing gestures over tall video cards.
+                    val videoList = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
                     }
+                    videos.asReversed().forEach { item ->
+                        addMediaCard(videoList, Uri.parse(item.optString("uri")), "video", item.optLong("created"), false)
+                    }
+                    val videoScroll = ScrollView(this).apply {
+                        isFillViewport = false
+                        isNestedScrollingEnabled = true
+                        clipToPadding = false
+                        overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+                        setVerticalScrollBarEnabled(true)
+                        addView(videoList, ScrollView.LayoutParams(-1, -2))
+                        setOnTouchListener { view, event ->
+                            when (event.actionMasked) {
+                                android.view.MotionEvent.ACTION_DOWN,
+                                android.view.MotionEvent.ACTION_MOVE ->
+                                    view.parent?.requestDisallowInterceptTouchEvent(true)
+                                android.view.MotionEvent.ACTION_UP,
+                                android.view.MotionEvent.ACTION_CANCEL ->
+                                    view.parent?.requestDisallowInterceptTouchEvent(false)
+                            }
+                            false
+                        }
+                    }
+                    card.addView(videoScroll, LinearLayout.LayoutParams(-1, dp(440)).apply {
+                        topMargin = dp(2)
+                    })
                 }
                 card.addView(actionButton("Вернуться в чат", true, 42) {
                     flowSection = "prompt"; currentTab = "chat"; activeTool = ""; render()
