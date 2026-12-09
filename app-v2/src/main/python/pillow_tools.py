@@ -49,9 +49,22 @@ def _apply_filter(image, name):
         image = ImageOps.grayscale(image).convert("RGB")
     return image
 
+def _auto_enhance(image):
+    """Gentle adaptive enhancement; preserves natural color and avoids aggressive clipping."""
+    image = ImageOps.autocontrast(image, cutoff=0.6)
+    mean = sum(image.convert("L").resize((1, 1)).getpixel((0, 0)) for _ in range(1))
+    if mean < 92:
+        image = ImageEnhance.Brightness(image).enhance(1.08)
+    elif mean > 178:
+        image = ImageEnhance.Brightness(image).enhance(0.96)
+    image = ImageEnhance.Color(image).enhance(1.06)
+    image = ImageEnhance.Sharpness(image).enhance(1.10)
+    return image
+
+
 def process_image(input_path, output_path, max_width=1280, brightness=100,
                   contrast=100, saturation=100, sharpness=100,
-                  filter_name="Original", rotate=0, crop_mode="none"):
+                  filter_name="Original", rotate=0, crop_mode="none", auto_enhance=False):
     try:
         max_width = int(max_width)
         if max_width < 64 or max_width > 8192:
@@ -83,6 +96,9 @@ def process_image(input_path, output_path, max_width=1280, brightness=100,
 
             if rotate:
                 image = image.rotate(-int(rotate) % 360, expand=True)
+
+            if auto_enhance:
+                image = _auto_enhance(image)
 
             image = _apply_filter(image, filter_name)
             image = ImageEnhance.Brightness(image).enhance(max(0, int(brightness)) / 100.0)
