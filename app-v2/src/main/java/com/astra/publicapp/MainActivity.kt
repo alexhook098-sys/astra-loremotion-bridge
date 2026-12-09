@@ -352,7 +352,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "prompt" -> {
                 card.addView(label("Соберём сильный запрос", 17, white, true, 15))
                 card.addView(actionButton("Открыть Google Flow и войти", false, 44) {
-                    openGeneratorWebsite("https://flow.google.com/?pli=1", "Google Flow", flowPrompt)
+                    openFlowInChrome(flowPrompt)
                 }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
                 val prompt = EditText(this).apply {
                     setText(flowPrompt)
@@ -401,6 +401,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(13) })
     }
 
+    // Flow currently requires a full Chromium browser on some Android devices.
+    // Open it in Chrome for reliable access/login; keep Perchance in the in-app browser.
+    private fun openFlowInChrome(prompt: String) {
+        prefs.edit().putString("flow_prompt", prompt).apply()
+        val uri = Uri.parse("https://flow.google.com/")
+        val chromeIntent = Intent(Intent.ACTION_VIEW, uri).apply {
+            setPackage("com.android.chrome")
+        }
+        try {
+            startActivity(chromeIntent)
+        } catch (_: android.content.ActivityNotFoundException) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, uri))
+            } catch (e: Exception) {
+                toast("Не удалось открыть Google Flow. Установи или обнови Chrome.")
+            }
+        } catch (e: Exception) {
+            toast("Не удалось открыть Google Flow: ${e.message ?: "ошибка запуска"}")
+        }
+    }
+
     private fun openGeneratorWebsite(url: String, title: String, prompt: String) {
         val intent = Intent(this, BrowserEngineActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
@@ -414,7 +435,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun openFlowBrowser() {
         flowPrompt = flowPromptInput?.text?.toString()?.trim().orEmpty().ifBlank { flowPrompt }
         prefs.edit().putString("flow_prompt", flowPrompt).apply()
-        openGeneratorWebsite("https://flow.google.com/?pli=1", "Google Flow", flowPrompt)
+        openFlowInChrome(flowPrompt)
     }
 
     private fun buildGallery(): View {
