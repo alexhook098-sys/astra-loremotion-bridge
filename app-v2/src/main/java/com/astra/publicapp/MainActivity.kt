@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Bitmap
+import android.media.MediaMetadataRetriever
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -21,6 +23,9 @@ import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.VideoView
+import android.widget.MediaController
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -173,7 +178,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         history.forEach { msg ->
             val role = msg.optString("role")
             val content = msg.optString("content")
-            if (role == "user") addUserBubble(content) else if (role == "assistant") addAssistantBubble(content)
+            if (role == "user") addUserBubble(content)
+            else if (role == "assistant" && msg.optString("mediaUri").isNotBlank()) {
+                addMediaCard(transcript, Uri.parse(msg.optString("mediaUri")), msg.optString("mediaType", "video"), msg.optLong("created"), true)
+            } else if (role == "assistant") addAssistantBubble(content)
         }
         if (activeTool == "flow") addFlowPanel(transcript)
         if (activeTool == "perchance") addPerchancePanel(transcript)
@@ -292,7 +300,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             main.post {
                 if (isFinishing || isDestroyed) return@post
                 if (saveGeneratedMedia(uri, "video")) {
-                    history.add(JSONObject().put("role", "assistant").put("content", "✅ Google Flow: видео готово и сохранено в галерею телефона и ASTRA. Файл: ${uri.lastPathSegment ?: "Flow video"}"))
+                    history.add(JSONObject().put("role", "assistant")
+                        .put("content", "Видео Google Flow готово")
+                        .put("mediaUri", uri.toString())
+                        .put("mediaType", "video")
+                        .put("created", System.currentTimeMillis()))
                     saveHistory()
                     toast("Flow: видео готово · результат добавлен в чат")
                 }
@@ -414,12 +426,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 } else {
                     card.addView(label("Сохранённые видео · ${videos.size}", 13, muted, false, 12))
                     videos.asReversed().forEach { item ->
-                        val uri = Uri.parse(item.optString("uri"))
-                        val date = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.optLong("created")))
-                        card.addView(actionButton("▶  Видео Flow · $date", false, 46) {
-                            try { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
-                            catch (_: Exception) { toast("Не удалось открыть сохранённое видео.") }
-                        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(7) })
+                        addMediaCard(card, Uri.parse(item.optString("uri")), "video", item.optLong("created"), false)
                     }
                 }
                 card.addView(actionButton("Вернуться в чат", true, 42) {
@@ -456,14 +463,82 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val item = items.optJSONObject(i) ?: continue
             val uri = Uri.parse(item.optString("uri"))
             val type = item.optString("type")
-            val tile = toolTile(if (type == "video") "▶  Видео Flow" else "▧  Изображение Perchance",
-                "Открыть сохранённый результат") {
-                try { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, if (type == "video") "video/mp4" else "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
-                catch (_: Exception) { toast("Не удалось открыть сохранённый файл.") }
-            }
-            page.addView(tile)
+            addMediaCard(page, uri, type, item.optLong("created"), false)
         }
         return page
+    }
+
+    private fun addMediaCard(parent: LinearLayout, uri: Uri, type: String, created: Long, compact: Boolean) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(9), dp(9), dp(9), dp(10))
+            background = round(surface, 18)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { openMediaViewer(uri, type) }
+        }
+        val preview = FrameLayout(this).apply {
+            background = round(Color.rgb(8, 10, 17), 13)
+            clipToOutline = true
+        }
+        val thumb = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            contentDescription = if (type == "video") "Кадр видео Flow" else "Изображение Perchance"
+        }
+        var bitmap: Bitmap? = null
+        try {
+            if (type == "video") {
+                val retriever = MediaMetadataRetriever()
+                try {
+                    retriever.setDataSource(this@MainActivity, uri)
+                    bitmap = retriever.getFrameAtTime(500_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                } finally { retriever.release() }
+            } else {
+                @Suppress("DEPRECATION")
+                bitmap = android.provider.MediaStore.Images.Media.getBitmap(contentResolver, uri)
+            }
+        } catch (_: Exception) { }
+        if (bitmap != null) thumb.setImageBitmap(bitmap)
+        else {
+            thumb.setBackgroundColor(Color.rgb(30, 34, 49))
+            thumb.setImageResource(android.R.drawable.ic_media_play)
+            thumb.scaleType = ImageView.ScaleType.CENTER
+        }
+        preview.addView(thumb, FrameLayout.LayoutParams(-1, -1))
+        if (type == "video") {
+            val play = TextView(this).apply {
+                text = "▶"
+                textSize = 24f
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                background = round(Color.argb(175, 18, 20, 30), 40)
+            }
+            preview.addView(play, FrameLayout.LayoutParams(dp(54), dp(54), Gravity.CENTER))
+        }
+        card.addView(preview, LinearLayout.LayoutParams(-1, if (compact) dp(150) else dp(190)))
+        val date = if (created > 0) java.text.DateFormat.getDateTimeInstance().format(java.util.Date(created)) else "Сохранено в ASTRA"
+        card.addView(label(if (type == "video") "▶  Видео Google Flow" else "▧  Изображение Perchance", 14, white, true, 5))
+        card.addView(label("$date  ·  Нажми, чтобы открыть", 11, muted, false, 2))
+        parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(9) })
+    }
+
+    private fun openMediaViewer(uri: Uri, type: String) {
+        if (type != "video") {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            } catch (_: Exception) { toast("Не удалось открыть изображение.") }
+            return
+        }
+        val video = VideoView(this)
+        val controller = MediaController(this)
+        controller.setAnchorView(video)
+        video.setMediaController(controller)
+        video.setVideoURI(uri)
+        val dialog = AlertDialog.Builder(this).setView(video).setPositiveButton("Закрыть", null).create()
+        dialog.setOnDismissListener { video.stopPlayback() }
+        dialog.show()
+        dialog.window?.setLayout(-1, dp(300))
+        video.start()
     }
 
     private fun buildMemory(): View {
