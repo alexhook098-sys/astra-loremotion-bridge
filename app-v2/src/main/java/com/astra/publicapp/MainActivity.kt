@@ -99,6 +99,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var videoBatchStatusView: TextView? = null
     private val videoBatchFrameUris = mutableListOf<Uri>()
     private var videoContactSheetColumns = 3
+    private var videoContactSheetTileWidth = 240
+    private var videoContactSheetQuality = 92
     private var videoContactSheetBusy = false
     private var videoContactSheetStatus = "Сначала извлеки серию кадров."
     private var videoContactSheetStatusView: TextView? = null
@@ -942,6 +944,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 videoContactSheetColumns = when (videoContactSheetColumns) { 2 -> 3; 3 -> 4; else -> 2 }
                 render()
             }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(6) })
+            card.addView(actionButton("Размер ячейки: ${videoContactSheetTileWidth}px", false, 40) {
+                videoContactSheetTileWidth = when (videoContactSheetTileWidth) { 180 -> 240; 240 -> 320; else -> 180 }
+                render()
+            }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(6) })
+            card.addView(actionButton("Качество JPG: ${videoContactSheetQuality}%", false, 40) {
+                videoContactSheetQuality = when (videoContactSheetQuality) { 80 -> 92; 92 -> 100; else -> 80 }
+                render()
+            }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(6) })
             card.addView(actionButton("Открыть последний контактный лист", false, 40) { openLatestContactSheet() }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(6) })
             card.addView(actionButton(if (videoContactSheetBusy) "Создаю контактный лист…" else "Создать контактный лист JPG", true, 44) {
                 if (!videoContactSheetBusy) createVideoContactSheet()
@@ -1277,17 +1287,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         videoContactSheetBusy = true
         videoContactSheetStatus = "Подготовка сетки из ${sourceUris.size} кадров…"
         videoContactSheetStatusView?.text = videoContactSheetStatus
-        android.util.Log.i("ASTRA_VIDEO_DIAG", "contact_sheet:start frames=${sourceUris.size} columns=$videoContactSheetColumns")
+        android.util.Log.i("ASTRA_VIDEO_DIAG", "contact_sheet:start frames=${sourceUris.size} columns=$videoContactSheetColumns tileWidth=$videoContactSheetTileWidth quality=$videoContactSheetQuality")
         render()
 
         val columns = videoContactSheetColumns.coerceIn(2, 4)
+        val tileWidth = videoContactSheetTileWidth.coerceIn(180, 320)
+        val tileHeight = tileWidth * 4 / 3
+        val jpegQuality = videoContactSheetQuality.coerceIn(70, 100)
         worker.execute {
             var outputUri: Uri? = null
             var error = ""
             try {
-                val tileWidth = 240
-                val tileHeight = 320
-                val headerHeight = 30
+                val headerHeight = (tileWidth / 8).coerceAtLeast(24)
                 val rows = kotlin.math.ceil(sourceUris.size / columns.toDouble()).toInt()
                 val sheet = Bitmap.createBitmap(columns * tileWidth, rows * tileHeight, Bitmap.Config.ARGB_8888)
                 val canvas = android.graphics.Canvas(sheet)
@@ -1339,7 +1350,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             ?: throw Exception("MediaStore не создал контактный лист")
                         try {
                             contentResolver.openOutputStream(target).use { output ->
-                                if (output == null || !sheet.compress(Bitmap.CompressFormat.JPEG, 92, output))
+                                if (output == null || !sheet.compress(Bitmap.CompressFormat.JPEG, jpegQuality, output))
                                     throw Exception("Не удалось записать JPG")
                             }
                             val done = android.content.ContentValues().apply {
@@ -1356,7 +1367,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         if (!dir.exists() && !dir.mkdirs()) throw Exception("Не удалось создать Pictures/ASTRA")
                         val file = java.io.File(dir, name)
                         file.outputStream().use { output ->
-                            if (!sheet.compress(Bitmap.CompressFormat.JPEG, 92, output)) throw Exception("Не удалось записать JPG")
+                            if (!sheet.compress(Bitmap.CompressFormat.JPEG, jpegQuality, output)) throw Exception("Не удалось записать JPG")
                         }
                         outputUri = Uri.fromFile(file)
                     }
@@ -1370,7 +1381,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (isFinishing || isDestroyed) return@post
                 videoContactSheetBusy = false
                 videoContactSheetStatus = if (outputUri != null) {
-                    "Готово: ${sourceUris.size} кадров · сетка ${columns}×${kotlin.math.ceil(sourceUris.size / columns.toDouble()).toInt()} · Pictures/ASTRA"
+                    "Готово: ${sourceUris.size} кадров · сетка ${columns}×${kotlin.math.ceil(sourceUris.size / columns.toDouble()).toInt()} · ячейка ${tileWidth}px · JPG ${jpegQuality}% · Pictures/ASTRA"
                 } else "Ошибка создания сетки: ${error.ifBlank { "неизвестная ошибка" }}"
                 videoContactSheetStatusView?.text = videoContactSheetStatus
                 if (outputUri != null) videoLastContactSheetUri = outputUri
