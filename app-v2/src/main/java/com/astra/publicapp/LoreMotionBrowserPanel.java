@@ -316,13 +316,13 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
             return;
         }
         final String script = "(function(){try{"
-            + "const norm=s=>(s||'').replace(/\\\\s+/g,' ').trim().toLowerCase();"
+            + "const norm=s=>(s||'').replace(/\\s+/g,' ').trim().toLowerCase();"
             + "const visible=e=>!!(e&&e.getClientRects&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&getComputedStyle(e).display!=='none');"
             + "const buttons=[...document.querySelectorAll('button,[role=button]')].filter(visible);"
             + "const done=buttons.filter(b=>/^(done|готово|применить)$/.test(norm((b.innerText||b.textContent||'')+' '+(b.getAttribute('aria-label')||''))));"
             + "if(done.length===1){done[0].click();return 'SETTINGS_CLOSED';}"
             + "const ready=buttons.filter(b=>{const t=norm((b.innerText||b.textContent||'')+' '+(b.getAttribute('aria-label')||'')+' '+(b.getAttribute('title')||''));"
-            + "return /^(generate|generate video|create video|создать видео|сгенерировать)(\\\\b|$)/.test(t)&&!b.disabled&&b.getAttribute('aria-disabled')!=='true';});"
+            + "return /^(generate|generate video|create video|создать видео|сгенерировать)(\\b|$)/.test(t)&&!b.disabled&&b.getAttribute('aria-disabled')!=='true';});"
             + "if(ready.length!==1)return 'WAIT_BUTTON:'+ready.length;"
             + "window.__astraLoreMotionCaptureArmed=true;window.__astraLoreMotionCaptureSince=performance.now();ready[0].click();return 'GENERATE_CLICKED';"
             + "}catch(e){return 'ERROR:'+e.message;}})()";
