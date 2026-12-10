@@ -97,6 +97,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var videoBatchStatus = "Интервал 1 сек · максимум 30 кадров за запуск."
     private var videoBatchIntervalInput: EditText? = null
     private var videoBatchStatusView: TextView? = null
+    private val videoBatchFrameUris = mutableListOf<Uri>()
+    private var videoContactSheetColumns = 3
+    private var videoContactSheetBusy = false
+    private var videoContactSheetStatus = "Сначала извлеки серию кадров."
+    private var videoContactSheetStatusView: TextView? = null
     private var pillowSourceUri: Uri? = null
     private var pillowResultFile: java.io.File? = null
     private var pillowStatus = "Выбери изображение, чтобы начать."
@@ -928,6 +933,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             videoBatchStatusView = label(videoBatchStatus, 11, muted, false, 5)
             card.addView(videoBatchStatusView!!)
 
+            card.addView(label("КОНТАКТНЫЙ ЛИСТ", 12, cyan, true, 12))
+            card.addView(label("Собирает последние извлечённые кадры в одну JPG-сетку. Порядок кадров сохраняется.", 11, muted, false, 4))
+            card.addView(actionButton("Сетка: ${videoContactSheetColumns} столбца", false, 40) {
+                videoContactSheetColumns = when (videoContactSheetColumns) { 2 -> 3; 3 -> 4; else -> 2 }
+                render()
+            }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(6) })
+            card.addView(actionButton(if (videoContactSheetBusy) "Создаю контактный лист…" else "Создать контактный лист JPG", true, 44) {
+                if (!videoContactSheetBusy) createVideoContactSheet()
+            }.apply { isEnabled = !videoContactSheetBusy && videoBatchFrameUris.isNotEmpty() },
+                LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(7) })
+            videoContactSheetStatusView = label(videoContactSheetStatus, 11, muted, false, 5)
+            card.addView(videoContactSheetStatusView!!)
+
             card.addView(label("МОНТАЖ · ОБРЕЗКА", 12, cyan, true, 12))
             card.addView(label("Начало и конец фрагмента в секундах. Пустой конец — до конца ролика.", 11, muted, false, 4))
             val trimRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -1126,7 +1144,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         videoBatchInterval = intervalText
         videoBatchBusy = true
+        videoBatchFrameUris.clear()
         videoBatchStatus = "Подготовка серии кадров…"
+        videoContactSheetStatus = "Серия кадров обновляется. После завершения можно собрать сетку."
         videoBatchStatusView?.text = videoBatchStatus
         android.util.Log.i("ASTRA_VIDEO_DIAG", "batch_frames:start interval=$interval uri=$uri")
         render()
@@ -1152,6 +1172,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 ?: throw Exception("Кадр недоступен на ${timeUs / 1_000_000.0} сек")
                             try {
                                 val name = "ASTRA_frame_${System.currentTimeMillis()}_${index + 1}.jpg"
+                                var savedFrameUri: Uri? = null
                                 if (android.os.Build.VERSION.SDK_INT >= 29) {
                                     val values = android.content.ContentValues().apply {
                                         put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
@@ -1170,6 +1191,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                             put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
                                         }
                                         contentResolver.update(target, done, null, null)
+                                        savedFrameUri = target
                                     } catch (t: Throwable) {
                                         contentResolver.delete(target, null, null)
                                         throw t
@@ -1177,10 +1199,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 } else {
                                     val dir = java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES), "ASTRA")
                                     if (!dir.exists() && !dir.mkdirs()) throw Exception("Не удалось создать Pictures/ASTRA")
-                                    java.io.File(dir, name).outputStream().use { output ->
+                                    val frameFile = java.io.File(dir, name)
+                                    frameFile.outputStream().use { output ->
                                         if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 94, output)) throw Exception("Не удалось записать кадр")
                                     }
+                                    savedFrameUri = Uri.fromFile(frameFile)
                                 }
+                                savedFrameUri?.let { synchronized(videoBatchFrameUris) { videoBatchFrameUris.add(it) } }
                                 saved++
                             } finally { bitmap.recycle() }
                         } catch (t: Throwable) {
@@ -1206,6 +1231,118 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 videoBatchStatusView?.text = videoBatchStatus
                 android.util.Log.i("ASTRA_VIDEO_DIAG", "batch_frames:finished saved=$saved failed=$failed total=$total")
                 toast(if (saved > 0) "Сохранено кадров: $saved · Pictures/ASTRA" else "Не удалось извлечь кадры.")
+                render()
+            }
+        }
+    }
+
+    private fun createVideoContactSheet() {
+        val sourceUris = synchronized(videoBatchFrameUris) { videoBatchFrameUris.toList() }
+        if (sourceUris.isEmpty()) {
+            toast("Сначала извлеки серию кадров из видео.")
+            return
+        }
+        if (videoContactSheetBusy) return
+        videoContactSheetBusy = true
+        videoContactSheetStatus = "Подготовка сетки из ${sourceUris.size} кадров…"
+        videoContactSheetStatusView?.text = videoContactSheetStatus
+        android.util.Log.i("ASTRA_VIDEO_DIAG", "contact_sheet:start frames=${sourceUris.size} columns=$videoContactSheetColumns")
+        render()
+
+        val columns = videoContactSheetColumns.coerceIn(2, 4)
+        worker.execute {
+            var outputUri: Uri? = null
+            var error = ""
+            try {
+                val tileWidth = 240
+                val tileHeight = 320
+                val headerHeight = 30
+                val rows = kotlin.math.ceil(sourceUris.size / columns.toDouble()).toInt()
+                val sheet = Bitmap.createBitmap(columns * tileWidth, rows * tileHeight, Bitmap.Config.ARGB_8888)
+                val canvas = android.graphics.Canvas(sheet)
+                canvas.drawColor(Color.rgb(13, 17, 29))
+                val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.FILTER_BITMAP_FLAG)
+                val textPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    textSize = 18f
+                    typeface = Typeface.DEFAULT_BOLD
+                }
+                try {
+                    sourceUris.forEachIndexed { index, frameUri ->
+                        val bitmap = if (frameUri.scheme == "file") {
+                            android.graphics.BitmapFactory.decodeFile(frameUri.path)
+                        } else {
+                            contentResolver.openInputStream(frameUri).use { input ->
+                                if (input == null) null else android.graphics.BitmapFactory.decodeStream(input)
+                            }
+                        } ?: throw Exception("Не удалось открыть кадр ${index + 1}")
+                        try {
+                            val col = index % columns
+                            val row = index / columns
+                            val left = col * tileWidth
+                            val top = row * tileHeight
+                            canvas.drawText("КАДР ${index + 1}", left + 10f, top + 21f, textPaint)
+                            val maxW = tileWidth - 16
+                            val maxH = tileHeight - headerHeight - 8
+                            val scale = minOf(maxW.toFloat() / bitmap.width, maxH.toFloat() / bitmap.height)
+                            val drawW = (bitmap.width * scale).toInt().coerceAtLeast(1)
+                            val drawH = (bitmap.height * scale).toInt().coerceAtLeast(1)
+                            val thumb = Bitmap.createScaledBitmap(bitmap, drawW, drawH, true)
+                            try {
+                                val dx = left + (tileWidth - drawW) / 2f
+                                val dy = top + headerHeight + (maxH - drawH) / 2f
+                                canvas.drawBitmap(thumb, dx, dy, paint)
+                            } finally { if (thumb !== bitmap) thumb.recycle() }
+                        } finally { bitmap.recycle() }
+                    }
+
+                    val name = "ASTRA_contact_sheet_${System.currentTimeMillis()}.jpg"
+                    if (android.os.Build.VERSION.SDK_INT >= 29) {
+                        val values = android.content.ContentValues().apply {
+                            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name)
+                            put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+                            put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, "Pictures/ASTRA")
+                            put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+                        }
+                        val target = contentResolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                            ?: throw Exception("MediaStore не создал контактный лист")
+                        try {
+                            contentResolver.openOutputStream(target).use { output ->
+                                if (output == null || !sheet.compress(Bitmap.CompressFormat.JPEG, 92, output))
+                                    throw Exception("Не удалось записать JPG")
+                            }
+                            val done = android.content.ContentValues().apply {
+                                put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0)
+                            }
+                            contentResolver.update(target, done, null, null)
+                            outputUri = target
+                        } catch (t: Throwable) {
+                            contentResolver.delete(target, null, null)
+                            throw t
+                        }
+                    } else {
+                        val dir = java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES), "ASTRA")
+                        if (!dir.exists() && !dir.mkdirs()) throw Exception("Не удалось создать Pictures/ASTRA")
+                        val file = java.io.File(dir, name)
+                        file.outputStream().use { output ->
+                            if (!sheet.compress(Bitmap.CompressFormat.JPEG, 92, output)) throw Exception("Не удалось записать JPG")
+                        }
+                        outputUri = Uri.fromFile(file)
+                    }
+                } finally { sheet.recycle() }
+            } catch (t: Throwable) {
+                error = "${t.javaClass.simpleName}: ${t.message ?: "ошибка"}"
+                android.util.Log.e("ASTRA_VIDEO_DIAG", "contact_sheet:failed", t)
+            }
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                videoContactSheetBusy = false
+                videoContactSheetStatus = if (outputUri != null) {
+                    "Готово: ${sourceUris.size} кадров · сетка ${columns}×${kotlin.math.ceil(sourceUris.size / columns.toDouble()).toInt()} · Pictures/ASTRA"
+                } else "Ошибка создания сетки: ${error.ifBlank { "неизвестная ошибка" }}"
+                videoContactSheetStatusView?.text = videoContactSheetStatus
+                android.util.Log.i("ASTRA_VIDEO_DIAG", "contact_sheet:finished success=${outputUri != null} frames=${sourceUris.size}")
+                toast(if (outputUri != null) "Контактный лист сохранён в Pictures/ASTRA" else "Не удалось создать контактный лист.")
                 render()
             }
         }
