@@ -721,7 +721,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             activeTool = ""
             render()
         }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
-        card.addView(label("Сессия сайта сохраняется при возврате в чат. Пока подключён сам сайт и вход; автоматический перехват готового MP4 будет следующим этапом.", 11, muted, false, 9))
+        card.addView(label("Сессия сайта сохраняется при возврате в чат. ASTRA отслеживает готовые MP4 LoreMotion и передаёт их в чат и галерею; параметры генерации остаются под твоим контролем.", 11, muted, false, 9))
         card.addView(chip("Свернуть инструмент") {
             loreMotionPanel?.hideForChat()
             activeTool = ""
