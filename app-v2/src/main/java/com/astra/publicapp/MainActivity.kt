@@ -73,6 +73,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var flowSection = "prompt"
     private var flowPrompt = ""
     private var flowPromptInput: EditText? = null
+    private var zskySection = "prompt"
+    private var zskyPrompt = ""
+    private var zskyPromptInput: EditText? = null
+    private var zskyLastStatus = "ZSky ещё не запускался."
     private var selectedModel = "openai/gpt-4o-mini"
     private var busy = false
     private val REQUEST_PICK_VIDEO = 502
@@ -130,6 +134,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var pillowApplyButton: TextView? = null
     private lateinit var workerHost: FrameLayout
     private var flowPanel: FlowBrowserPanel? = null
+    private var zskyPanel: ZSkyBrowserPanel? = null
     private var visibleRoot: View? = null
     private var chatScrollY = 0
     private var chatScrollView: ScrollView? = null
@@ -173,6 +178,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         videoStudioPlayer = null
         if (::tts.isInitialized) tts.shutdown()
         flowPanel?.dispose(); flowPanel = null
+        zskyPanel?.dispose(); zskyPanel = null
         perchancePanel?.dispose(); perchancePanel = null
         worker.shutdownNow()
         super.onDestroy()
@@ -262,6 +268,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } else if (role == "assistant") addAssistantBubble(content)
         }
         if (activeTool == "flow") addFlowPanel(transcript)
+        if (activeTool == "zsky") addZSkyPanel(transcript)
         if (activeTool == "perchance") addPerchancePanel(transcript)
         if (activeTool == "pillow") addPillowPanel(transcript)
         if (activeTool == "video") addVideoStudioPanel(transcript)
@@ -376,6 +383,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         perchancePanel?.onHostResume()
     }
 
+    private fun ensureZSkyPanel(prompt: String = zskyPrompt) {
+        if (zskyPanel == null) {
+            zskyPanel = ZSkyBrowserPanel(this, prompt, generatorListener)
+            workerHost.addView(zskyPanel, FrameLayout.LayoutParams(-1, -1))
+        } else if (prompt.isNotBlank()) zskyPanel?.submitPrompt(prompt)
+        zskyPanel?.onHostResume()
+    }
+
     private val generatorListener = object : GeneratorResultListener {
         override fun onFlowProgress(message: String) {
             prefs.edit().putString("flow_last_status", message).apply()
@@ -392,6 +407,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         .put("created", System.currentTimeMillis()))
                     saveHistory()
                     toast("Flow: видео готово · результат добавлен в чат")
+                }
+                if (currentTab == "chat" || currentTab == "gallery") render()
+            }
+        }
+        override fun onZSkyProgress(message: String) {
+            zskyLastStatus = message
+            prefs.edit().putString("zsky_last_status", message).apply()
+            main.post { if (!isFinishing && activeTool == "zsky") toast("ZSky: $message") }
+        }
+        override fun onZSkyVideoReady(uri: Uri) {
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                if (saveGeneratedMedia(uri, "video")) {
+                    history.add(JSONObject().put("role", "assistant")
+                        .put("content", "Видео ZSky готово")
+                        .put("mediaUri", uri.toString())
+                        .put("mediaType", "video")
+                        .put("created", System.currentTimeMillis()))
+                    saveHistory()
+                    toast("ZSky: видео сохранено и добавлено в чат")
                 }
                 if (currentTab == "chat" || currentTab == "gallery") render()
             }
@@ -1788,6 +1823,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         page.addView(toolTile("Google Flow", "Видео · промпт · результаты") {
             currentTab = "chat"; activeTool = "flow"; flowSection = "prompt"; render()
         })
+        page.addView(toolTile("ZSky", "Видео · встроенный вход · результаты") { currentTab = "chat"; activeTool = "zsky"; zskySection = "prompt"; render() })
         page.addView(toolTile("PixVerse", "Видео и анимация") { toast("Панель PixVerse добавим после подключения исполнителя.") })
         page.addView(toolTile("Perchance", "Генерация изображений") { currentTab = "chat"; activeTool = "perchance"; render() })
         page.addView(toolTile("Pillow Studio", "Изображения · размер · миниатюры") { currentTab = "chat"; activeTool = "pillow"; render() })
