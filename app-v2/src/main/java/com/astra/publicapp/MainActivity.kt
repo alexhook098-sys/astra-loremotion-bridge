@@ -389,6 +389,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun recordProviderTaskId(siteId: String, providerTaskId: String) {
         val taskId = prefs.getString("active_site_task_$siteId", null) ?: return
+        // Commit the provider identity synchronously before relying on the service
+        // intent, so process death cannot lose the only safe reconciliation key.
+        val store = SiteTaskStore(this)
+        val task = store.get(taskId) ?: return
+        if (!store.update(taskId, task.withProviderTaskId(providerTaskId))) {
+            android.util.Log.e("ASTRA-TASK", "Could not persist provider task ID for $siteId")
+            return
+        }
         SiteGenerationService.providerTaskId(this, taskId, providerTaskId)
         SiteGenerationService.update(this, taskId, SiteTask.State.GENERATING,
             "ID задания сайта сохранён; ожидаю готовый файл")
