@@ -194,7 +194,10 @@ public final class LoreMotionBrowserPanel extends LinearLayout implements SiteAd
             + "const native=[...document.querySelectorAll(nq)].map((e,i)=>({i,t:e.tagName.toLowerCase(),type:(e.type||'').toLowerCase(),name:e.name||'',id:e.id||'',aria:e.getAttribute('aria-label')||'',value:e.value,checked:!!e.checked,selected:e.tagName==='SELECT'?[...e.selectedOptions].map(o=>o.value):[]}));"
             + "const visible=e=>!!(e&&e.getClientRects&&e.getClientRects().length&&getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden');"
             + "const custom=[...document.querySelectorAll(cq)].filter(visible).map((e,i)=>({i,tag:e.tagName.toLowerCase(),role:e.getAttribute('role')||'',id:e.id||'',aria:e.getAttribute('aria-label')||'',text:(e.innerText||e.textContent||'').replace(/\\s+/g,' ').trim().slice(0,100),pressed:e.getAttribute('aria-pressed'),checked:e.getAttribute('aria-checked'),selected:e.getAttribute('data-selected'),state:e.getAttribute('data-state')}));"
-            + "return JSON.stringify({version:3,url:location.origin+location.pathname,controls:native,custom:custom});"
+            + "const aspectButtons=[...document.querySelectorAll('button,[role=button]')].filter(visible);"
+            + "const aspectButton=aspectButtons.find(e=>/^(16:9|9:16|1:1|4:3)$/.test((e.innerText||e.textContent||'').replace(/\\s+/g,' ').trim())&&String(e.className||'').includes('bg-white')&&String(e.className||'').includes('text-black'));"
+            + "const aspect=aspectButton?(aspectButton.innerText||aspectButton.textContent||'').replace(/\\s+/g,' ').trim():'';"
+            + "return JSON.stringify({version:4,url:location.origin+location.pathname,controls:native,custom:custom,aspect:aspect});"
             + "}catch(e){return JSON.stringify({error:String(e)});}})()";
 
     private void saveSiteSettings() {
@@ -276,11 +279,35 @@ public final class LoreMotionBrowserPanel extends LinearLayout implements SiteAd
             + "function persist(){try{const snapshot=" + SETTINGS_SNAPSHOT_JS + ";"
             + "if(window.LoreMotionCapture)window.LoreMotionCapture.persistSettings(snapshot);}catch(e){console.warn('ASTRA settings persist',e);}}"
             + "function changed(e){const t=e&&e.target;if(!t)return;const q='select,input[type=range],input[type=number],input[type=radio],input[type=checkbox],input[type=color],[role=radio],[role=checkbox],[role=switch],button[aria-pressed],[aria-checked],[data-selected],[data-state=checked]';"
-            + "if(!t.closest||!t.closest(q))return;clearTimeout(timer);timer=setTimeout(persist,220);}"
+            + "const body=document.body.innerText||'';const sheet=body.includes('FORMAT')&&body.includes('ASPECT')&&body.includes('QUALITY');"
+            + "if(!(t.closest&&t.closest(q))&&!(sheet&&t.closest&&t.closest('button,[role=button]')))return;clearTimeout(timer);timer=setTimeout(persist,260);}"
             + "document.addEventListener('change',changed,true);document.addEventListener('input',changed,true);document.addEventListener('click',changed,true);"
-            + "return 'settings-hook-installed-v3';}catch(e){return 'settings-hook-error:'+e.message;}})()";
+            + "return 'settings-hook-installed-v4';}catch(e){return 'settings-hook-error:'+e.message;}})()";
         webView.evaluateJavascript(script, result ->
                 Log.i("ASTRA-LOREMOTION", "settings_persistence=" + result));
+        // Restore only the saved Aspect choice when LoreMotion's Settings sheet opens.
+        // Model, quality and length are deliberately never inspected or changed.
+        String saved = settingsStore.load();
+        String savedAspect = "";
+        try { if (saved != null && !saved.isEmpty()) savedAspect = new JSONObject(saved).optString("aspect", ""); }
+        catch (Exception ignored) { }
+        if (!savedAspect.matches("(16:9|9:16|1:1|4:3)")) return;
+        final String aspect = JSONObject.quote(savedAspect);
+        final String restore = "(function(){try{if(window.__astraLoreMotionAspectRestoreHook)return 'aspect-hook-active';"
+            + "window.__astraLoreMotionAspectRestoreHook=true;const wanted=" + aspect + ";let busy=false;"
+            + "const norm=e=>(e.innerText||e.textContent||'').replace(/\\s+/g,' ').trim();"
+            + "const visible=e=>!!(e&&e.getClientRects&&e.getClientRects().length&&getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden');"
+            + "function restore(){if(busy)return;const body=document.body.innerText||'';if(!(body.includes('FORMAT')&&body.includes('ASPECT')&&body.includes('QUALITY')))return;"
+            + "const buttons=[...document.querySelectorAll('button,[role=button]')].filter(visible);const target=buttons.find(e=>norm(e)===wanted);if(!target)return;"
+            + "const selected=()=>String(target.className||'').includes('bg-white')&&String(target.className||'').includes('text-black');"
+            + "busy=true;if(!selected())target.click();setTimeout(()=>{if(!selected()){busy=false;return;}"
+            + "const done=buttons.find(e=>/^(done|готово)$/i.test(norm(e)));if(done)done.click();busy=false;"
+            + "console.info('ASTRA_LOREMOTION_ASPECT_RESTORED',wanted,selected());},180);}"
+            + "new MutationObserver(()=>restore()).observe(document.documentElement,{childList:true,subtree:true,attributes:true});"
+            + "document.addEventListener('click',()=>setTimeout(restore,120),true);setTimeout(restore,500);return 'aspect-restore-hook-installed';"
+            + "}catch(e){return 'aspect-restore-hook-error:'+e.message;}})()";
+        webView.evaluateJavascript(restore, result ->
+                Log.i("ASTRA-LOREMOTION-SETTINGS", "aspect_restore_hook=" + result));
     }
 
     /**
