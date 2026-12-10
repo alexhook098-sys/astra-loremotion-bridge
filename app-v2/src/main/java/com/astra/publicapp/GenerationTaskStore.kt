@@ -47,6 +47,10 @@ class GenerationTaskStore(context: Context) {
     }
 
     @Synchronized
+    fun setStatus(taskId: String, status: GenerationTask.Status): Boolean =
+        update(taskId) { it.copy(status = status) } != null
+
+    @Synchronized
     fun setProviderTaskId(taskId: String, providerTaskId: String): Boolean =
         update(taskId) {
             it.copy(providerTaskId = providerTaskId, status = GenerationTask.Status.SUBMITTED)
