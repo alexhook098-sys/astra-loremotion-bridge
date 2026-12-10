@@ -3,6 +3,14 @@ name: Build ASTRA V2 (Public Browser Workspace)
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches:
+      - feature/astra-v2-loremotion-chat-integration
+    paths:
+      - 'app-v2/**'
+      - 'settings.gradle'
+      - 'build.gradle'
+      - '.github/workflows/build-astra-v2.yml'
   push:
     branches:
       - feature/astra-v2-public
@@ -10,6 +18,7 @@ on:
       - fix/astra-v2-video-export-stability
       - feature/astra-v2-zsky-embedded
       - feature/astra-v2-loremotion-chat-integration
+      - feature/astra-universal-site-engine
     paths:
       - 'app-v2/**'
       - 'settings.gradle'
@@ -17,7 +26,7 @@ on:
       - '.github/workflows/build-astra-v2.yml'
 
 concurrency:
-  group: astra-v2-public-build
+  group: astra-v2-public-build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

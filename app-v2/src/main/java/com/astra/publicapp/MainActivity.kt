@@ -373,9 +373,46 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         })
     }
 
+    /** Persist a generation intent before the provider receives its prompt. */
+    private fun beginSiteTask(siteId: String, prompt: String): String {
+        val task = SiteTask.create(siteId, prompt)
+        // Synchronous commit is intentional: the durable intent must exist before
+        // submitPrompt can trigger any provider-side action.
+        val persisted = SiteTaskStore(this).save(task)
+        if (!persisted) throw IllegalStateException("Не удалось сохранить задачу ASTRA перед отправкой")
+        prefs.edit().putString("active_site_task_$siteId", task.id).commit()
+        SiteGenerationService.track(this, task)
+        SiteGenerationService.update(this, task.id, SiteTask.State.SUBMITTING,
+            "Промпт передаётся сайту")
+        return task.id
+    }
+
+    private fun recordProviderTaskId(siteId: String, providerTaskId: String) {
+        val taskId = prefs.getString("active_site_task_$siteId", null) ?: return
+        // Commit the provider identity synchronously before relying on the service
+        // intent, so process death cannot lose the only safe reconciliation key.
+        val store = SiteTaskStore(this)
+        val task = store.get(taskId) ?: return
+        if (!store.update(taskId, task.withProviderTaskId(providerTaskId))) {
+            android.util.Log.e("ASTRA-TASK", "Could not persist provider task ID for $siteId")
+            return
+        }
+        SiteGenerationService.providerTaskId(this, taskId, providerTaskId)
+        SiteGenerationService.update(this, taskId, SiteTask.State.GENERATING,
+            "ID задания сайта сохранён; ожидаю готовый файл")
+    }
+
+    /** Close the durable task only after the media has been saved into ASTRA. */
+    private fun completeSiteTask(siteId: String, uri: Uri) {
+        val key = "active_site_task_$siteId"
+        val taskId = prefs.getString(key, null) ?: return
+        SiteGenerationService.complete(this, taskId, uri.toString())
+        prefs.edit().remove(key).apply()
+    }
+
     private fun ensureFlowPanel(prompt: String = flowPrompt) {
         if (flowPanel == null) {
-            flowPanel = FlowBrowserPanel(this, prompt, generatorListener)
+            flowPanel = SiteAdapterRegistry.create("google_flow", this, prompt, generatorListener) as FlowBrowserPanel
             workerHost.addView(flowPanel, FrameLayout.LayoutParams(-1, -1))
         }
         flowPanel?.onHostResume()
@@ -391,7 +428,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun ensureLoreMotionPanel() {
         if (loreMotionPanel == null) {
-            loreMotionPanel = LoreMotionBrowserPanel(this, generatorListener)
+            loreMotionPanel = SiteAdapterRegistry.create("loremotion", this, "", generatorListener) as LoreMotionBrowserPanel
             workerHost.addView(loreMotionPanel, FrameLayout.LayoutParams(-1, -1))
         }
         loreMotionPanel?.onHostResume()
@@ -399,13 +436,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun ensureZSkyPanel(prompt: String = zskyPrompt) {
         if (zskyPanel == null) {
-            zskyPanel = ZSkyBrowserPanel(this, "", generatorListener)
+            zskyPanel = SiteAdapterRegistry.create("zsky", this, "", generatorListener) as ZSkyBrowserPanel
             workerHost.addView(zskyPanel, FrameLayout.LayoutParams(-1, -1))
         } else if (prompt.isNotBlank()) zskyPanel?.submitPrompt(prompt)
         zskyPanel?.onHostResume()
     }
 
     private val generatorListener = object : GeneratorResultListener {
+        override fun onLoreMotionTaskId(providerTaskId: String) {
+            main.post { if (!isFinishing && !isDestroyed) recordProviderTaskId("loremotion", providerTaskId) }
+        }
         override fun onFlowProgress(message: String) {
             prefs.edit().putString("flow_last_status", message).apply()
             main.post { if (!isFinishing) toast("Flow: $message") }
@@ -460,6 +500,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         .put("mediaType", "video")
                         .put("created", System.currentTimeMillis()))
                     saveHistory()
+                    completeSiteTask("loremotion", uri)
                     toast("LoreMotion: видео сохранено и добавлено в чат")
                 }
                 if (currentTab == "chat" || currentTab == "gallery") render()
@@ -736,6 +777,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (loreMotionPrompt.isBlank()) toast("Сначала введи промпт.")
             else {
                 prefs.edit().putString("loremotion_prompt", loreMotionPrompt).apply()
+                beginSiteTask("loremotion", loreMotionPrompt)
                 ensureLoreMotionPanel()
                 loreMotionPanel?.submitPrompt(loreMotionPrompt)
                 loreMotionLastStatus = "Промпт передан сайту"

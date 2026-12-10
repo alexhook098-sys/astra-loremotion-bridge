@@ -28,16 +28,26 @@ public final class LoreMotionVideoCaptureBridge {
     private static final long MAX_VIDEO_BYTES = 250L * 1024L * 1024L;
     private final Activity activity;
     private final GeneratorResultListener resultListener;
+    private final SiteMediaDownloader siteMediaDownloader;
+    private final SiteSettingsStore settingsStore;
     private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
-    private final Set<String> remoteDownloads =
-            Collections.synchronizedSet(new HashSet<>());
-    private final ExecutorService downloadExecutor =
-            Executors.newSingleThreadExecutor();
     private Uri target;
     private OutputStream output;
     private long written;
 
-    public LoreMotionVideoCaptureBridge(Activity activity, GeneratorResultListener listener) { this.activity = activity; this.resultListener = listener; }
+    public LoreMotionVideoCaptureBridge(Activity activity, GeneratorResultListener listener) {
+        this.activity = activity;
+        this.resultListener = listener;
+        this.settingsStore = new SiteSettingsStore(activity, SiteProfile.loreMotion().id);
+        this.siteMediaDownloader = new SiteMediaDownloader(activity, "loremotion", "ASTRA/LoreMotion",
+                "loremotion", new String[]{"videos.loremotion.com"}, false,
+                new SiteMediaDownloader.Callback() {
+                    @Override public void onReady(Uri uri) { if (resultListener != null) resultListener.onLoreMotionVideoReady(uri); }
+                    @Override public void onFailure(String reason) {
+                        Log.w("ASTRA-LOREMOTION-CAPTURE", "Shared media downloader failed: " + reason);
+                    }
+                });
+    }
 
     /**
      * Queue an authenticated HTTPS media download on a native worker.
@@ -49,11 +59,7 @@ public final class LoreMotionVideoCaptureBridge {
     public boolean persistSettings(String payload) {
         if (payload == null || payload.length() > 65536) return false;
         try {
-            org.json.JSONObject parsed = new org.json.JSONObject(payload);
-            if (!parsed.has("controls")) return false;
-            activity.getSharedPreferences("astra_loremotion", Activity.MODE_PRIVATE)
-                    .edit().putString("form_settings_v1", parsed.toString()).apply();
-            return true;
+            return settingsStore.save(payload);
         } catch (Exception e) {
             Log.w(TAG, "Could not persist site settings", e);
             return false;
@@ -62,142 +68,7 @@ public final class LoreMotionVideoCaptureBridge {
 
     @JavascriptInterface
     public boolean downloadRemoteVideo(String videoUrl, String userAgent, String pageUrl) {
-        if (videoUrl == null || videoUrl.length() > 8192) return false;
-        final Uri parsed;
-        try {
-            parsed = Uri.parse(videoUrl);
-            if (!"https".equalsIgnoreCase(parsed.getScheme()) || parsed.getHost() == null
-                    || !(parsed.getHost().equalsIgnoreCase("videos.loremotion.com")
-                    || parsed.getHost().toLowerCase(java.util.Locale.ROOT).endsWith(".videos.loremotion.com")))
-                return false;
-        } catch (Exception e) {
-            return false;
-        }
-
-        if (!remoteDownloads.add(videoUrl)) return true;
-
-        final String ua = userAgent == null ? ""
-                : userAgent.substring(0, Math.min(userAgent.length(), 512));
-        final String referer = pageUrl != null && pageUrl.startsWith("https://loremotion.com")
-                ? pageUrl : "https://loremotion.com/generate/";
-        try {
-            downloadExecutor.execute(() -> downloadRemote(videoUrl, ua, referer));
-            Log.i(TAG, "HTTPS MP4 queued on native worker");
-            return true;
-        } catch (Exception e) {
-            remoteDownloads.remove(videoUrl);
-            Log.e(TAG, "Could not queue HTTPS video", e);
-            return false;
-        }
-    }
-
-    private void downloadRemote(String videoUrl, String userAgent, String referer) {
-        HttpURLConnection connection = null;
-        Uri saved = null;
-        boolean published = false;
-        try {
-            URL url = new URL(videoUrl);
-            connection = (HttpURLConnection) url.openConnection();
-            connection.setRequestMethod("GET");
-            connection.setConnectTimeout(20000);
-            connection.setReadTimeout(30000);
-            connection.setInstanceFollowRedirects(true);
-            connection.setRequestProperty(
-                    "Accept", "video/mp4,video/*,application/octet-stream,*/*");
-            if (!userAgent.isEmpty()) connection.setRequestProperty("User-Agent", userAgent);
-            connection.setRequestProperty("Referer", referer);
-
-            String cookie = CookieManager.getInstance().getCookie(videoUrl);
-            if (cookie != null && !cookie.isEmpty())
-                connection.setRequestProperty("Cookie", cookie);
-
-            int code = connection.getResponseCode();
-            if (code != HttpURLConnection.HTTP_OK && code != HttpURLConnection.HTTP_PARTIAL)
-                throw new java.io.IOException("LoreMotion media HTTP " + code);
-
-            String mime = connection.getContentType();
-            if (mime != null)
-                mime = mime.split(";")[0].trim().toLowerCase(java.util.Locale.ROOT);
-            boolean mp4Path = Uri.parse(videoUrl).getPath() != null
-                    && Uri.parse(videoUrl).getPath().toLowerCase(java.util.Locale.ROOT).endsWith(".mp4");
-            if (!(mime != null && (mime.startsWith("video/")
-                    || mime.equals("application/octet-stream"))) && !mp4Path)
-                throw new java.io.IOException("Unexpected media type: " + mime);
-
-            long expected = connection.getContentLengthLong();
-            if (expected > MAX_VIDEO_BYTES)
-                throw new java.io.IOException("Video exceeds 250 MB");
-
-            String name = safeFileName(Uri.parse(videoUrl).getLastPathSegment());
-            ContentValues values = new ContentValues();
-            values.put(MediaStore.Video.Media.DISPLAY_NAME, name);
-            values.put(MediaStore.Video.Media.MIME_TYPE,
-                    mime != null && mime.startsWith("video/") ? mime : "video/mp4");
-            if (Build.VERSION.SDK_INT >= 29) {
-                values.put(MediaStore.Video.Media.RELATIVE_PATH,
-                        Environment.DIRECTORY_MOVIES + "/ASTRA/LoreMotion");
-                values.put(MediaStore.Video.Media.IS_PENDING, 1);
-            }
-
-            saved = activity.getContentResolver().insert(
-                    MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values);
-            if (saved == null) throw new java.io.IOException("MediaStore insert failed");
-
-            long total = 0L;
-            try (InputStream in = connection.getInputStream();
-                 OutputStream out = activity.getContentResolver().openOutputStream(saved, "w")) {
-                if (out == null) throw new java.io.IOException("MediaStore output unavailable");
-                byte[] buffer = new byte[64 * 1024];
-                int count;
-                while ((count = in.read(buffer)) != -1) {
-                    total += count;
-                    if (total > MAX_VIDEO_BYTES)
-                        throw new java.io.IOException("Video exceeds 250 MB");
-                    out.write(buffer, 0, count);
-                }
-                if (total == 0L) throw new java.io.IOException("Empty video response");
-                out.flush();
-            }
-
-            if (Build.VERSION.SDK_INT >= 29) {
-                ContentValues ready = new ContentValues();
-                ready.put(MediaStore.Video.Media.IS_PENDING, 0);
-                if (activity.getContentResolver().update(saved, ready, null, null) <= 0)
-                    throw new java.io.IOException("MediaStore publish failed");
-            }
-
-            published = true;
-            Log.i(TAG, "HTTPS MP4 saved uri=" + saved + " bytes=" + total
-                    + " expected=" + expected);
-            final Uri readyUri = saved;
-            if (resultListener != null) main.post(() -> resultListener.onLoreMotionVideoReady(readyUri));
-        } catch (Exception e) {
-            Log.e(TAG, "HTTPS video download failed", e);
-        } finally {
-            if (!published) {
-                if (saved != null) {
-                    try { activity.getContentResolver().delete(saved, null, null); }
-                    catch (Exception ignored) {}
-                }
-                // Permit a later retry when the server returned an expired URL or
-                // a transient network error before a MediaStore row was created.
-                remoteDownloads.remove(videoUrl);
-            }
-            if (connection != null) connection.disconnect();
-        }
-    }
-
-    private static String safeFileName(String raw) {
-        String name = raw == null ? "" : raw;
-        try { name = URLDecoder.decode(name, "UTF-8"); }
-        catch (Exception ignored) {}
-        name = name.replaceAll("[^A-Za-z0-9._-]", "_");
-        if (name.length() > 100) name = name.substring(name.length() - 100);
-        if (!name.toLowerCase(java.util.Locale.ROOT).endsWith(".mp4"))
-            name = "loremotion_" + System.currentTimeMillis() + ".mp4";
-        if (name.length() < 5)
-            name = "loremotion_" + System.currentTimeMillis() + ".mp4";
-        return name;
+        return siteMediaDownloader.enqueue(videoUrl, userAgent, pageUrl);
     }
 
     @JavascriptInterface
