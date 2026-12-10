@@ -10,6 +10,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.webkit.JavascriptInterface;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -77,6 +78,7 @@ public final class LoreMotionBrowserPanel extends LinearLayout implements SiteAd
         webView.setFocusableInTouchMode(true);
         SiteWebViewFactory.configure(webView, SiteProfile.loreMotion());
         webView.addJavascriptInterface(captureBridge, "LoreMotionCapture");
+        webView.addJavascriptInterface(new ProviderTaskBridge(), "ASTRALoreMotionTask");
 
         webView.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onCreateWindow(WebView view, boolean dialog, boolean userGesture,
@@ -327,6 +329,16 @@ public final class LoreMotionBrowserPanel extends LinearLayout implements SiteAd
         });
     }
 
+    private final class ProviderTaskBridge {
+        @JavascriptInterface public void reportTaskId(String providerTaskId) {
+            if (providerTaskId == null || !providerTaskId.matches("(?i)[a-f0-9-]{12,}")) return;
+            main.post(() -> {
+                if (!disposed && resultListener != null)
+                    resultListener.onProviderTaskId(SiteProfile.loreMotion().id, providerTaskId);
+            });
+        }
+    }
+
     /**
      * Capture only the MP4 attached to a newly-created, completed LoreMotion job.
      * Never scrape all video elements or resource entries: those may belong to
@@ -352,7 +364,7 @@ public final class LoreMotionBrowserPanel extends LinearLayout implements SiteAd
             + "function queueCompleted(){if(!window.__astraLoreMotionCaptureArmed)return;for(const [id,j] of jobs){"
             + "if(baseline.has(id)||queued.has(id)||!(/^(done|completed|complete|success|succeeded|finished)$/.test(j.status)))continue;"
             + "const candidate=j.urls.find(u=>{try{const x=new URL(u,location.href);return x.protocol==='https:'&&(x.hostname==='videos.loremotion.com'||x.hostname.endsWith('.videos.loremotion.com'))&&/\\.mp4(?:$|[?#])/i.test(x.href);}catch(_){return false;}});"
-            + "if(!candidate)continue;queued.add(id);const ok=window.LoreMotionCapture&&window.LoreMotionCapture.downloadRemoteVideo(candidate,navigator.userAgent,location.href);"
+            + "if(!candidate)continue;queued.add(id);try{if(window.ASTRALoreMotionTask)window.ASTRALoreMotionTask.reportTaskId(id);}catch(_){}const ok=window.LoreMotionCapture&&window.LoreMotionCapture.downloadRemoteVideo(candidate,navigator.userAgent,location.href);"
             + "console.info('ASTRA_LOREMOTION_NEW_JOB_MP4',id,!!ok);}}"
             + "window.__astraLoreMotionArm=function(){baseline.clear();for(const id of jobs.keys())baseline.add(id);queued.clear();window.__astraLoreMotionCaptureArmed=true;};"
             + "window.__astraLoreMotionScan=queueCompleted;window.__astraLoreMotionTimer=setInterval(queueCompleted,1200);"
