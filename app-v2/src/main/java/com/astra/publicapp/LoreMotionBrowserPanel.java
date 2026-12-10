@@ -35,6 +35,7 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
     private boolean disposed;
     private boolean pageLoaded;
     private String pendingPrompt;
+    private String pendingTaskId;
     private int promptAttempts;
     private int pageLoads;
     private final SharedPreferences settingsPrefs;
@@ -292,9 +293,12 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
     }
 
     /** Submit a prompt while leaving all website-selected generation settings untouched. */
-    public void submitPrompt(String prompt) {
+    public void submitPrompt(String prompt) { submitPrompt(prompt, null); }
+
+    public void submitPrompt(String prompt, String astraTaskId) {
         if (prompt == null || prompt.trim().isEmpty() || disposed) return;
         pendingPrompt = prompt.trim();
+        pendingTaskId = astraTaskId;
         promptAttempts = 0;
         if (pageLoaded) main.postDelayed(this::runPendingPrompt, 350L);
         else status.setText("LoreMotion: жду загрузки сайта…");
@@ -347,7 +351,7 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
             + "const ready=buttons.filter(b=>{const t=norm((b.innerText||b.textContent||'')+' '+(b.getAttribute('aria-label')||'')+' '+(b.getAttribute('title')||''));"
             + "return /^(generate(?:\\\\s+free)?|generate video|create video|создать видео|сгенерировать)(\\b|$)/.test(t)&&!b.disabled&&b.getAttribute('aria-disabled')!=='true';});"
             + "if(ready.length!==1)return 'WAIT_BUTTON:'+ready.length;"
-            + "window.__astraLoreMotionArm&&window.__astraLoreMotionArm();ready[0].click();return 'GENERATE_CLICKED';"
+            + "window.__astraLoreMotionArm&&window.__astraLoreMotionArm(" + JSONObject.quote(pendingTaskId == null ? "" : pendingTaskId) + ");ready[0].click();return 'GENERATE_CLICKED';"
             + "}catch(e){return 'ERROR:'+e.message;}})()";
         webView.evaluateJavascript(script, result -> {
             String value = result == null ? "" : result;
@@ -387,9 +391,11 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
             + "function queueCompleted(){if(!window.__astraLoreMotionCaptureArmed)return;for(const [id,j] of jobs){"
             + "if(baseline.has(id)||queued.has(id)||!(/^(done|completed|complete|success|succeeded|finished)$/.test(j.status)))continue;"
             + "const candidate=j.urls.find(u=>{try{const x=new URL(u,location.href);return x.protocol==='https:'&&(x.hostname==='videos.loremotion.com'||x.hostname.endsWith('.videos.loremotion.com'))&&/\\.mp4(?:$|[?#])/i.test(x.href);}catch(_){return false;}});"
-            + "if(!candidate)continue;queued.add(id);const ok=window.LoreMotionCapture&&window.LoreMotionCapture.downloadRemoteVideo(candidate,navigator.userAgent,location.href);"
+            + "if(!candidate)continue;queued.add(id);const astraId=window.__astraLoreMotionTaskId||'';"
+            + "if(astraId&&window.LoreMotionCapture)window.LoreMotionCapture.recordProviderTaskId(astraId,id);"
+            + "const ok=window.LoreMotionCapture&&window.LoreMotionCapture.downloadRemoteVideo(candidate,navigator.userAgent,location.href,astraId,id);"
             + "console.info('ASTRA_LOREMOTION_NEW_JOB_MP4',id,!!ok);}}"
-            + "window.__astraLoreMotionArm=function(){baseline.clear();for(const id of jobs.keys())baseline.add(id);queued.clear();window.__astraLoreMotionCaptureArmed=true;};"
+            + "window.__astraLoreMotionArm=function(taskId){baseline.clear();for(const id of jobs.keys())baseline.add(id);queued.clear();window.__astraLoreMotionTaskId=taskId||'';window.__astraLoreMotionCaptureArmed=true;};"
             + "window.__astraLoreMotionScan=queueCompleted;window.__astraLoreMotionTimer=setInterval(queueCompleted,1200);"
             + "return 'watching-new-job-results-only';}catch(e){return 'observer-error:'+e.message;}})()";
         webView.evaluateJavascript(script, result ->
