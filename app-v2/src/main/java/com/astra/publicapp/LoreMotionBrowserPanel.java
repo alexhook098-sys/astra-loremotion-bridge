@@ -117,6 +117,7 @@ public final class LoreMotionBrowserPanel extends LinearLayout implements SiteAd
                 restoreSiteSettings();
                 installSettingsPersistence();
                 installVideoObserver();
+                silencePageMedia();
                 if (pendingPrompt != null) main.postDelayed(LoreMotionBrowserPanel.this::runPendingPrompt, 900L);
             }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -149,10 +150,24 @@ public final class LoreMotionBrowserPanel extends LinearLayout implements SiteAd
         if (webView != null && webView.getUrl() == null) webView.loadUrl(LOREMOTION_URL);
     }
 
-    /** Stop site media immediately when returning to chat so ads cannot keep playing behind it. */
-    private void pausePageMedia() {
+    /** Keep site advertisements and previews silent; pause every player when the panel is hidden. */
+    private void silencePageMedia() {
         if (webView == null || disposed) return;
-        webView.evaluateJavascript("(function(){try{document.querySelectorAll('video,audio').forEach(m=>{try{m.pause();m.currentTime=m.currentTime;}catch(_){}});return 'media-paused';}catch(e){return 'media-pause-error';}})()", null);
+        webView.evaluateJavascript("(function(){try{"
+                + "const silence=m=>{try{m.muted=true;m.volume=0;m.pause();}catch(_){}};"
+                + "document.querySelectorAll('video,audio').forEach(silence);"
+                + "if(!window.__astraLoreMotionMediaGuard){window.__astraLoreMotionMediaGuard=true;"
+                + "new MutationObserver(ms=>ms.forEach(m=>m.addedNodes&&m.addedNodes.forEach(n=>{"
+                + "if(n&&n.matches&&n.matches('video,audio'))silence(n);"
+                + "if(n&&n.querySelectorAll)n.querySelectorAll('video,audio').forEach(silence);"
+                + "}))).observe(document.documentElement,{childList:true,subtree:true});"
+                + "document.addEventListener('play',e=>{if(e.target&&/^(VIDEO|AUDIO)$/.test(e.target.tagName))silence(e.target);},true);"
+                + "}return 'media-muted';}catch(e){return 'media-guard-error';}})()", null);
+    }
+
+    private void pausePageMedia() {
+        silencePageMedia();
+        if (popup != null) popup.evaluateJavascript("(function(){document.querySelectorAll('video,audio').forEach(m=>{try{m.muted=true;m.pause();}catch(_){}})})()", null);
     }
 
     /** Hide only the panel; keep the WebView, cookies, login and current page alive. */
