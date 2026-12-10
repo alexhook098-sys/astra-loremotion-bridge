@@ -7,7 +7,7 @@ import java.util.UUID;
 public final class SiteTask {
     public enum State {
         QUEUED, PREPARING, SUBMITTING, SUBMITTED, GENERATING,
-        VERIFYING, DOWNLOADING, COMPLETED, RETRY_WAIT, FAILED, CANCELLED
+        VERIFYING, DOWNLOADING, COMPLETED, RETRY_WAIT, NEEDS_RECONCILIATION, FAILED, CANCELLED
     }
 
     public final String id;
