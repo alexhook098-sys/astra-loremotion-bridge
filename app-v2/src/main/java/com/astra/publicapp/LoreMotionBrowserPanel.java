@@ -211,12 +211,14 @@ public final class LoreMotionBrowserPanel extends LinearLayout implements SiteAd
                 JSONArray customValues = payload.optJSONArray("custom");
                 int count = (nativeValues == null ? 0 : nativeValues.length())
                         + (customValues == null ? 0 : customValues.length());
-                if (count == 0) {
-                    Log.i("ASTRA-LOREMOTION", "settings_save_skipped no_supported_controls");
+                String aspect = payload.optString("aspect", "");
+                if (count == 0 && aspect.isEmpty()) {
+                    Log.i("ASTRA-LOREMOTION", "settings_save_skipped no_supported_controls_or_aspect");
                     return;
                 }
                 boolean saved = settingsStore.save(payload.toString());
-                Log.i("ASTRA-LOREMOTION", "settings_saved version=3 controls=" + count + " durable=" + saved);
+                Log.i("ASTRA-LOREMOTION", "settings_saved version=4 controls=" + count
+                        + " aspect=" + aspect + " durable=" + saved);
                 if (status != null) status.setText(saved
                         ? "LoreMotion: настройки сохранены · " + count
                         : "LoreMotion: ошибка записи настроек");
