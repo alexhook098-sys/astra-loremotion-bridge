@@ -388,7 +388,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun ensureLoreMotionPanel() {
         if (loreMotionPanel == null) {
-            loreMotionPanel = LoreMotionBrowserPanel(this)
+            loreMotionPanel = LoreMotionBrowserPanel(this, generatorListener)
             workerHost.addView(loreMotionPanel, FrameLayout.LayoutParams(-1, -1))
         }
         loreMotionPanel?.onHostResume()
@@ -438,6 +438,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         .put("created", System.currentTimeMillis()))
                     saveHistory()
                     toast("ZSky: видео сохранено и добавлено в чат")
+                }
+                if (currentTab == "chat" || currentTab == "gallery") render()
+            }
+        }
+        override fun onLoreMotionProgress(message: String) {
+            main.post { if (!isFinishing && activeTool == "loremotion") toast("LoreMotion: $message") }
+        }
+        override fun onLoreMotionVideoReady(uri: Uri) {
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                if (saveGeneratedMedia(uri, "video")) {
+                    history.add(JSONObject().put("role", "assistant")
+                        .put("content", "Видео LoreMotion готово")
+                        .put("mediaUri", uri.toString())
+                        .put("mediaType", "video")
+                        .put("created", System.currentTimeMillis()))
+                    saveHistory()
+                    toast("LoreMotion: видео сохранено и добавлено в чат")
                 }
                 if (currentTab == "chat" || currentTab == "gallery") render()
             }
