@@ -107,25 +107,14 @@ public final class ZSkyBrowserPanel extends LinearLayout {
             webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT,false);
         webView.setFocusable(true);
         webView.setFocusableInTouchMode(true);
-        WebSettings settings=webView.getSettings();
-        settings.setJavaScriptEnabled(true);
-        settings.setDomStorageEnabled(true);
-        settings.setDatabaseEnabled(true);
-        settings.setJavaScriptCanOpenWindowsAutomatically(true);
-        settings.setSupportMultipleWindows(true);
-        settings.setLoadsImagesAutomatically(true);
-        settings.setMediaPlaybackRequiresUserGesture(false);
-        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        CookieManager cookies=CookieManager.getInstance();
-        cookies.setAcceptCookie(true);
-        cookies.setAcceptThirdPartyCookies(webView,true);
+        SiteWebViewFactory.configure(webView, SiteProfile.zsky());
         PowerManager pm=(PowerManager)host.getSystemService(Context.POWER_SERVICE);
         if(pm!=null){wakeLock=pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"ASTRA:ZSkyEmbedded");wakeLock.setReferenceCounted(false);wakeLock.acquire();}
         webView.setWebChromeClient(new WebChromeClient(){
             @Override public boolean onCreateWindow(WebView view,boolean dialog,boolean userGesture,android.os.Message resultMsg){
                 if(zskyPopup!=null){try{zskyPopup.destroy();}catch(Exception ignored){}}
                 zskyPopup=new WebView(host);
-                WebSettings ps=zskyPopup.getSettings();ps.setJavaScriptEnabled(true);ps.setDomStorageEnabled(true);ps.setUserAgentString(webView.getSettings().getUserAgentString());
+                SiteWebViewFactory.configurePopup(zskyPopup, SiteProfile.zsky(), webView.getSettings().getUserAgentString());
                 zskyPopup.setWebViewClient(new WebViewClient(){
                     @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest req){
                         String u=req==null||req.getUrl()==null?"":req.getUrl().toString();
@@ -159,14 +148,11 @@ public final class ZSkyBrowserPanel extends LinearLayout {
     }
 
     public void showForLogin() {
-        setVisibility(View.VISIBLE);
-        android.view.ViewParent parent=getParent();
-        if(parent instanceof View){View layer=(View)parent;layer.setAlpha(1f);layer.setVisibility(View.VISIBLE);layer.setClickable(true);layer.setFocusable(true);layer.bringToFront();}
+        SitePanelVisibility.showForLogin(host, this);
         onHostResume();
     }
     public void hideForChat() {
-        android.view.ViewParent parent=getParent();
-        if(parent instanceof View){View layer=(View)parent;layer.setAlpha(0f);layer.setClickable(false);layer.setFocusable(false);android.view.ViewParent shell=layer.getParent();if(shell instanceof android.view.ViewGroup&&host instanceof MainActivity){View ui=((MainActivity)host).visibleRootView();if(ui!=null)((android.view.ViewGroup)shell).bringChildToFront(ui);}}
+        SitePanelVisibility.hideForChat(host, this);
         onHostPause();
     }
     public void onHostResume(){if(webView!=null){webView.onResume();webView.resumeTimers();}}
