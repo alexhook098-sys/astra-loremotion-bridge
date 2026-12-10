@@ -189,7 +189,7 @@ public final class LoreMotionBrowserPanel extends LinearLayout implements SiteAd
     private static final String SETTINGS_SNAPSHOT_JS =
             "(function(){try{"
             + "const nq='select,input[type=range],input[type=number],input[type=radio],input[type=checkbox],input[type=color]';"
-            + "const cq='[role=radio],[role=checkbox],[role=switch],button[aria-pressed],[aria-checked],[data-selected=true],[data-state=checked]';"
+            + "const cq='[role=radio],[role=checkbox],[role=switch],button[aria-pressed],[aria-checked],[data-selected],[data-state=checked]';"
             + "const native=[...document.querySelectorAll(nq)].map((e,i)=>({i,t:e.tagName.toLowerCase(),type:(e.type||'').toLowerCase(),name:e.name||'',id:e.id||'',aria:e.getAttribute('aria-label')||'',value:e.value,checked:!!e.checked,selected:e.tagName==='SELECT'?[...e.selectedOptions].map(o=>o.value):[]}));"
             + "const visible=e=>!!(e&&e.getClientRects&&e.getClientRects().length&&getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden');"
             + "const custom=[...document.querySelectorAll(cq)].filter(visible).map((e,i)=>({i,tag:e.tagName.toLowerCase(),role:e.getAttribute('role')||'',id:e.id||'',aria:e.getAttribute('aria-label')||'',text:(e.innerText||e.textContent||'').replace(/\\s+/g,' ').trim().slice(0,100),pressed:e.getAttribute('aria-pressed'),checked:e.getAttribute('aria-checked'),selected:e.getAttribute('data-selected'),state:e.getAttribute('data-state')}));"
@@ -236,7 +236,7 @@ public final class LoreMotionBrowserPanel extends LinearLayout implements SiteAd
             + "const nativeSaved=Array.isArray(data)?data:(data.controls||[]);"
             + "const customSaved=data.custom||[];"
             + "const nq='select,input[type=range],input[type=number],input[type=radio],input[type=checkbox],input[type=color]';"
-            + "const cq='[role=radio],[role=checkbox],[role=switch],button[aria-pressed],[aria-checked],[data-selected=true],[data-state=checked]';"
+            + "const cq='[role=radio],[role=checkbox],[role=switch],button[aria-pressed],[aria-checked],[data-selected],[data-state=checked]';"
             + "const a=[...document.querySelectorAll(nq)];let restored=0,missed=0,customRestored=0,customMissed=0;"
             + "for(const s of nativeSaved){let e=null;if(s.id)e=document.getElementById(s.id);"
             + "if(!e&&s.name)e=a.find(x=>x.name===s.name&&((x.type||'').toLowerCase()===s.type));"
@@ -274,7 +274,7 @@ public final class LoreMotionBrowserPanel extends LinearLayout implements SiteAd
             + "window.__astraLoreMotionSettingsHook=true;let timer=0;"
             + "function persist(){try{const payload=" + SETTINGS_SNAPSHOT_JS + ";"
             + "if(window.LoreMotionCapture)window.LoreMotionCapture.persistSettings(JSON.stringify(payload));}catch(e){console.warn('ASTRA settings persist',e);}}"
-            + "function changed(e){const t=e&&e.target;if(!t)return;const q='select,input[type=range],input[type=number],input[type=radio],input[type=checkbox],input[type=color],[role=radio],[role=checkbox],[role=switch],button[aria-pressed],[aria-checked],[data-selected=true],[data-state=checked]';"
+            + "function changed(e){const t=e&&e.target;if(!t)return;const q='select,input[type=range],input[type=number],input[type=radio],input[type=checkbox],input[type=color],[role=radio],[role=checkbox],[role=switch],button[aria-pressed],[aria-checked],[data-selected],[data-state=checked]';"
             + "if(!t.closest||!t.closest(q))return;clearTimeout(timer);timer=setTimeout(persist,220);}"
             + "document.addEventListener('change',changed,true);document.addEventListener('input',changed,true);document.addEventListener('click',changed,true);"
             + "return 'settings-hook-installed-v3';}catch(e){return 'settings-hook-error:'+e.message;}})()";
