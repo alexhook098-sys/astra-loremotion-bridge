@@ -61,7 +61,23 @@ public final class LoreMotionVideoCaptureBridge {
     }
 
     @JavascriptInterface
-    public boolean downloadRemoteVideo(String videoUrl, String userAgent, String pageUrl) {
+    public boolean recordProviderTaskId(String astraTaskId, String providerTaskId) {
+        if (astraTaskId == null || providerTaskId == null ||
+                astraTaskId.length() > 80 || providerTaskId.length() > 160) return false;
+        try {
+            GenerationTaskStore store = new GenerationTaskStore(activity);
+            return store.update(astraTaskId) {
+                it.copy(providerTaskId = providerTaskId, status = GenerationTask.Status.GENERATING)
+            } != null;
+        } catch (Exception e) {
+            Log.w(TAG, "Could not persist provider task ID", e);
+            return false;
+        }
+    }
+
+    @JavascriptInterface
+    public boolean downloadRemoteVideo(String videoUrl, String userAgent, String pageUrl,
+                                       String astraTaskId, String providerTaskId) {
         if (videoUrl == null || videoUrl.length() > 8192) return false;
         final Uri parsed;
         try {
@@ -81,7 +97,9 @@ public final class LoreMotionVideoCaptureBridge {
         final String referer = pageUrl != null && pageUrl.startsWith("https://loremotion.com")
                 ? pageUrl : "https://loremotion.com/generate/";
         try {
-            downloadExecutor.execute(() -> downloadRemote(videoUrl, ua, referer));
+            final String taskId = astraTaskId == null ? "" : astraTaskId;
+            final String providerId = providerTaskId == null ? "" : providerTaskId;
+            downloadExecutor.execute(() -> downloadRemote(videoUrl, ua, referer, taskId, providerId));
             Log.i(TAG, "HTTPS MP4 queued on native worker");
             return true;
         } catch (Exception e) {
@@ -91,7 +109,8 @@ public final class LoreMotionVideoCaptureBridge {
         }
     }
 
-    private void downloadRemote(String videoUrl, String userAgent, String referer) {
+    private void downloadRemote(String videoUrl, String userAgent, String referer,
+                                String astraTaskId, String providerTaskId) {
         HttpURLConnection connection = null;
         Uri saved = null;
         boolean published = false;
@@ -170,7 +189,8 @@ public final class LoreMotionVideoCaptureBridge {
             Log.i(TAG, "HTTPS MP4 saved uri=" + saved + " bytes=" + total
                     + " expected=" + expected);
             final Uri readyUri = saved;
-            if (resultListener != null) main.post(() -> resultListener.onLoreMotionVideoReady(readyUri));
+            if (resultListener != null) main.post(() ->
+                    resultListener.onLoreMotionVideoReady(astraTaskId, providerTaskId, readyUri));
         } catch (Exception e) {
             Log.e(TAG, "HTTPS video download failed", e);
         } finally {
