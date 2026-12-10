@@ -80,6 +80,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var videoStudioUri: Uri? = null
     private var videoStudioInfo = "Выбери видео для просмотра и извлечения кадров."
     private var videoStudioPlayer: VideoView? = null
+    private var videoStudioPositionMs = 0
     private var videoStudioInfoView: TextView? = null
     private var videoStudioCaptureButton: TextView? = null
     private var videoTrimStart = "0"
@@ -157,7 +158,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (ttsReady) tts.language = Locale("ru", "RU")
     }
 
+    override fun onPause() {
+        videoStudioPlayer?.let { player ->
+            videoStudioPositionMs = player.currentPosition.coerceAtLeast(0)
+            try { player.pause() } catch (_: Exception) { }
+        }
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        videoStudioPlayer?.let { try { it.stopPlayback() } catch (_: Exception) { } }
+        videoStudioPlayer = null
         if (::tts.isInitialized) tts.shutdown()
         flowPanel?.dispose(); flowPanel = null
         perchancePanel?.dispose(); perchancePanel = null
@@ -168,6 +179,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     fun visibleRootView(): View? = visibleRoot
 
     private fun render() {
+        videoStudioPlayer?.let { oldPlayer ->
+            videoStudioPositionMs = oldPlayer.currentPosition.coerceAtLeast(0)
+            try { oldPlayer.pause() } catch (_: Exception) { }
+        }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(ink)
@@ -899,7 +914,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         card.addView(actionButton("Выбрать видео", false, 44) { pickVideoForStudio() },
             LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(10) })
         videoStudioUri?.let { uri ->
-            val player = VideoView(this)
+            val player = VideoView(this).apply {
+                isFocusable = false
+                isFocusableInTouchMode = false
+            }
             videoStudioPlayer = player
             val stage = FrameLayout(this).apply {
                 background = round(Color.BLACK, 13)
@@ -910,15 +928,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             player.setVideoURI(uri)
             player.setOnPreparedListener { mp ->
                 mp.isLooping = false
-                player.start()
-                videoStudioInfoView?.text = videoStudioInfo + " · Воспроизведение"
+                val restorePosition = videoStudioPositionMs
+                if (restorePosition > 0) player.seekTo(restorePosition)
+                videoStudioInfoView?.text = videoStudioInfo + " · Пауза"
+                android.util.Log.i("ASTRA_VIDEO_DIAG", "player_prepared paused=true restore_ms=$restorePosition")
             }
             player.setOnErrorListener { _, _, _ ->
                 videoStudioInfoView?.text = "Не удалось воспроизвести этот формат. Можно попробовать извлечь кадр."
                 true
             }
-            card.addView(actionButton("▶ / Пауза", false, 38) {
-                if (player.isPlaying) player.pause() else player.start()
+            card.addView(actionButton("▶ Воспроизвести / Пауза", false, 38) {
+                if (player.isPlaying) {
+                    videoStudioPositionMs = player.currentPosition
+                    player.pause()
+                    videoStudioInfoView?.text = videoStudioInfo + " · Пауза"
+                } else {
+                    player.start()
+                    videoStudioInfoView?.text = videoStudioInfo + " · Воспроизведение"
+                }
             }, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(7) })
             card.addView(actionButton("Извлечь текущий кадр", true, 44) { extractVideoStudioFrame(uri) },
                 LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(7) })
@@ -2057,6 +2084,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             data?.data?.let { uri ->
                 try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
                 videoStudioUri = uri
+                videoStudioPositionMs = 0
                 videoStudioInfo = readVideoStudioInfo(uri)
                 currentTab = "chat"
                 activeTool = "video"
