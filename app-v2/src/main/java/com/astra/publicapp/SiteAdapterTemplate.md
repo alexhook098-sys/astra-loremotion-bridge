@@ -9,7 +9,7 @@ The engine owns shared infrastructure. A new site must not implement its own bro
 - `SitePanelVisibility`: reveal the authenticated panel for manual sign-in and return to the chat without destroying it.
 - `SiteAutomation`: safe DOM click, text click, input, scroll, inspect and wait commands.
 - `SiteSettingsStore`: namespaced persistent settings snapshots; never credentials.
-- `SiteAdapter`: lifecycle and generation contract.
+- `SiteAdapter` + `SiteAdapterRegistry`: lifecycle contract and one-line factory registration for each provider.
 - `SiteTask` / `SiteTaskStore`: durable task identity and state journal. A dedicated foreground task service and process-death recovery are the next runtime layer; the current hidden `workerHost` alone does not guarantee survival after Activity/process destruction.
 - Shared media pipeline: validate a result against the provider task ID, download it once, publish it to MediaStore, then notify chat/gallery.
 
@@ -50,16 +50,18 @@ Login is shared too: create the panel with the profile's WebView configuration, 
 
 ## New adapter checklist
 
-- Create a `SiteProfile` with a stable ID and HTTPS start URL.
-- Configure the WebView with `SiteWebViewFactory.configure(webView, profile)`.
-- Register only the site's narrow native JavaScript bridge.
-- Use `SitePanelVisibility.showForLogin/hideForChat`; do not destroy the WebView when returning to chat.
-- Use `SiteAutomation` for common DOM commands; keep selectors in the adapter.
-- Store non-sensitive options in `SiteSettingsStore`; never store passwords, tokens or cookies in settings JSON.
-- Create a durable ASTRA task before submitting; save the provider task ID immediately after submission.
-- On recovery, observe the saved provider task ID. Do not click Generate again.
-- Download only the result proven to belong to that provider task; reject old feed items, ads and unrelated media.
-- Deliver one verified MediaStore URI to chat and gallery with idempotency protection.
+1. Implement `SiteAdapter` and add one factory line to `SiteAdapterRegistry`.
+
+2. Create a `SiteProfile` with a stable ID and HTTPS start URL.
+3. Configure the WebView with `SiteWebViewFactory.configure(webView, profile)`.
+4. Register only the site's narrow native JavaScript bridge.
+5. Use `SitePanelVisibility.showForLogin/hideForChat`; do not destroy the WebView when returning to chat.
+6. Use `SiteAutomation` for common DOM commands; keep selectors in the adapter.
+7. Store non-sensitive options in `SiteSettingsStore`; never store passwords, tokens or cookies in settings JSON.
+8. Create a durable ASTRA task before submitting; save the provider task ID immediately after submission.
+9. On recovery, observe the saved provider task ID. Do not click Generate again.
+10. Download only the result proven to belong to that provider task; reject old feed items, ads and unrelated media.
+11. Deliver one verified MediaStore URI to chat and gallery with idempotency protection.
 
 ## Minimal adapter skeleton
 
