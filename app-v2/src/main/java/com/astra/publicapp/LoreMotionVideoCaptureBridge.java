@@ -28,6 +28,7 @@ public final class LoreMotionVideoCaptureBridge {
     private static final long MAX_VIDEO_BYTES = 250L * 1024L * 1024L;
     private final Activity activity;
     private final GeneratorResultListener resultListener;
+    private final SiteSettingsStore settingsStore;
     private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Set<String> remoteDownloads =
             Collections.synchronizedSet(new HashSet<>());
@@ -37,7 +38,11 @@ public final class LoreMotionVideoCaptureBridge {
     private OutputStream output;
     private long written;
 
-    public LoreMotionVideoCaptureBridge(Activity activity, GeneratorResultListener listener) { this.activity = activity; this.resultListener = listener; }
+    public LoreMotionVideoCaptureBridge(Activity activity, GeneratorResultListener listener) {
+        this.activity = activity;
+        this.resultListener = listener;
+        this.settingsStore = new SiteSettingsStore(activity, SiteProfile.loreMotion().id);
+    }
 
     /**
      * Queue an authenticated HTTPS media download on a native worker.
@@ -49,11 +54,7 @@ public final class LoreMotionVideoCaptureBridge {
     public boolean persistSettings(String payload) {
         if (payload == null || payload.length() > 65536) return false;
         try {
-            org.json.JSONObject parsed = new org.json.JSONObject(payload);
-            if (!parsed.has("controls")) return false;
-            activity.getSharedPreferences("astra_loremotion", Activity.MODE_PRIVATE)
-                    .edit().putString("form_settings_v1", parsed.toString()).apply();
-            return true;
+            return settingsStore.save(payload);
         } catch (Exception e) {
             Log.w(TAG, "Could not persist site settings", e);
             return false;
