@@ -49,7 +49,7 @@ class GenerationTaskStore(context: Context) {
     @Synchronized
     fun setProviderTaskId(taskId: String, providerTaskId: String): Boolean =
         update(taskId) {
-            it.copy(providerTaskId = providerTaskId, status = GenerationTask.Status.GENERATING)
+            it.copy(providerTaskId = providerTaskId, status = GenerationTask.Status.SUBMITTED)
         } != null
 
     private fun readAll(): List<GenerationTask> {
