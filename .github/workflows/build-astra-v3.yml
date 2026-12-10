@@ -1,3 +1,5 @@
+# ASTRA V3 build workflow
+# Manual build trigger requested; workflow logic unchanged.
 name: Build ASTRA V3 (Google Flow + Flow 2)
 
 on:
