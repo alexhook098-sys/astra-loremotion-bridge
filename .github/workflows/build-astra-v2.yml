@@ -1,5 +1,5 @@
 name: Build ASTRA V2 (Public Browser Workspace)
-# Build includes explicit FFmpegKit runtime dependency, batch frame extraction, and contact sheet generation
+# Build includes explicit FFmpegKit runtime dependency, batch frame extraction, and contact sheet recovery and diagnostics
 
 on:
   workflow_dispatch:
