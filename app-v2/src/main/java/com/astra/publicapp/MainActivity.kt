@@ -77,6 +77,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var zskyPrompt = ""
     private var zskyPromptInput: EditText? = null
     private var zskyLastStatus = "ZSky ещё не запускался."
+    private var loreMotionPrompt = ""
+    private var loreMotionPromptInput: EditText? = null
+    private var loreMotionLastStatus = "LoreMotion ещё не запускался."
     private var selectedModel = "openai/gpt-4o-mini"
     private var busy = false
     private val REQUEST_PICK_VIDEO = 502
@@ -443,6 +446,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         override fun onLoreMotionProgress(message: String) {
+            loreMotionLastStatus = message
+            prefs.edit().putString("loremotion_last_status", message).apply()
             main.post { if (!isFinishing && activeTool == "loremotion") toast("LoreMotion: $message") }
         }
         override fun onLoreMotionVideoReady(uri: Uri) {
@@ -711,17 +716,38 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         title.addView(label("✧  LOREMOTION", 15, white, true), LinearLayout.LayoutParams(0, -2, 1f))
         title.addView(label("ВСТРОЕННЫЙ САЙТ", 8, green, true))
         card.addView(title)
-        card.addView(label("Открой прежний LoreMotion прямо здесь. Вход и работа сайта остаются в его собственной WebView-сессии.", 13, muted, false, 12))
-        card.addView(actionButton("Открыть LoreMotion внутри ASTRA", true, 46) {
+        card.addView(label("Войди на сайте один раз и выбери модель, формат, качество и длительность. ASTRA не меняет эти параметры.", 13, muted, false, 12))
+        card.addView(actionButton("Открыть LoreMotion / войти / настроить", false, 44) {
             ensureLoreMotionPanel()
             loreMotionPanel?.showForLogin()
+        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+        val prompt = EditText(this).apply {
+            setText(loreMotionPrompt)
+            setTextColor(white); setHintTextColor(muted)
+            hint = "Опиши видео для LoreMotion…"
+            minLines = 3; maxLines = 6; textSize = 14f; gravity = Gravity.TOP
+            setPadding(dp(12), dp(12), dp(12), dp(12)); background = round(surface2, 14)
+        }
+        loreMotionPromptInput = prompt
+        card.addView(prompt, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        card.addView(label("Состояние: $loreMotionLastStatus", 12, green, false, 8))
+        card.addView(actionButton("Создать видео в LoreMotion", true, 46) {
+            loreMotionPrompt = prompt.text.toString().trim()
+            if (loreMotionPrompt.isBlank()) toast("Сначала введи промпт.")
+            else {
+                prefs.edit().putString("loremotion_prompt", loreMotionPrompt).apply()
+                ensureLoreMotionPanel()
+                loreMotionPanel?.submitPrompt(loreMotionPrompt)
+                loreMotionLastStatus = "Промпт передан сайту"
+                toast("Передаю промпт LoreMotion…")
+            }
         }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
         card.addView(actionButton("← Вернуться в чат", false, 42) {
             loreMotionPanel?.hideForChat()
             activeTool = ""
             render()
         }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
-        card.addView(label("Сессия сайта сохраняется при возврате в чат. ASTRA отслеживает готовые MP4 LoreMotion и передаёт их в чат и галерею; параметры генерации остаются под твоим контролем.", 11, muted, false, 9))
+        card.addView(label("После генерации ASTRA сохранит MP4 в Movies/ASTRA/LoreMotion, добавит его в чат и галерею. Автоматическое управление сайтом зависит от доступности его элементов.", 11, muted, false, 9))
         card.addView(chip("Свернуть инструмент") {
             loreMotionPanel?.hideForChat()
             activeTool = ""
