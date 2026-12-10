@@ -131,6 +131,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var flowPanel: FlowBrowserPanel? = null
     private var visibleRoot: View? = null
     private var chatScrollY = 0
+    private var chatScrollView: ScrollView? = null
     private var perchancePanel: PerchanceBrowserPanel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -179,6 +180,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     fun visibleRootView(): View? = visibleRoot
 
     private fun render() {
+        chatScrollView?.let { currentScroll -> chatScrollY = currentScroll.scrollY.coerceAtLeast(0) }
         videoStudioPlayer?.let { oldPlayer ->
             videoStudioPositionMs = oldPlayer.currentPosition.coerceAtLeast(0)
             try { oldPlayer.pause() } catch (_: Exception) { }
@@ -243,8 +245,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val scroll = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
+            descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
+            isFocusableInTouchMode = true
             setPadding(dp(2), dp(12), dp(2), dp(12))
         }
+        chatScrollView = scroll
         transcript = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         if (history.isEmpty()) { history.add(JSONObject().put("role", "assistant").put("content", "Привет! Я АСТРА. 💜 Давай создавать вместе. Можешь просто рассказать, что задумала, или попросить открыть инструмент — я покажу его прямо здесь.")); saveHistory() }
         history.forEach { msg ->
@@ -263,7 +268,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         outer.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         // Preserve the reader's position when a tool control rebuilds the chat.
         scroll.setOnScrollChangeListener { _, _, y, _, _ -> chatScrollY = y }
-        scroll.post { scroll.scrollTo(0, chatScrollY.coerceAtLeast(0)) }
+        scroll.post {
+            scroll.requestFocus()
+            scroll.scrollTo(0, chatScrollY.coerceAtLeast(0))
+            scroll.postDelayed({ scroll.scrollTo(0, chatScrollY.coerceAtLeast(0)) }, 80)
+        }
 
         val composerRow = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -917,6 +926,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val player = VideoView(this).apply {
                 isFocusable = false
                 isFocusableInTouchMode = false
+                descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                clearFocus()
             }
             videoStudioPlayer = player
             val stage = FrameLayout(this).apply {
@@ -930,6 +941,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 mp.isLooping = false
                 val restorePosition = videoStudioPositionMs
                 if (restorePosition > 0) player.seekTo(restorePosition)
+                player.clearFocus()
+                chatScrollView?.requestFocus()
                 videoStudioInfoView?.text = videoStudioInfo + " · Пауза"
                 android.util.Log.i("ASTRA_VIDEO_DIAG", "player_prepared paused=true restore_ms=$restorePosition")
             }
