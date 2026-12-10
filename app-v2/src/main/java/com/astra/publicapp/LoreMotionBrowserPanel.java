@@ -272,8 +272,7 @@ public final class LoreMotionBrowserPanel extends LinearLayout implements SiteAd
         if (webView == null || disposed) return;
         final String script = "(function(){try{if(window.__astraLoreMotionSettingsHook)return 'settings-hook-active';"
             + "window.__astraLoreMotionSettingsHook=true;let timer=0;"
-            + "function persist(){try{const q=" + JSONObject.quote(SETTINGS_SNAPSHOT_JS) + ";"
-            + "const payload=JSON.parse((0,eval)(q));"
+            + "function persist(){try{const payload=" + SETTINGS_SNAPSHOT_JS + ";"
             + "if(window.LoreMotionCapture)window.LoreMotionCapture.persistSettings(JSON.stringify(payload));}catch(e){console.warn('ASTRA settings persist',e);}}"
             + "function changed(e){const t=e&&e.target;if(!t)return;const q='select,input[type=range],input[type=number],input[type=radio],input[type=checkbox],input[type=color],[role=radio],[role=checkbox],[role=switch],button[aria-pressed],[aria-checked],[data-selected=true]';"
             + "if(!t.closest||!t.closest(q))return;clearTimeout(timer);timer=setTimeout(persist,220);}"
