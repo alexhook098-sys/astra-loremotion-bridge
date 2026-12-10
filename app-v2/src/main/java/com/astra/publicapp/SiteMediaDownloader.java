@@ -119,6 +119,10 @@ public final class SiteMediaDownloader {
             int code = connection.getResponseCode();
             if (code != HttpURLConnection.HTTP_OK && code != HttpURLConnection.HTTP_PARTIAL)
                 throw new java.io.IOException("HTTP " + code);
+            URL finalUrl = connection.getURL();
+            if (!"https".equalsIgnoreCase(finalUrl.getProtocol()) || finalUrl.getHost() == null
+                    || !isAllowedHost(finalUrl.getHost()))
+                throw new java.io.IOException("Media redirect left the provider's allowed host set");
             String mime = connection.getContentType();
             if (mime != null) mime = mime.split(";")[0].trim().toLowerCase(Locale.ROOT);
             boolean mp4 = Uri.parse(mediaUrl).getPath().toLowerCase(Locale.ROOT).endsWith(".mp4");
