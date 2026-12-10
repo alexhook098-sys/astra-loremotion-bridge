@@ -387,6 +387,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return task.id
     }
 
+    private fun recordProviderTaskId(siteId: String, providerTaskId: String) {
+        val taskId = prefs.getString("active_site_task_$siteId", null) ?: return
+        SiteGenerationService.providerTaskId(this, taskId, providerTaskId)
+        SiteGenerationService.update(this, taskId, SiteTask.State.GENERATING,
+            "ID задания сайта сохранён; ожидаю готовый файл")
+    }
+
     /** Close the durable task only after the media has been saved into ASTRA. */
     private fun completeSiteTask(siteId: String, uri: Uri) {
         val key = "active_site_task_$siteId"
@@ -428,6 +435,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private val generatorListener = object : GeneratorResultListener {
+        override fun onProviderTaskId(siteId: String, providerTaskId: String) {
+            main.post { if (!isFinishing && !isDestroyed) recordProviderTaskId(siteId, providerTaskId) }
+        }
         override fun onFlowProgress(message: String) {
             prefs.edit().putString("flow_last_status", message).apply()
             main.post { if (!isFinishing) toast("Flow: $message") }
