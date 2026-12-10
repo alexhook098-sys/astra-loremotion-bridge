@@ -26,7 +26,7 @@ on:
       - '.github/workflows/build-astra-v2.yml'
 
 concurrency:
-  group: astra-v2-public-build
+  group: astra-v2-public-build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
