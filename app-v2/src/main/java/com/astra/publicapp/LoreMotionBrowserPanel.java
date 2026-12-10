@@ -295,18 +295,47 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
             String value = result == null ? "" : result;
             Log.i("ASTRA-LOREMOTION-AUTO", "prompt attempt=" + promptAttempts + " result=" + value);
             if (value.contains("PROMPT_SET")) {
-                String clickJs = "(function(){const norm=s=>(s||'').replace(/\\s+/g,' ').trim().toLowerCase();"
-                    + "const bs=[...document.querySelectorAll('button,[role=button]')].filter(b=>{const t=norm((b.innerText||b.textContent||'')+' '+(b.getAttribute('aria-label')||''));return /(generate|create video|создать видео|сгенерировать)/.test(t)&&!b.disabled&&b.getAttribute('aria-disabled')!=='true';});"
-                    + "if(bs.length!==1)return 'BUTTON_COUNT:'+bs.length;window.__astraLoreMotionCaptureArmed=true;window.__astraLoreMotionCaptureSince=performance.now();bs[0].click();return 'GENERATE_CLICKED';})()";
-                webView.evaluateJavascript(clickJs, clicked -> {
-                    Log.i("ASTRA-LOREMOTION-AUTO", "generate result=" + clicked);
-                    pendingPrompt = null;
-                    if (clicked != null && clicked.contains("GENERATE_CLICKED")) {
-                        status.setText("LoreMotion: генерация запущена · жду MP4");
-                        if (resultListener != null) resultListener.onLoreMotionProgress("Промпт отправлен, ожидаю видео");
-                    } else status.setText("LoreMotion: кнопка генерации не определена однозначно");
-                });
+                pendingPrompt = null;
+                clickGenerateAfterPrompt();
             } else main.postDelayed(this::runPendingPrompt, 1000L);
+        });
+    }
+
+    /**
+     * Complete the real LoreMotion UI sequence after prompt insertion.
+     * The settings sheet has its own Done button; generation must not be attempted
+     * while that sheet is covering the page. Wait for it to close, then wait for
+     * one visible, enabled Generate control before clicking exactly once.
+     */
+    private int generateAttempts;
+    private void clickGenerateAfterPrompt() {
+        if (webView == null || disposed || !pageLoaded || host.isFinishing() || host.isDestroyed()) return;
+        if (++generateAttempts > 45) {
+            status.setText("LoreMotion: не удалось найти активную кнопку Generate");
+            if (resultListener != null) resultListener.onLoreMotionProgress("Промпт вставлен, но кнопка запуска не найдена");
+            return;
+        }
+        final String script = "(function(){try{"
+            + "const norm=s=>(s||'').replace(/\\\\s+/g,' ').trim().toLowerCase();"
+            + "const visible=e=>!!(e&&e.getClientRects&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&getComputedStyle(e).display!=='none');"
+            + "const buttons=[...document.querySelectorAll('button,[role=button]')].filter(visible);"
+            + "const done=buttons.filter(b=>/^(done|готово|применить)$/.test(norm((b.innerText||b.textContent||'')+' '+(b.getAttribute('aria-label')||''))));"
+            + "if(done.length===1){done[0].click();return 'SETTINGS_CLOSED';}"
+            + "const ready=buttons.filter(b=>{const t=norm((b.innerText||b.textContent||'')+' '+(b.getAttribute('aria-label')||'')+' '+(b.getAttribute('title')||''));"
+            + "return /^(generate|generate video|create video|создать видео|сгенерировать)(\\\\b|$)/.test(t)&&!b.disabled&&b.getAttribute('aria-disabled')!=='true';});"
+            + "if(ready.length!==1)return 'WAIT_BUTTON:'+ready.length;"
+            + "window.__astraLoreMotionCaptureArmed=true;window.__astraLoreMotionCaptureSince=performance.now();ready[0].click();return 'GENERATE_CLICKED';"
+            + "}catch(e){return 'ERROR:'+e.message;}})()";
+        webView.evaluateJavascript(script, result -> {
+            String value = result == null ? "" : result;
+            Log.i("ASTRA-LOREMOTION-AUTO", "generate attempt=" + generateAttempts + " result=" + value);
+            if (value.contains("GENERATE_CLICKED")) {
+                generateAttempts = 0;
+                status.setText("LoreMotion: генерация запущена · жду новое видео");
+                if (resultListener != null) resultListener.onLoreMotionProgress("Промпт отправлен, ожидаю новое видео");
+            } else {
+                main.postDelayed(this::clickGenerateAfterPrompt, value.contains("SETTINGS_CLOSED") ? 900L : 1000L);
+            }
         });
     }
 
@@ -332,6 +361,7 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
     }
 
     public void onHostPause() {
+        saveSiteSettings();
         if (webView != null) webView.onPause();
         if (popup != null) popup.onPause();
     }
@@ -345,6 +375,7 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
 
     public void dispose() {
         if (disposed) return;
+        saveSiteSettings();
         disposed = true;
         destroyPopup();
         if (webView != null) {
