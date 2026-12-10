@@ -9,6 +9,7 @@ on:
       - fix/astra-v2-pillow-esrgan-97
       - fix/astra-v2-video-export-stability
       - feature/astra-v2-zsky-embedded
+      - feature/astra-v2-loremotion-chat-integration
     paths:
       - 'app-v2/**'
       - 'settings.gradle'
