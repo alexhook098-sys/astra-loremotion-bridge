@@ -38,6 +38,7 @@ public final class LoreMotionVideoCaptureBridge {
     public LoreMotionVideoCaptureBridge(Activity activity, GeneratorResultListener listener) {
         this.activity = activity;
         this.resultListener = listener;
+        this.settingsStore = new SiteSettingsStore(activity, SiteProfile.loreMotion().id);
         this.siteMediaDownloader = new SiteMediaDownloader(activity, "loremotion", "ASTRA/LoreMotion",
                 "loremotion", new String[]{"videos.loremotion.com"}, false,
                 new SiteMediaDownloader.Callback() {
