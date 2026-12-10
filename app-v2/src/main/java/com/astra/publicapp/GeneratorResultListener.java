@@ -11,4 +11,7 @@ public interface GeneratorResultListener {
     default void onZSkyVideoReady(Uri uri) { }
     default void onLoreMotionProgress(String message) { }
     default void onLoreMotionVideoReady(Uri uri) { }
+    default void onLoreMotionVideoReady(String astraTaskId, String providerTaskId, Uri uri) {
+        onLoreMotionVideoReady(uri);
+    }
 }
