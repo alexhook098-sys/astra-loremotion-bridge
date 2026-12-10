@@ -17,7 +17,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /** ZSky WebView embedded in ChatActivity's invisible workerHost (no Activity/window). */
-public final class ZSkyBrowserPanel extends LinearLayout {
+public final class ZSkyBrowserPanel extends LinearLayout implements SiteAdapter {
     public static final String ZSKY_URL = "https://zsky.ai/create";
     private final Activity host;
     private final GeneratorResultListener resultListener;
@@ -71,6 +71,9 @@ public final class ZSkyBrowserPanel extends LinearLayout {
             });
         }
     };
+
+    @Override public SiteProfile profile() { return SiteProfile.zsky(); }
+    @Override public View panelView() { return this; }
 
     public ZSkyBrowserPanel(Activity host, String prompt, GeneratorResultListener listener) {
         super(host);
