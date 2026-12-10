@@ -31,6 +31,7 @@ public final class SiteGenerationService extends Service {
     private static final String ACTION_STATE = "com.astra.publicapp.action.UPDATE_SITE_TASK";
     private static final String ACTION_COMPLETE = "com.astra.publicapp.action.COMPLETE_SITE_TASK";
     private static final String ACTION_FAIL = "com.astra.publicapp.action.FAIL_SITE_TASK";
+    private static final String ACTION_PROVIDER_ID = "com.astra.publicapp.action.SET_PROVIDER_TASK_ID";
 
     private static final String EXTRA_ID = "task_id";
     private static final String EXTRA_SITE = "site_id";
@@ -59,6 +60,14 @@ public final class SiteGenerationService extends Service {
                 .putExtra(EXTRA_ID, taskId)
                 .putExtra(EXTRA_STATE, state.name())
                 .putExtra(EXTRA_MESSAGE, message);
+        start(context, intent);
+    }
+
+    public static void providerTaskId(Context context, String taskId, String providerTaskId) {
+        if (taskId == null || providerTaskId == null || providerTaskId.trim().isEmpty()) return;
+        Intent intent = base(context, ACTION_PROVIDER_ID)
+                .putExtra(EXTRA_ID, taskId)
+                .putExtra(EXTRA_PROVIDER_ID, providerTaskId);
         start(context, intent);
     }
 
@@ -115,6 +124,12 @@ public final class SiteGenerationService extends Service {
             SiteTask task = id == null ? null : store.get(id);
             if (task != null) store.update(id, task.withState(
                     parseState(intent.getStringExtra(EXTRA_STATE)), intent.getStringExtra(EXTRA_MESSAGE)));
+        } else if (ACTION_PROVIDER_ID.equals(action)) {
+            SiteTask task = id == null ? null : store.get(id);
+            String providerId = intent.getStringExtra(EXTRA_PROVIDER_ID);
+            if (task != null && providerId != null && !providerId.trim().isEmpty()) {
+                store.update(id, task.withProviderTaskId(providerId));
+            }
         } else if (ACTION_COMPLETE.equals(action)) {
             SiteTask task = id == null ? null : store.get(id);
             if (task != null) store.update(id, task.withResult(intent.getStringExtra(EXTRA_RESULT)));
