@@ -465,7 +465,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         if (clickGenerate) {
             return "(function(){try{"
                 + "const roots=[],seen=new Set();"
-                + "function collect(r){if(!r||seen.has(r))return;seen.add(r);try{Array.from(r.querySelectorAll('*')).forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});Array.from(r.querySelectorAll('iframe')).forEach(f=>{try{if(f.contentDocument)collect(f.contentDocument);}catch(e){}});}catch(e){}}collect(document);"
+                + "function collect(r){if(!r||seen.has(r))return;seen.add(r);roots.push(r);try{Array.from(r.querySelectorAll('*')).forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});Array.from(r.querySelectorAll('iframe')).forEach(f=>{try{if(f.contentDocument)collect(f.contentDocument);}catch(e){}});}catch(e){}}collect(document);"
                 + "const visible=e=>{try{const r=e.getBoundingClientRect(),s=e.ownerDocument.defaultView.getComputedStyle(e);return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden'&&Number(s.opacity||1)>0.01;}catch(x){return false;}};"
                 + "const fields=[];roots.forEach((r,ri)=>{try{Array.from(r.querySelectorAll('[role=textbox],[contenteditable=true],textarea,input')).filter(visible).forEach(e=>{const a=((e.getAttribute('aria-label')||'')+' '+(e.getAttribute('placeholder')||'')+' '+(e.getAttribute('data-placeholder')||'')).toLowerCase();if(e.tagName==='INPUT'&&!/prompt|create|describe|video|введите|созда|опиши|промпт/.test(a))return;const b=e.getBoundingClientRect();let score=(e.getAttribute('role')==='textbox'?30:0)+(e.isContentEditable?25:0)+(/prompt|create|describe|video|введите|созда|опиши|промпт/.test(a)?100:0)+(b.top>e.ownerDocument.defaultView.innerHeight*0.35?15:0);fields.push({e,root:r,score,rect:b});});}catch(x){}});"
                 + "fields.sort((a,b)=>b.score-a.score);const f=fields[0];if(!f)return 'PROMPT_FIELD_NOT_FOUND';"
@@ -478,12 +478,15 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 + "b.scrollIntoView({block:'nearest',inline:'nearest'});b.click();return 'GENERATE_CLICKED';"
                 + "}catch(e){return 'ERROR:'+e.message;}})()";
         }
+        // Preserve the previously working Flow prompt injection path.
         return "(function(p){try{"
-            + "const roots=[],seen=new Set();function collect(r){if(!r||seen.has(r))return;seen.add(r);try{Array.from(r.querySelectorAll('*')).forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});Array.from(r.querySelectorAll('iframe')).forEach(f=>{try{if(f.contentDocument)collect(f.contentDocument);}catch(e){}});}catch(e){}}collect(document);"
-            + "const visible=e=>{try{const r=e.getBoundingClientRect(),s=e.ownerDocument.defaultView.getComputedStyle(e);return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden'&&Number(s.opacity||1)>0.01;}catch(x){return false;}};"
-            + "const fields=[];roots.forEach(r=>{try{Array.from(r.querySelectorAll('[role=textbox],[contenteditable=true],textarea,input')).filter(visible).forEach(e=>{const a=((e.getAttribute('aria-label')||'')+' '+(e.getAttribute('placeholder')||'')+' '+(e.getAttribute('data-placeholder')||'')).toLowerCase();if(e.tagName==='INPUT'&&!/prompt|create|describe|video|введите|созда|опиши|промпт/.test(a))return;const b=e.getBoundingClientRect();let score=(e.getAttribute('role')==='textbox'?30:0)+(e.isContentEditable?25:0)+(/prompt|create|describe|video|введите|созда|опиши|промпт/.test(a)?100:0)+(b.top>e.ownerDocument.defaultView.innerHeight*0.35?15:0);fields.push({e,score});});}catch(x){}});fields.sort((a,b)=>b.score-a.score);const e=fields.length?fields[0].e:null;if(!e)return 'PROMPT_FIELD_NOT_FOUND';"
-            + "e.focus();if(e.isContentEditable){e.textContent=p;}else{const setter=Object.getOwnPropertyDescriptor(e.ownerDocument.defaultView.HTMLTextAreaElement.prototype,'value')?.set||Object.getOwnPropertyDescriptor(e.ownerDocument.defaultView.HTMLInputElement.prototype,'value')?.set;if(setter)setter.call(e,p);else e.value=p;}"
-            + "e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:p}));e.dispatchEvent(new Event('change',{bubbles:true}));return 'FIELD_SET';"
+            + "const e=Array.from(document.querySelectorAll('[role=textbox]')).find(x=>x.getAttribute('aria-label')==='Что вы хотите создать?')||document.querySelector('.ProseMirror[contenteditable=true]');"
+            + "if(!e)return 'PROMPT_FIELD_NOT_FOUND';"
+            + "e.focus();const setter=Object.getOwnPropertyDescriptor(HTMLElement.prototype,'innerText')?.set;"
+            + "if(setter)setter.call(e,p);else e.innerText=p;"
+            + "e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:p}));"
+            + "e.dispatchEvent(new Event('change',{bubbles:true}));"
+            + "return 'FIELD_SET';"
             + "}catch(e){return 'ERROR:'+e.message;}})(" + quoted + ")";
     }
 
