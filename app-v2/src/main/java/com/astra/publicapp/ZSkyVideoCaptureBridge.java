@@ -44,7 +44,7 @@ public final class ZSkyVideoCaptureBridge {
         this.siteMediaDownloader = new SiteMediaDownloader(activity, "zsky", "ASTRA/ZSky",
                 "zsky", new String[]{}, true,
                 new SiteMediaDownloader.Callback() {
-                    @Override public void onReady(Uri uri) { if (resultListener != null) main.post(() -> resultListener.onZSkyVideoReady(uri))(uri); }
+                    @Override public void onReady(Uri uri) { if (resultListener != null) resultListener.onZSkyVideoReady(uri); }
                     @Override public void onFailure(String reason) {
                         Log.w("ASTRA-ZSKY-CAPTURE", "Shared media downloader failed: " + reason);
                     }
