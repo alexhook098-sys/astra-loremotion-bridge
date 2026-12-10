@@ -32,7 +32,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-public final class FlowBrowserPanel extends LinearLayout {
+public final class FlowBrowserPanel extends LinearLayout implements SiteAdapter {
     public static final String FLOW_PROJECT_URL = "https://flow.google.com/u/1/project/c311a6f3-e3de-4490-b97c-54ddd8610af1";
     public static final String EXTRA_AUTOMATE = "astra_flow_automate";
     public static final String EXTRA_PROMPT = "astra_flow_prompt";
@@ -174,6 +174,9 @@ public final class FlowBrowserPanel extends LinearLayout {
             }
         }
     };
+    @Override public SiteProfile profile() { return SiteProfile.flow(); }
+    @Override public View panelView() { return this; }
+
     public FlowBrowserPanel(Activity host, String prompt, GeneratorResultListener resultListener) {
         super(host);
         this.host = host;
