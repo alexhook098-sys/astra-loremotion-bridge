@@ -66,9 +66,7 @@ public final class LoreMotionVideoCaptureBridge {
                 astraTaskId.length() > 80 || providerTaskId.length() > 160) return false;
         try {
             GenerationTaskStore store = new GenerationTaskStore(activity);
-            return store.update(astraTaskId) {
-                it.copy(providerTaskId = providerTaskId, status = GenerationTask.Status.GENERATING)
-            } != null;
+            return store.setProviderTaskId(astraTaskId, providerTaskId);
         } catch (Exception e) {
             Log.w(TAG, "Could not persist provider task ID", e);
             return false;
