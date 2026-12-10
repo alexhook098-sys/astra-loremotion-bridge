@@ -125,6 +125,7 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
                 Log.i("ASTRA-LOREMOTION", "page_ready url=" + safeUrl(url) + " loads=" + pageLoads);
                 pageLoaded = true;
                 restoreSiteSettings();
+                installSettingsPersistence();
                 installVideoObserver();
                 if (pendingPrompt != null) main.postDelayed(LoreMotionBrowserPanel.this::runPendingPrompt, 900L);
             }
@@ -265,6 +266,23 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
     }
 
 
+
+    /**
+     * Save settings on every user change, not only when leaving the panel.
+     * This avoids losing the last selection if Android kills the app process.
+     */
+    private void installSettingsPersistence() {
+        if (webView == null || disposed) return;
+        final String script = "(function(){try{if(window.__astraLoreMotionSettingsHook)return 'settings-hook-active';"
+            + "window.__astraLoreMotionSettingsHook=true;const q='select,input[type=range],input[type=number],input[type=radio],input[type=checkbox],input[type=color]';"
+            + "let timer=0;function persist(){try{const controls=[...document.querySelectorAll(q)].map((e,i)=>({i,t:e.tagName.toLowerCase(),type:(e.type||'').toLowerCase(),name:e.name||'',id:e.id||'',aria:e.getAttribute('aria-label')||'',value:e.value,checked:!!e.checked,selected:e.tagName==='SELECT'?[...e.selectedOptions].map(o=>o.value):[]}));"
+            + "if(window.LoreMotionCapture&&controls.length)window.LoreMotionCapture.persistSettings(JSON.stringify({version:2,url:location.origin+location.pathname,controls:controls}));}catch(_){} }"
+            + "function changed(e){if(!e||!e.target||!e.target.matches||!e.target.matches(q))return;clearTimeout(timer);timer=setTimeout(persist,180);}"
+            + "document.addEventListener('change',changed,true);document.addEventListener('input',changed,true);return 'settings-hook-installed';"
+            + "}catch(e){return 'settings-hook-error:'+e.message;}})()";
+        webView.evaluateJavascript(script, result ->
+                Log.i("ASTRA-LOREMOTION", "settings_persistence=" + result));
+    }
 
     /** Submit a prompt while leaving all website-selected generation settings untouched. */
     public void submitPrompt(String prompt) {
