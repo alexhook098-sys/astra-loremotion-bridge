@@ -29,6 +29,17 @@ SiteAutomation.waitFor(webView, "textarea[placeholder]", 15000, 300,
         });
     });
 
+// A complete common chain can be declared once; only selectors differ per site.
+SiteAutomation.runSequence(webView, java.util.Arrays.asList(
+    SiteAutomation.Step.waitFor("textarea[placeholder]", 15000),
+    SiteAutomation.Step.fill("textarea[placeholder]", prompt),
+    SiteAutomation.Step.delay(400),
+    SiteAutomation.Step.clickText("Generate")
+), (success, failedStep, result) -> {
+    if (!success) reportAdapterError("Step " + failedStep + ": " + result);
+    else beginProviderSpecificTaskObservation();
+});
+
 // Other reusable commands:
 // SiteAutomation.click(webView, "button[data-action='open-settings']", callback);
 // SiteAutomation.inspect(webView, "button,input,select", callback);
