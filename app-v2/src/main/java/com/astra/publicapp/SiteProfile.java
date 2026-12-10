@@ -34,7 +34,7 @@ public final class SiteProfile {
     }
 
     public static SiteProfile flow2() {
-        return new SiteProfile("google_flow_2", "Google Flow 2", "https://flow.google.com/",
+        return new SiteProfile("google_flow_2", "Google Flow 2", "https://flow.google.com/u/2/project/4daa2354-7afc-44e5-b51d-1652eb4aaaac",
                 true, false, false, android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW,
                 "astra_google_flow_2");
     }
