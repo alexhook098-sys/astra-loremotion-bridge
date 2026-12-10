@@ -13,6 +13,31 @@ The engine owns shared infrastructure. A new site must not implement its own bro
 - `SiteTask` / `SiteTaskStore`: durable task identity and state journal. A dedicated foreground task service and process-death recovery are the next runtime layer; the current hidden `workerHost` alone does not guarantee survival after Activity/process destruction.
 - Shared media pipeline: validate a result against the provider task ID, download it once, publish it to MediaStore, then notify chat/gallery.
 
+## Common command examples
+
+```java
+// Wait for the prompt field, fill it, then click the site's Generate control.
+SiteAutomation.waitFor(webView, "textarea[placeholder]", 15000, 300,
+    (found, detail) -> {
+        if (!found) { reportAdapterError("Prompt field not found"); return; }
+        SiteAutomation.fill(webView, "textarea[placeholder]", prompt, filled -> {
+            if (filled != null && filled.contains("FILLED")) {
+                SiteAutomation.clickByText(webView, "Generate", clicked -> {
+                    // Continue with this provider's own task-ID capture.
+                });
+            }
+        });
+    });
+
+// Other reusable commands:
+// SiteAutomation.click(webView, "button[data-action='open-settings']", callback);
+// SiteAutomation.inspect(webView, "button,input,select", callback);
+// SiteAutomation.scroll(webView, "main", 600, callback);
+// SiteAutomation.evaluate(webView, siteSpecificScript, callback);
+```
+
+Login is shared too: create the panel with the profile's WebView configuration, call `showForLogin()` to reveal it for the user, then `hideForChat()` to return to ASTRA while retaining that WebView instance. Cookies and DOM storage are owned by Android WebView's shared app profile; do not copy credentials or cookies into ASTRA preferences.
+
 ## Site-specific adapter owns only
 
 1. URL and any site-specific popup behavior.
