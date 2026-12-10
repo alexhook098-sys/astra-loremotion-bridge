@@ -320,9 +320,9 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
             + "const visible=e=>!!(e&&e.getClientRects&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&getComputedStyle(e).display!=='none');"
             + "const buttons=[...document.querySelectorAll('button,[role=button]')].filter(visible);"
             + "const ready=buttons.filter(b=>{const t=norm((b.innerText||b.textContent||'')+' '+(b.getAttribute('aria-label')||'')+' '+(b.getAttribute('title')||''));"
-            + "return /^(generate(?:\\\\s+free)?|generate video|create video|создать видео|сгенерировать)(\\\\b|$)/.test(t)&&!b.disabled&&b.getAttribute('aria-disabled')!=='true';});"
+            + "return /^(generate(?:\\\\s+free)?|generate video|create video|создать видео|сгенерировать)(\\b|$)/.test(t)&&!b.disabled&&b.getAttribute('aria-disabled')!=='true';});"
             + "if(ready.length!==1)return 'WAIT_BUTTON:'+ready.length;"
-            + "window.__astraLoreMotionCaptureArmed=true;window.__astraLoreMotionCaptureSince=performance.now();ready[0].click();return 'GENERATE_CLICKED';"
+            + "window.__astraLoreMotionArm&&window.__astraLoreMotionArm();ready[0].click();return 'GENERATE_CLICKED';"
             + "}catch(e){return 'ERROR:'+e.message;}})()";
         webView.evaluateJavascript(script, result -> {
             String value = result == null ? "" : result;
@@ -341,14 +341,22 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
     private void installVideoObserver() {
         if (webView == null || disposed) return;
         final String script = "(function(){try{if(window.__astraLoreMotionWatcher){window.__astraLoreMotionScan&&window.__astraLoreMotionScan();return 'already-watching';}window.__astraLoreMotionWatcher=true;"
-            + "const seen=new Set();function scan(){try{if(!window.__astraLoreMotionCaptureArmed)return;const since=window.__astraLoreMotionCaptureSince||0;"
-            + "const urls=[];document.querySelectorAll('video').forEach(v=>{if(v.currentSrc)urls.push(v.currentSrc);if(v.src)urls.push(v.src);});"
-            + "performance.getEntriesByType('resource').filter(e=>e.startTime>=since).forEach(e=>{if(e.name)urls.push(e.name);});"
-            + "urls.forEach(u=>{try{const x=new URL(u,location.href);if(x.protocol!=='https:'||x.hostname!=='videos.loremotion.com'||!/\\.mp4(?:$|[?#])/i.test(x.href)||seen.has(x.href))return;"
-            + "seen.add(x.href);if(window.LoreMotionCapture&&window.LoreMotionCapture.downloadRemoteVideo){const ok=window.LoreMotionCapture.downloadRemoteVideo(x.href,navigator.userAgent,location.href);console.info('ASTRA_LOREMOTION_MP4_QUEUED',ok);}"
-            + "}catch(_){}});}catch(_){}}window.__astraLoreMotionScan=scan;scan();window.__astraLoreMotionTimer=setInterval(scan,2000);"
-            + "new MutationObserver(scan).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['src']});"
-            + "return 'watching';}catch(e){return String(e);}})()";
+            + "const seen=new Set();const jobs=new Map();let baseline=new Set();"
+            + "function walk(x,d){if(!x||d>7)return;if(Array.isArray(x)){x.forEach(v=>walk(v,d+1));return;}if(typeof x!=='object')return;"
+            + "const id=x.id||x.job_id||x.jobId||x.task_id||x.taskId;const st=String(x.status||x.state||x.phase||'').toLowerCase();"
+            + "if(id&&/^[a-f0-9-]{12,}$/i.test(String(id))){const urls=[];for(const k of ['video_url','videoUrl','output_url','outputUrl','download_url','downloadUrl','mp4_url','mp4Url','url'])if(typeof x[k]==='string')urls.push(x[k]);jobs.set(String(id),{status:st,urls:urls});}"
+            + "Object.keys(x).forEach(k=>walk(x[k],d+1));}function inspect(t){try{walk(JSON.parse(t),0);}catch(_){}}"
+            + "if(!window.__astraLoreMotionNetworkHook){window.__astraLoreMotionNetworkHook=true;const of=window.fetch;window.fetch=function(){const p=of.apply(this,arguments);return p.then(r=>{try{r.clone().text().then(inspect).catch(()=>{});}catch(_){}return r;});};"
+            + "const xo=XMLHttpRequest.prototype.open,xs=XMLHttpRequest.prototype.send;XMLHttpRequest.prototype.open=function(m,u){this.__astraUrl=String(u||'');return xo.apply(this,arguments);};"
+            + "XMLHttpRequest.prototype.send=function(){this.addEventListener('load',function(){try{if(this.responseType===''||this.responseType==='text')inspect(this.responseText);}catch(_){} });return xs.apply(this,arguments);};}"
+            + "function queue(u){try{const x=new URL(u,location.href);if(x.protocol!=='https:'||!(x.hostname==='videos.loremotion.com'||x.hostname.endsWith('.videos.loremotion.com'))||!/\\.mp4(?:$|[?#])/i.test(x.href)||seen.has(x.href))return;"
+            + "seen.add(x.href);if(window.LoreMotionCapture&&window.LoreMotionCapture.downloadRemoteVideo){const ok=window.LoreMotionCapture.downloadRemoteVideo(x.href,navigator.userAgent,location.href);console.info('ASTRA_LOREMOTION_MP4_QUEUED',ok);}}catch(_){}}"
+            + "function scan(){try{if(!window.__astraLoreMotionCaptureArmed)return;const since=window.__astraLoreMotionCaptureSince||0;const urls=[];"
+            + "document.querySelectorAll('video').forEach(v=>{if(v.currentSrc)urls.push(v.currentSrc);if(v.src)urls.push(v.src);});performance.getEntriesByType('resource').filter(e=>e.startTime>=since).forEach(e=>{if(e.name)urls.push(e.name);});"
+            + "jobs.forEach((j,id)=>{if(!baseline.has(id)&&/^(done|completed|complete|success|succeeded|finished)$/.test(j.status))j.urls.forEach(queue);});urls.forEach(queue);}catch(_){}}"
+            + "window.__astraLoreMotionArm=function(){baseline=new Set(jobs.keys());window.__astraLoreMotionCaptureArmed=true;window.__astraLoreMotionCaptureSince=performance.now();};"
+            + "window.__astraLoreMotionScan=scan;scan();window.__astraLoreMotionTimer=setInterval(scan,1500);new MutationObserver(scan).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['src']});"
+            + "return 'watching-network-and-media';}catch(e){return String(e);}})()";
         webView.evaluateJavascript(script, result ->
                 Log.i("ASTRA-LOREMOTION", "video_observer=" + result));
     }
