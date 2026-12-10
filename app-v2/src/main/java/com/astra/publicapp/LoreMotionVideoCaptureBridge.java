@@ -45,7 +45,7 @@ public final class LoreMotionVideoCaptureBridge {
         this.siteMediaDownloader = new SiteMediaDownloader(activity, "loremotion", "ASTRA/LoreMotion",
                 "loremotion", new String[]{"videos.loremotion.com"}, false,
                 new SiteMediaDownloader.Callback() {
-                    @Override public void onReady(Uri uri) { if (resultListener != null) main.post(() -> resultListener.onLoreMotionVideoReady(uri))(uri); }
+                    @Override public void onReady(Uri uri) { if (resultListener != null) resultListener.onLoreMotionVideoReady(uri); }
                     @Override public void onFailure(String reason) {
                         Log.w("ASTRA-LOREMOTION-CAPTURE", "Shared media downloader failed: " + reason);
                     }
