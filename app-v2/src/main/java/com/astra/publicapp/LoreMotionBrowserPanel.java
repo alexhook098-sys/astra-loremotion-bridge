@@ -23,7 +23,7 @@ import org.json.JSONObject;
  * The WebView is retained when the user returns to chat, preserving cookies and page state.
  * This first integration deliberately does not alter LoreMotion's generation workflow.
  */
-public final class LoreMotionBrowserPanel extends LinearLayout {
+public final class LoreMotionBrowserPanel extends LinearLayout implements SiteAdapter {
     public static final String LOREMOTION_URL = "https://loremotion.com/generate/";
     private final Activity host;
     private final LoreMotionVideoCaptureBridge captureBridge;
@@ -38,6 +38,9 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
     private int promptAttempts;
     private int pageLoads;
     private final SiteSettingsStore settingsStore;
+
+    @Override public SiteProfile profile() { return SiteProfile.loreMotion(); }
+    @Override public View panelView() { return this; }
 
     public LoreMotionBrowserPanel(Activity host, GeneratorResultListener listener) {
         super(host);
