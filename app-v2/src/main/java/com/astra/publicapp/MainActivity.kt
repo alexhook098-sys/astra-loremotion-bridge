@@ -460,7 +460,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         .put("mediaType", "video")
                         .put("created", System.currentTimeMillis()))
                     saveHistory()
-                    completeSiteTask("google_flow", uri)
                     toast("Flow: видео готово · результат добавлен в чат")
                 }
                 if (currentTab == "chat" || currentTab == "gallery") render()
@@ -481,7 +480,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         .put("mediaType", "video")
                         .put("created", System.currentTimeMillis()))
                     saveHistory()
-                    completeSiteTask("zsky", uri)
                     toast("ZSky: видео сохранено и добавлено в чат")
                 }
                 if (currentTab == "chat" || currentTab == "gallery") render()
@@ -608,7 +606,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     prefs.edit().putString("flow_prompt", flowPrompt).apply()
                     if (flowPrompt.isBlank()) toast("Сначала введи промпт.")
                     else {
-                        beginSiteTask("google_flow", flowPrompt)
                         ensureFlowPanel()
                         flowPanel?.submitPrompt(flowPrompt)
                         toast("Передаю запрос Google Flow…")
@@ -718,7 +715,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (zskyPrompt.isBlank()) toast("Сначала введи промпт.")
                     else {
                         prefs.edit().putString("zsky_prompt", zskyPrompt).apply()
-                        beginSiteTask("zsky", zskyPrompt)
                         ensureZSkyPanel()
                         zskyPanel?.submitPrompt(zskyPrompt)
                         zskyLastStatus = "Промпт передан ZSky"
