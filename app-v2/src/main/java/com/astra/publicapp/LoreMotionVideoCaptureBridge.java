@@ -97,6 +97,9 @@ public final class LoreMotionVideoCaptureBridge {
         try {
             final String taskId = astraTaskId == null ? "" : astraTaskId;
             final String providerId = providerTaskId == null ? "" : providerTaskId;
+            if (!taskId.isEmpty()) {
+                new GenerationTaskStore(activity).setStatus(taskId, GenerationTask.Status.DOWNLOADING);
+            }
             downloadExecutor.execute(() -> downloadRemote(videoUrl, ua, referer, taskId, providerId));
             Log.i(TAG, "HTTPS MP4 queued on native worker");
             return true;
