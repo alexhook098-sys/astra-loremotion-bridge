@@ -46,6 +46,12 @@ class GenerationTaskStore(context: Context) {
         return if (writeAll(all.values.sortedByDescending { it.updatedAt })) updated else null
     }
 
+    @Synchronized
+    fun setProviderTaskId(taskId: String, providerTaskId: String): Boolean =
+        update(taskId) {
+            it.copy(providerTaskId = providerTaskId, status = GenerationTask.Status.GENERATING)
+        } != null
+
     private fun readAll(): List<GenerationTask> {
         val raw = prefs.getString(KEY, "[]") ?: "[]"
         return runCatching {
