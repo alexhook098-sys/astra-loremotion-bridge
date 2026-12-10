@@ -37,15 +37,14 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
     private String pendingPrompt;
     private int promptAttempts;
     private int pageLoads;
-    private final SharedPreferences settingsPrefs;
-    private static final String SETTINGS_KEY = "form_settings_v1";
+    private final SiteSettingsStore settingsStore;
 
     public LoreMotionBrowserPanel(Activity host, GeneratorResultListener listener) {
         super(host);
         this.host = host;
         this.resultListener = listener;
         this.captureBridge = new LoreMotionVideoCaptureBridge(host, listener);
-        this.settingsPrefs = host.getSharedPreferences("astra_loremotion", Activity.MODE_PRIVATE);
+        this.settingsStore = new SiteSettingsStore(host, SiteProfile.loreMotion().id);
         setOrientation(VERTICAL);
         setBackgroundColor(0xFF080B18);
 
@@ -188,7 +187,7 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
                     if (status != null) status.setText("LoreMotion: стандартные настройки формы не найдены");
                     return;
                 }
-                settingsPrefs.edit().putString(SETTINGS_KEY, payload.toString()).apply();
+                settingsStore.save(payload.toString());
                 Log.i("ASTRA-LOREMOTION", "settings_saved version=2 controls=" + values.length());
                 if (status != null) status.setText("LoreMotion: настройки сохранены · " + values.length());
             } catch (Exception e) {
@@ -200,7 +199,7 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
 
     private void restoreSiteSettings() {
         if (webView == null || disposed) return;
-        final String saved = settingsPrefs.getString(SETTINGS_KEY, "");
+        final String saved = settingsStore.load();
         if (saved == null || saved.isEmpty()) {
             Log.i("ASTRA-LOREMOTION", "settings_restore_skipped no_saved_settings");
             return;
