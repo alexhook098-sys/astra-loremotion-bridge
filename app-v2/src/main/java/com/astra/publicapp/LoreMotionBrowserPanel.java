@@ -320,7 +320,7 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
             + "const visible=e=>!!(e&&e.getClientRects&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&getComputedStyle(e).display!=='none');"
             + "const buttons=[...document.querySelectorAll('button,[role=button]')].filter(visible);"
             + "const ready=buttons.filter(b=>{const t=norm((b.innerText||b.textContent||'')+' '+(b.getAttribute('aria-label')||'')+' '+(b.getAttribute('title')||''));"
-            + "return /^(generate|generate video|create video|создать видео|сгенерировать)(\\b|$)/.test(t)&&!b.disabled&&b.getAttribute('aria-disabled')!=='true';});"
+            + "return /^(generate(?:\\\\s+free)?|generate video|create video|создать видео|сгенерировать)(\\\\b|$)/.test(t)&&!b.disabled&&b.getAttribute('aria-disabled')!=='true';});"
             + "if(ready.length!==1)return 'WAIT_BUTTON:'+ready.length;"
             + "window.__astraLoreMotionCaptureArmed=true;window.__astraLoreMotionCaptureSince=performance.now();ready[0].click();return 'GENERATE_CLICKED';"
             + "}catch(e){return 'ERROR:'+e.message;}})()";
