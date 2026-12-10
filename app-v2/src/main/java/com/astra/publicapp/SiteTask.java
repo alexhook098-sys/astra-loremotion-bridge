@@ -53,7 +53,7 @@ public final class SiteTask {
                 System.currentTimeMillis(), uri, null);
     }
 
-    JSONObject toJson() {
+    JSONObject toJson() throws org.json.JSONException {
         return new JSONObject()
                 .put("id", id).put("siteId", siteId).put("prompt", prompt)
                 .put("providerTaskId", providerTaskId == null ? JSONObject.NULL : providerTaskId)
