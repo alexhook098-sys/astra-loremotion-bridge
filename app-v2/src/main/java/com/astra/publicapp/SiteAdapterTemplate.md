@@ -10,7 +10,7 @@ The engine owns shared infrastructure. A new site must not implement its own bro
 - `SiteAutomation`: safe DOM click, text click, input, scroll, inspect and wait commands.
 - `SiteSettingsStore`: namespaced persistent settings snapshots; never credentials.
 - `SiteAdapter`: lifecycle and generation contract.
-- `GenerationTaskStore` / background task service: task identity, durable state, notification and recovery (shared task runtime; provider adapters must never resubmit a task merely because observation was interrupted).
+- `SiteTask` / `SiteTaskStore`: durable task identity and state journal. A dedicated foreground task service and process-death recovery are the next runtime layer; the current hidden `workerHost` alone does not guarantee survival after Activity/process destruction.
 - Shared media pipeline: validate a result against the provider task ID, download it once, publish it to MediaStore, then notify chat/gallery.
 
 ## Site-specific adapter owns only
@@ -51,11 +51,12 @@ public final class ExampleSiteAdapter implements SiteAdapter {
         SitePanelVisibility.showForLogin(host, panel);
         onHostResume();
     }
-    @Override public void submitPrompt(String prompt, String astraTaskId) {
+    @Override public void submitPrompt(String prompt) {
         // Site-specific selectors and sequence only.
     }
-    @Override public void observeTask(String astraTaskId, String providerTaskId) {
+    @Override public boolean observeTask(String providerTaskId) {
         // Resume observation only. Never submit a second generation.
+        return false; // return true only after a real provider-ID observer is attached.
     }
     @Override public void onHostResume() { webView.onResume(); webView.resumeTimers(); }
     @Override public void onHostPause() { webView.onPause(); }
