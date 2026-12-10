@@ -15,6 +15,16 @@ public final class SiteSettingsStore {
         preferences = context.getApplicationContext().getSharedPreferences(
                 "astra_site_settings_v1", Context.MODE_PRIVATE);
         key = siteId + ".settings";
+        // Migrate LoreMotion's original per-site key without discarding existing user choices.
+        if ("loremotion".equals(siteId) && !preferences.contains(key)) {
+            String legacy = context.getApplicationContext()
+                    .getSharedPreferences("astra_loremotion", Context.MODE_PRIVATE)
+                    .getString("form_settings_v1", "");
+            if (legacy != null && !legacy.isEmpty()) {
+                try { preferences.edit().putString(key, new JSONObject(legacy).toString()).commit(); }
+                catch (Exception ignored) { }
+            }
+        }
     }
 
     public boolean save(String json) {
