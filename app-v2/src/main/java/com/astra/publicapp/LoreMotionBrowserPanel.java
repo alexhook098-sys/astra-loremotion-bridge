@@ -73,30 +73,16 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
         webView.setBackgroundColor(0xFF080B18);
         webView.setFocusable(true);
         webView.setFocusableInTouchMode(true);
-        WebSettings settings = webView.getSettings();
-        settings.setJavaScriptEnabled(true);
-        settings.setDomStorageEnabled(true);
-        settings.setDatabaseEnabled(true);
-        settings.setJavaScriptCanOpenWindowsAutomatically(true);
-        settings.setSupportMultipleWindows(true);
-        settings.setLoadsImagesAutomatically(true);
-        settings.setMediaPlaybackRequiresUserGesture(false);
-        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        SiteWebViewFactory.configure(webView, SiteProfile.loreMotion());
         webView.addJavascriptInterface(captureBridge, "LoreMotionCapture");
-        CookieManager cookies = CookieManager.getInstance();
-        cookies.setAcceptCookie(true);
-        cookies.setAcceptThirdPartyCookies(webView, true);
 
         webView.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onCreateWindow(WebView view, boolean dialog, boolean userGesture,
                                                      android.os.Message resultMsg) {
                 destroyPopup();
                 popup = new WebView(host);
-                WebSettings ps = popup.getSettings();
-                ps.setJavaScriptEnabled(true);
-                ps.setDomStorageEnabled(true);
-                ps.setJavaScriptCanOpenWindowsAutomatically(true);
-                ps.setUserAgentString(webView.getSettings().getUserAgentString());
+                SiteWebViewFactory.configurePopup(popup, SiteProfile.loreMotion(),
+                        webView.getSettings().getUserAgentString());
                 popup.setWebViewClient(new WebViewClient() {
                     @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest request) {
                         return false;
@@ -121,7 +107,7 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
             @Override public void onPageFinished(WebView view, String url) {
                 pageLoads++;
                 status.setText("LoreMotion: сайт открыт · загрузок " + pageLoads);
-                CookieManager.getInstance().flush();
+                SiteWebViewFactory.flushSession();
                 Log.i("ASTRA-LOREMOTION", "page_ready url=" + safeUrl(url) + " loads=" + pageLoads);
                 pageLoaded = true;
                 restoreSiteSettings();
@@ -154,20 +140,7 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
     public void showForLogin() {
         if (disposed) return;
         setVisibility(View.VISIBLE);
-        View layer = getParent() instanceof View ? (View) getParent() : null;
-        if (layer != null) {
-            layer.setAlpha(1f);
-            layer.setVisibility(View.VISIBLE);
-            layer.setClickable(true);
-            layer.setFocusable(true);
-            layer.bringToFront();
-            if (host instanceof MainActivity) {
-                View ui = ((MainActivity) host).visibleRootView();
-                if (ui != null && layer.getParent() instanceof android.view.ViewGroup)
-                    ((android.view.ViewGroup) layer.getParent()).bringChildToFront(ui);
-                layer.bringToFront();
-            }
-        }
+        SitePanelVisibility.showForLogin(host, this);
         onHostResume();
         if (webView != null && webView.getUrl() == null) webView.loadUrl(LOREMOTION_URL);
     }
@@ -182,17 +155,7 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
     public void hideForChat() {
         saveSiteSettings();
         pausePageMedia();
-        View layer = getParent() instanceof View ? (View) getParent() : null;
-        if (layer != null) {
-            layer.setAlpha(0f);
-            layer.setClickable(false);
-            layer.setFocusable(false);
-            if (layer.getParent() instanceof android.view.ViewGroup && host instanceof MainActivity) {
-                View ui = ((MainActivity) host).visibleRootView();
-                if (ui != null) ((android.view.ViewGroup) layer.getParent()).bringChildToFront(ui);
-            }
-        }
-        setVisibility(View.GONE);
+        SitePanelVisibility.hideForChat(host, this);
         onHostPause();
         Log.i("ASTRA-LOREMOTION", "returned to chat; WebView retained");
     }
