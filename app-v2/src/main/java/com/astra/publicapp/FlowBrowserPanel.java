@@ -13,6 +13,10 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.WebResourceRequest;
+import androidx.webkit.Profile;
+import androidx.webkit.ProfileStore;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
 import android.webkit.JavascriptInterface;
 import android.provider.MediaStore;
 import android.util.Base64;
@@ -334,6 +338,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 main.postDelayed(FlowBrowserPanel.this::installNetworkDiagnostics, 1700L);
                 if (pendingPrompt != null) main.postDelayed(FlowBrowserPanel.this::attemptFlowAutomation, 1200L);
                 Log.i("ASTRA-FLOW", "Page finished: " + url);
+                logProfileDiagnostics("pageFinished", view, url);
                 lastLifecycleEvent = "pageFinished";
                 view.evaluateJavascript(
                     "(function(){if(window.__astraFlowDiag)clearInterval(window.__astraFlowDiag.timer);" +
@@ -1165,8 +1170,36 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         onHostPause();
     }
 
+    private void logProfileDiagnostics(String phase, WebView view, String pageUrl) {
+        if (siteProfile == null || siteProfile.webViewProfileName == null) return;
+        try {
+            if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+                Log.w("ASTRA-FLOW-PROFILE", phase + ": MULTI_PROFILE unsupported");
+                return;
+            }
+            ProfileStore store = ProfileStore.getInstance();
+            Profile expected = store.getProfile(siteProfile.webViewProfileName);
+            Profile assigned = view == null ? null : WebViewCompat.getProfile(view);
+            String assignedName = assigned == null ? "null" : assigned.getName();
+            android.webkit.CookieManager cookies = expected == null ? null : expected.getCookieManager();
+            boolean accountsCookie = cookies != null && cookies.getCookie("https://accounts.google.com/") != null;
+            boolean googleCookie = cookies != null && cookies.getCookie("https://www.google.com/") != null;
+            boolean flowCookie = cookies != null && cookies.getCookie("https://flow.google.com/") != null;
+            Log.i("ASTRA-FLOW-PROFILE", phase
+                    + " expected=" + siteProfile.webViewProfileName
+                    + " exists=" + (expected != null)
+                    + " assigned=" + assignedName
+                    + " names=" + store.getAllProfileNames()
+                    + " cookies(accounts/google/flow)=" + accountsCookie + "/" + googleCookie + "/" + flowCookie
+                    + " page=" + (pageUrl == null ? "" : pageUrl));
+        } catch (Exception e) {
+            Log.w("ASTRA-FLOW-PROFILE", phase + " diagnostic failed: " + e.getClass().getSimpleName());
+        }
+    }
+
     public void onHostPause() {
         lastLifecycleEvent = "onPause";
+        logProfileDiagnostics("onPause", webView, webView == null ? null : webView.getUrl());
         // Flush the account-specific cookie jar before ASTRA backgrounds or replaces the panel.
         SiteWebViewFactory.flushSession(webView, siteProfile);
         if (webView != null) webView.onPause();
@@ -1177,6 +1210,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
     }
     public void dispose() {
         lastLifecycleEvent = "onDestroy";
+        logProfileDiagnostics("dispose", webView, webView == null ? null : webView.getUrl());
         main.removeCallbacks(diagPoll);
         main.removeCallbacks(generationObserver);
         // Flush once more before destroying the WebView so the named profile survives process restart.
