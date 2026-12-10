@@ -104,6 +104,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var videoContactSheetStatusView: TextView? = null
     private var videoDiagStatus = "Диагностика готова. Ошибок пока не зарегистрировано."
     private var videoDiagStatusView: TextView? = null
+    private var videoLastContactSheetUri: Uri? = null
     private var pillowSourceUri: Uri? = null
     private var pillowResultFile: java.io.File? = null
     private var pillowStatus = "Выбери изображение, чтобы начать."
@@ -941,6 +942,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 videoContactSheetColumns = when (videoContactSheetColumns) { 2 -> 3; 3 -> 4; else -> 2 }
                 render()
             }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(6) })
+            card.addView(actionButton("Открыть последний контактный лист", false, 40) { openLatestContactSheet() }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(6) })
             card.addView(actionButton(if (videoContactSheetBusy) "Создаю контактный лист…" else "Создать контактный лист JPG", true, 44) {
                 if (!videoContactSheetBusy) createVideoContactSheet()
             }.apply { isEnabled = !videoContactSheetBusy },
@@ -1371,6 +1373,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     "Готово: ${sourceUris.size} кадров · сетка ${columns}×${kotlin.math.ceil(sourceUris.size / columns.toDouble()).toInt()} · Pictures/ASTRA"
                 } else "Ошибка создания сетки: ${error.ifBlank { "неизвестная ошибка" }}"
                 videoContactSheetStatusView?.text = videoContactSheetStatus
+                if (outputUri != null) videoLastContactSheetUri = outputUri
                 videoDiag("contact_sheet", "finished success=${outputUri != null} frames=${sourceUris.size} output=$outputUri error=$error")
                 android.util.Log.i("ASTRA_VIDEO_DIAG", "contact_sheet:finished success=${outputUri != null} frames=${sourceUris.size}")
                 toast(if (outputUri != null) "Контактный лист сохранён в Pictures/ASTRA" else "Не удалось создать контактный лист.")
@@ -1384,7 +1387,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         android.util.Log.i("ASTRA_VIDEO_DIAG", line)
         try {
             val file = java.io.File(filesDir, "video_studio_diagnostics.log")
-            file.appendText(line + "\\n")
+            file.appendText(line + "\n")
             videoDiagStatus = detail.take(220)
         } catch (t: Throwable) {
             android.util.Log.e("ASTRA_VIDEO_DIAG", "diagnostic_write_failed", t)
@@ -1413,6 +1416,46 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return found
     }
 
+    private fun openLatestContactSheet() {
+        try {
+            var target = videoLastContactSheetUri
+            if (target == null) {
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    val collection = android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                    val projection = arrayOf(android.provider.MediaStore.Images.Media._ID)
+                    val selection = "${android.provider.MediaStore.Images.Media.RELATIVE_PATH}=? AND ${android.provider.MediaStore.Images.Media.DISPLAY_NAME} LIKE ?"
+                    contentResolver.query(collection, projection, selection,
+                        arrayOf("Pictures/ASTRA/", "ASTRA_contact_sheet_%"),
+                        "${android.provider.MediaStore.Images.Media.DATE_ADDED} DESC")?.use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            val id = cursor.getLong(cursor.getColumnIndexOrThrow(android.provider.MediaStore.Images.Media._ID))
+                            target = Uri.withAppendedPath(collection, id.toString())
+                        }
+                    }
+                } else {
+                    val dir = java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_PICTURES), "ASTRA")
+                    val file = dir.listFiles()?.filter { it.isFile && it.name.startsWith("ASTRA_contact_sheet_") && it.extension.equals("jpg", true) }?.maxByOrNull { it.lastModified() }
+                    if (file != null) target = Uri.fromFile(file)
+                }
+            }
+            if (target == null) {
+                toast("Контактный лист пока не найден")
+                videoDiag("open_contact_sheet", "not_found")
+                return
+            }
+            videoLastContactSheetUri = target
+            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(target, "image/jpeg")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(viewIntent, "Открыть контактный лист"))
+            videoDiag("open_contact_sheet", "opened uri=$target")
+        } catch (t: Throwable) {
+            videoDiag("open_contact_sheet", "FAILED ${t.javaClass.simpleName}: ${t.message}")
+            toast("Не удалось открыть контактный лист: ${t.message ?: t.javaClass.simpleName}")
+        }
+    }
+
     private fun refreshSavedVideoFrames() {
         try {
             val found = querySavedVideoFrameUris()
@@ -1438,15 +1481,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun copyVideoDiagnostics() {
         val file = java.io.File(filesDir, "video_studio_diagnostics.log")
         val report = buildString {
-            append("ASTRA VIDEO STUDIO DIAGNOSTICS\\n")
-            append("Android: ${android.os.Build.VERSION.RELEASE} (SDK ${android.os.Build.VERSION.SDK_INT})\\n")
-            append("Device: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}\\n")
-            append("Selected video: ${videoStudioUri ?: "none"}\\n")
-            append("In-memory frames: ${synchronized(videoBatchFrameUris) { videoBatchFrameUris.size }}\\n")
-            append("Saved frames: ${runCatching { querySavedVideoFrameUris().size }.getOrDefault(-1)}\\n")
-            append("Batch status: $videoBatchStatus\\n")
-            append("Contact sheet status: $videoContactSheetStatus\\n")
-            append("Last diagnostic: $videoDiagStatus\\n\\n")
+            append("ASTRA VIDEO STUDIO DIAGNOSTICS\n")
+            append("Android: ${android.os.Build.VERSION.RELEASE} (SDK ${android.os.Build.VERSION.SDK_INT})\n")
+            append("Device: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}\n")
+            append("Selected video: ${videoStudioUri ?: "none"}\n")
+            append("In-memory frames: ${synchronized(videoBatchFrameUris) { videoBatchFrameUris.size }}\n")
+            append("Saved frames: ${runCatching { querySavedVideoFrameUris().size }.getOrDefault(-1)}\n")
+            append("Batch status: $videoBatchStatus\n")
+            append("Contact sheet status: $videoContactSheetStatus\n")
+            append("Last diagnostic: $videoDiagStatus\n\n")
             append(if (file.exists()) file.readText() else "No diagnostic events recorded.")
         }
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
