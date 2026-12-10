@@ -570,7 +570,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val videos = (0 until media.length()).mapNotNull { media.optJSONObject(it) }
             .filter { it.optString("type") == "video" && it.optString("provider", "google_flow") == "google_flow" }
                 if (videos.isEmpty()) {
-                    card.addView(label("Готовые видео Flow будут собираться здесь автоматически.", 13, muted, false, 14))
+                    card.addView(label("Готовые видео Google Flow 2 будут собираться здесь автоматически.", 13, muted, false, 14))
                     card.addView(label("▣  Пока видео нет", 14, muted, true, 16))
                 } else {
                     card.addView(label("Сохранённые видео · ${videos.size}", 13, muted, false, 12))
@@ -639,6 +639,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         when (flow2Section) {
             "prompt" -> {
                 card.addView(label("Соберём сильный запрос", 17, white, true, 15))
+                card.addView(label("Это отдельная сессия Google. Войди здесь во второй аккаунт и создай в нём отдельный проект Flow. После этого отправляй промпты. Аккаунт и проект первого Flow не затрагиваются.", 12, muted, false, 10))
                 card.addView(actionButton("Открыть Google Flow 2 внутри ASTRA", false, 44) {
                     // Use the same in-app WebView and CookieManager as generation.
                     // Never hand authentication off to an external browser.
