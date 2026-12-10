@@ -385,7 +385,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun ensureZSkyPanel(prompt: String = zskyPrompt) {
         if (zskyPanel == null) {
-            zskyPanel = ZSkyBrowserPanel(this, prompt, generatorListener)
+            zskyPanel = ZSkyBrowserPanel(this, "", generatorListener)
             workerHost.addView(zskyPanel, FrameLayout.LayoutParams(-1, -1))
         } else if (prompt.isNotBlank()) zskyPanel?.submitPrompt(prompt)
         zskyPanel?.onHostResume()
@@ -586,6 +586,90 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(13) })
     }
 
+
+
+    private fun addZSkyPanel(parent: LinearLayout) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(13), dp(14), dp(13), dp(14))
+            background = round(Color.rgb(21, 22, 37), 20)
+        }
+        val title = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        title.addView(label("✧  ZSKY", 15, white, true), LinearLayout.LayoutParams(0, -2, 1f))
+        title.addView(label("ВСТРОЕННЫЙ ИНСТРУМЕНТ", 8, green, true))
+        card.addView(title)
+        val tabs = LinearLayout(this).apply { gravity = Gravity.CENTER }
+        listOf("prompt" to "Промпт", "generation" to "Генерация", "videos" to "Мои видео").forEach { (key, name) ->
+            tabs.addView(chip(name, zskySection == key) {
+                if (zskySection == "prompt") zskyPrompt = zskyPromptInput?.text?.toString().orEmpty()
+                zskySection = key
+                render()
+            }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { rightMargin = dp(4) })
+        }
+        card.addView(tabs, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        when (zskySection) {
+            "prompt" -> {
+                card.addView(label("Сохраняем прежний вход ZSky", 17, white, true, 15))
+                card.addView(actionButton("Открыть ZSky внутри ASTRA", false, 44) {
+                    ensureZSkyPanel()
+                    zskyPanel?.showForLogin()
+                }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+                val prompt = EditText(this).apply {
+                    setText(zskyPrompt)
+                    setTextColor(white); setHintTextColor(muted)
+                    hint = "Опиши сцену для ZSky…"
+                    minLines = 4; maxLines = 7; textSize = 14f; gravity = Gravity.TOP
+                    setPadding(dp(12), dp(12), dp(12), dp(12)); background = round(surface2, 14)
+                }
+                zskyPromptInput = prompt
+                card.addView(prompt, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+                card.addView(actionButton("Сохранить промпт", true, 44) {
+                    zskyPrompt = prompt.text.toString().trim()
+                    prefs.edit().putString("zsky_prompt", zskyPrompt).apply()
+                    zskySection = "generation"; render()
+                }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(9) })
+            }
+            "generation" -> {
+                card.addView(label(if (zskyPrompt.isBlank()) "Сначала подготовим промпт." else zskyPrompt, 13, muted, false, 12))
+                card.addView(label("Состояние: $zskyLastStatus", 12, green, false, 8))
+                card.addView(actionButton("Открыть ZSky / войти", false, 42) {
+                    ensureZSkyPanel()
+                    zskyPanel?.showForLogin()
+                }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
+                card.addView(actionButton("Создать видео", true, 46) {
+                    if (zskyPrompt.isBlank()) toast("Сначала введи промпт.")
+                    else {
+                        prefs.edit().putString("zsky_prompt", zskyPrompt).apply()
+                        ensureZSkyPanel()
+                        zskyPanel?.submitPrompt(zskyPrompt)
+                        zskyLastStatus = "Промпт передан ZSky"
+                        toast("Передаю запрос ZSky…")
+                    }
+                }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+            }
+            else -> {
+                val media = try { JSONArray(prefs.getString("generated_media", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
+                val videos = (0 until media.length()).mapNotNull { media.optJSONObject(it) }.filter { it.optString("type") == "video" }
+                if (videos.isEmpty()) card.addView(label("Готовые видео ZSky появятся здесь после загрузки.", 13, muted, false, 14))
+                else {
+                    card.addView(label("Сохранённые видео · ${videos.size}", 13, muted, false, 12))
+                    val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                    videos.asReversed().forEach { item -> addMediaCard(list, Uri.parse(item.optString("uri")), "video", item.optLong("created"), false) }
+                    val scroll = ScrollView(this).apply {
+                        isFillViewport = false; isNestedScrollingEnabled = true
+                        addView(list, FrameLayout.LayoutParams(-1, -2))
+                    }
+                    card.addView(scroll, LinearLayout.LayoutParams(-1, dp(440)))
+                }
+                card.addView(actionButton("Вернуться в чат", true, 42) {
+                    zskySection = "prompt"; currentTab = "chat"; activeTool = ""; render()
+                }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(10) })
+            }
+        }
+        card.addView(chip("Свернуть инструмент") { zskyPanel?.hideForChat(); activeTool = ""; render() },
+            LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(10) })
+        parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(13) })
+    }
 
     private fun addPillowPanel(parent: LinearLayout) {
         val card = LinearLayout(this).apply {
