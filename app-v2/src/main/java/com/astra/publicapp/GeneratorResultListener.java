@@ -7,4 +7,6 @@ public interface GeneratorResultListener {
     void onFlowProgress(String message);
     void onFlowVideoReady(Uri uri);
     void onPerchanceImageReady(Uri uri);
+    default void onZSkyProgress(String message) { }
+    default void onZSkyVideoReady(Uri uri) { }
 }
