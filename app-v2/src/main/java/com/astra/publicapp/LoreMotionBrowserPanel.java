@@ -358,7 +358,7 @@ public final class LoreMotionBrowserPanel extends LinearLayout implements SiteAd
             if (providerTaskId == null || !providerTaskId.matches("(?i)[a-f0-9-]{12,}")) return;
             main.post(() -> {
                 if (!disposed && resultListener != null)
-                    resultListener.onProviderTaskId(SiteProfile.loreMotion().id, providerTaskId);
+                    resultListener.onLoreMotionTaskId(providerTaskId);
             });
         }
     }
