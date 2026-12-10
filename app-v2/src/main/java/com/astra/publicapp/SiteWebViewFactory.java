@@ -59,7 +59,24 @@ public final class SiteWebViewFactory {
         return isolated.getCookieManager();
     }
 
+    /** Flush cookies for a profile even when its WebView is being detached or destroyed. */
+    public static void flushSession(SiteProfile profile) {
+        if (profile == null) return;
+        try {
+            if (profile.webViewProfileName != null) {
+                if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) return;
+                Profile isolated = ProfileStore.getInstance().getOrCreateProfile(profile.webViewProfileName);
+                isolated.getCookieManager().flush();
+            } else {
+                CookieManager.getInstance().flush();
+            }
+        } catch (Exception ignored) { }
+    }
+
     public static void flushSession(WebView webView, SiteProfile profile) {
-        try { cookieManager(webView, profile).flush(); } catch (Exception ignored) { }
+        try {
+            if (webView != null) cookieManager(webView, profile).flush();
+            else flushSession(profile);
+        } catch (Exception ignored) { flushSession(profile); }
     }
 }
