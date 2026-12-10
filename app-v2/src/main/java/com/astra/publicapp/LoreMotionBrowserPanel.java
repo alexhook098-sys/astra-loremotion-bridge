@@ -172,9 +172,16 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
         if (webView != null && webView.getUrl() == null) webView.loadUrl(LOREMOTION_URL);
     }
 
+    /** Stop site media immediately when returning to chat so ads cannot keep playing behind it. */
+    private void pausePageMedia() {
+        if (webView == null || disposed) return;
+        webView.evaluateJavascript("(function(){try{document.querySelectorAll('video,audio').forEach(m=>{try{m.pause();m.currentTime=m.currentTime;}catch(_){}});return 'media-paused';}catch(e){return 'media-pause-error';}})()", null);
+    }
+
     /** Hide only the panel; keep the WebView, cookies, login and current page alive. */
     public void hideForChat() {
         saveSiteSettings();
+        pausePageMedia();
         View layer = getParent() instanceof View ? (View) getParent() : null;
         if (layer != null) {
             layer.setAlpha(0f);
