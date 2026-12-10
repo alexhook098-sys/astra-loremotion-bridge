@@ -376,10 +376,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     /** Persist a generation intent before the provider receives its prompt. */
     private fun beginSiteTask(siteId: String, prompt: String): String {
         val task = SiteTask.create(siteId, prompt)
+        // Synchronous commit is intentional: the durable intent must exist before
+        // submitPrompt can trigger any provider-side action.
+        val persisted = SiteTaskStore(this).save(task)
+        if (!persisted) throw IllegalStateException("Не удалось сохранить задачу ASTRA перед отправкой")
+        prefs.edit().putString("active_site_task_$siteId", task.id).commit()
         SiteGenerationService.track(this, task)
         SiteGenerationService.update(this, task.id, SiteTask.State.SUBMITTING,
             "Промпт передаётся сайту")
-        prefs.edit().putString("active_site_task_$siteId", task.id).apply()
         return task.id
     }
 
