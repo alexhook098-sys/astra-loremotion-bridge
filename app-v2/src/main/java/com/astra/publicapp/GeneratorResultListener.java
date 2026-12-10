@@ -9,7 +9,7 @@ public interface GeneratorResultListener {
     void onPerchanceImageReady(Uri uri);
     default void onZSkyProgress(String message) { }
     default void onZSkyVideoReady(Uri uri) { }
-    default void onProviderTaskId(String siteId, String providerTaskId) { }
+    default void onLoreMotionTaskId(String providerTaskId) { }
     default void onLoreMotionProgress(String message) { }
     default void onLoreMotionVideoReady(Uri uri) { }
 }
