@@ -76,6 +76,78 @@ public final class SiteAutomation {
         MAIN.post(poll[0]);
     }
 
+    public static final class Step {
+        enum Type { WAIT, CLICK, CLICK_TEXT, FILL, SCROLL, DELAY, SCRIPT }
+        final Type type;
+        final String selector;
+        final String value;
+        final long duration;
+        final int deltaY;
+        private Step(Type type, String selector, String value, long duration, int deltaY) {
+            this.type = type; this.selector = selector; this.value = value;
+            this.duration = duration; this.deltaY = deltaY;
+        }
+        public static Step waitFor(String selector, long timeoutMs) { return new Step(Type.WAIT, selector, null, timeoutMs, 0); }
+        public static Step click(String selector) { return new Step(Type.CLICK, selector, null, 0, 0); }
+        public static Step clickText(String text) { return new Step(Type.CLICK_TEXT, null, text, 0, 0); }
+        public static Step fill(String selector, String value) { return new Step(Type.FILL, selector, value, 0, 0); }
+        public static Step scroll(String selector, int deltaY) { return new Step(Type.SCROLL, selector, null, 0, deltaY); }
+        public static Step delay(long millis) { return new Step(Type.DELAY, null, null, millis, 0); }
+        public static Step script(String javascript) { return new Step(Type.SCRIPT, null, javascript, 0, 0); }
+    }
+
+    public interface SequenceCallback {
+        void onFinished(boolean success, int failedStep, String result);
+    }
+
+    /** Execute a provider-specific chain using shared command primitives in order. */
+    public static void runSequence(WebView webView, java.util.List<Step> steps, SequenceCallback callback) {
+        if (steps == null || steps.isEmpty()) {
+            if (callback != null) callback.onFinished(true, -1, "EMPTY_SEQUENCE");
+            return;
+        }
+        runStep(webView, steps, 0, callback);
+    }
+
+    private static void runStep(WebView webView, java.util.List<Step> steps,
+                                int index, SequenceCallback callback) {
+        if (index >= steps.size()) {
+            if (callback != null) callback.onFinished(true, -1, "SEQUENCE_COMPLETED");
+            return;
+        }
+        Step step = steps.get(index);
+        if (step.type == Step.Type.DELAY) {
+            MAIN.postDelayed(() -> runStep(webView, steps, index + 1, callback),
+                    Math.max(0L, Math.min(step.duration, 30000L)));
+            return;
+        }
+        if (step.type == Step.Type.WAIT) {
+            waitFor(webView, step.selector, step.duration, 300L, (found, result) -> {
+                if (found) runStep(webView, steps, index + 1, callback);
+                else if (callback != null) callback.onFinished(false, index, result);
+            });
+            return;
+        }
+        ValueCallback<String> next = result -> {
+            boolean ok = result != null && (result.contains("CLICKED")
+                    || result.contains("FILLED") || result.contains("SCROLLED")
+                    || result.contains("SCRIPT_OK"));
+            if (ok) runStep(webView, steps, index + 1, callback);
+            else if (callback != null) callback.onFinished(false, index, result == null ? "NO_RESULT" : result);
+        };
+        switch (step.type) {
+            case CLICK: click(webView, step.selector, next); break;
+            case CLICK_TEXT: clickByText(webView, step.value, next); break;
+            case FILL: fill(webView, step.selector, step.value, next); break;
+            case SCROLL: scroll(webView, step.selector, step.deltaY, next); break;
+            case SCRIPT:
+                evaluate(webView, "(function(){try{" + step.value + ";return 'SCRIPT_OK';}catch(e){return 'ERROR:'+e.message;}})()", next);
+                break;
+            default:
+                if (callback != null) callback.onFinished(false, index, "UNSUPPORTED_STEP");
+        }
+    }
+
     public static void evaluate(WebView webView, String script, ValueCallback<String> callback) {
         if (webView == null) {
             if (callback != null) callback.onReceiveValue(null);
