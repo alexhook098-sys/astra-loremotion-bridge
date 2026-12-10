@@ -26,6 +26,7 @@ import org.json.JSONObject;
 public final class LoreMotionBrowserPanel extends LinearLayout {
     public static final String LOREMOTION_URL = "https://loremotion.com/generate/";
     private final Activity host;
+    private final LoreMotionVideoCaptureBridge captureBridge;
     private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
     private WebView webView;
     private WebView popup;
@@ -35,9 +36,10 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
     private final SharedPreferences settingsPrefs;
     private static final String SETTINGS_KEY = "form_settings_v1";
 
-    public LoreMotionBrowserPanel(Activity host) {
+    public LoreMotionBrowserPanel(Activity host, GeneratorResultListener listener) {
         super(host);
         this.host = host;
+        this.captureBridge = new LoreMotionVideoCaptureBridge(host, listener);
         this.settingsPrefs = host.getSharedPreferences("astra_loremotion", Activity.MODE_PRIVATE);
         setOrientation(VERTICAL);
         setBackgroundColor(0xFF080B18);
@@ -75,6 +77,7 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
         settings.setLoadsImagesAutomatically(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        webView.addJavascriptInterface(captureBridge, "LoreMotionCapture");
         CookieManager cookies = CookieManager.getInstance();
         cookies.setAcceptCookie(true);
         cookies.setAcceptThirdPartyCookies(webView, true);
@@ -115,6 +118,7 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
                 CookieManager.getInstance().flush();
                 Log.i("ASTRA-LOREMOTION", "page_ready url=" + safeUrl(url) + " loads=" + pageLoads);
                 restoreSiteSettings();
+                installVideoObserver();
             }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return false;
@@ -252,6 +256,25 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
         }, 1100L);
     }
 
+
+    /** Watch only LoreMotion's documented media host; never capture unrelated page URLs. */
+    private void installVideoObserver() {
+        if (webView == null || disposed) return;
+        final String script = "(function(){try{if(window.__astraLoreMotionWatcher)return;window.__astraLoreMotionWatcher=true;"
+            + "const seen=new Set();function scan(){try{"
+            + "const urls=[];document.querySelectorAll('video').forEach(v=>{if(v.currentSrc)urls.push(v.currentSrc);if(v.src)urls.push(v.src);});"
+            + "performance.getEntriesByType('resource').forEach(e=>{if(e.name)urls.push(e.name);});"
+            + "urls.forEach(u=>{try{const x=new URL(u,location.href);if(x.protocol!=='https:'||x.hostname!=='videos.loremotion.com'||!/\\.mp4(?:$|[?#])/i.test(x.href)||seen.has(x.href))return;"
+            + "seen.add(x.href);if(window.LoreMotionCapture&&window.LoreMotionCapture.downloadRemoteVideo)"
+            + "window.LoreMotionCapture.downloadRemoteVideo(x.href,navigator.userAgent,location.href);"
+            + "}catch(_){}});"
+            + "}catch(_){}}scan();window.__astraLoreMotionTimer=setInterval(scan,2500);"
+            + "new MutationObserver(scan).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['src']});"
+            + "return 'watching';}catch(e){return String(e);}})()";
+        webView.evaluateJavascript(script, result ->
+                Log.i("ASTRA-LOREMOTION", "video_observer=" + result));
+    }
+
     public void onHostResume() {
         if (webView != null) { webView.onResume(); webView.resumeTimers(); }
         if (popup != null) popup.onResume();
@@ -274,6 +297,8 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
         disposed = true;
         destroyPopup();
         if (webView != null) {
+            webView.evaluateJavascript("if(window.__astraLoreMotionTimer)clearInterval(window.__astraLoreMotionTimer);", null);
+            webView.removeJavascriptInterface("LoreMotionCapture");
             webView.stopLoading();
             webView.setWebChromeClient(null);
             webView.setWebViewClient(null);
