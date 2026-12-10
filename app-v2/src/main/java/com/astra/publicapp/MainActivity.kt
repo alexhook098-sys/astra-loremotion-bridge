@@ -80,6 +80,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var loreMotionPrompt = ""
     private var loreMotionPromptInput: EditText? = null
     private var loreMotionLastStatus = "LoreMotion ещё не запускался."
+    private val generationTaskStore by lazy { GenerationTaskStore(this) }
+    private var activeLoreMotionTaskId: String? = null
     private var selectedModel = "openai/gpt-4o-mini"
     private var busy = false
     private val REQUEST_PICK_VIDEO = 502
@@ -448,11 +450,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         override fun onLoreMotionProgress(message: String) {
             loreMotionLastStatus = message
             prefs.edit().putString("loremotion_last_status", message).apply()
-            main.post { if (!isFinishing && activeTool == "loremotion") toast("LoreMotion: $message") }
+            main.post {
+                activeLoreMotionTaskId?.let { taskId ->
+                    val next = when {
+                        message.contains("запущ", true) || message.contains("ожидаю новое видео", true) -> GenerationTask.Status.GENERATING
+                        message.contains("Промпт отправлен", true) -> GenerationTask.Status.SUBMITTED
+                        else -> GenerationTask.Status.PREPARING
+                    }
+                    generationTaskStore.update(taskId) { it.copy(status = next, error = null) }
+                }
+                if (!isFinishing && activeTool == "loremotion") {
+                    toast("LoreMotion: $message")
+                    render()
+                }
+            }
         }
         override fun onLoreMotionVideoReady(uri: Uri) {
             main.post {
                 if (isFinishing || isDestroyed) return@post
+                activeLoreMotionTaskId?.let { taskId ->
+                    generationTaskStore.update(taskId) {
+                        it.copy(status = GenerationTask.Status.COMPLETED, resultUri = uri.toString(), error = null)
+                    }
+                }
                 if (saveGeneratedMedia(uri, "video")) {
                     history.add(JSONObject().put("role", "assistant")
                         .put("content", "Видео LoreMotion готово")
@@ -706,6 +726,46 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
 
+    private fun addLoreMotionTaskChain(parent: LinearLayout) {
+        val task = activeLoreMotionTaskId?.let { generationTaskStore.get(it) }
+            ?: generationTaskStore.latest()?.takeIf { it.provider == "loremotion" }
+        val status = task?.status ?: GenerationTask.Status.QUEUED
+        val stages = listOf(
+            GenerationTask.Status.QUEUED to "Задание и параметры",
+            GenerationTask.Status.PREPARING to "Подготовка LoreMotion",
+            GenerationTask.Status.SUBMITTED to "Получен ID генерации",
+            GenerationTask.Status.GENERATING to "Ожидание нового MP4",
+            GenerationTask.Status.VERIFYING to "Проверка результата",
+            GenerationTask.Status.DOWNLOADING to "Сохранение в галерею",
+            GenerationTask.Status.COMPLETED to "Видео добавлено в чат"
+        )
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = round(surface2, 15)
+        }
+        card.addView(label("ЦЕПОЧКА ЗАДАЧИ · LOREMOTION", 10, cyan, true))
+        card.addView(label(if (task == null) "Ожидает запуска" else "Task ID: " + task.id, 10, muted, false, 4))
+        stages.forEachIndexed { index, pair ->
+            val stage = pair.first
+            val title = pair.second
+            val complete = task != null && status.ordinal >= stage.ordinal &&
+                status !in setOf(GenerationTask.Status.FAILED, GenerationTask.Status.CANCELLED)
+            val active = task != null && status == stage
+            val color = when {
+                status == GenerationTask.Status.FAILED -> Color.rgb(255, 105, 105)
+                complete -> green
+                active -> cyan
+                else -> muted
+            }
+            val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+            row.addView(label(if (complete) "✓" else if (active) "●" else "○", 13, color, true), LinearLayout.LayoutParams(dp(22), -2))
+            row.addView(label((index + 1).toString() + ". " + title, 12, if (active || complete) white else muted, active))
+            card.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
+        }
+        if (task?.error != null) card.addView(label("Ошибка: " + task.error, 11, Color.rgb(255, 105, 105), false, 6))
+        parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+    }
     private fun addLoreMotionPanel(parent: LinearLayout) {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -717,6 +777,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         title.addView(label("ВСТРОЕННЫЙ САЙТ", 8, green, true))
         card.addView(title)
         card.addView(label("Войди на сайте один раз и выбери модель, формат, качество и длительность. ASTRA не меняет эти параметры.", 13, muted, false, 12))
+        addLoreMotionTaskChain(card)
         card.addView(actionButton("Открыть LoreMotion / войти / настроить", false, 44) {
             ensureLoreMotionPanel()
             loreMotionPanel?.showForLogin()
@@ -736,9 +797,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (loreMotionPrompt.isBlank()) toast("Сначала введи промпт.")
             else {
                 prefs.edit().putString("loremotion_prompt", loreMotionPrompt).apply()
+                val task = GenerationTask(provider = "loremotion", prompt = loreMotionPrompt)
+                if (!generationTaskStore.save(task)) {
+                    toast("Не удалось сохранить задачу LoreMotion. Генерация не запущена.")
+                    return@actionButton
+                }
+                activeLoreMotionTaskId = task.id
+                generationTaskStore.update(task.id) { it.copy(status = GenerationTask.Status.PREPARING) }
                 ensureLoreMotionPanel()
                 loreMotionPanel?.submitPrompt(loreMotionPrompt)
-                loreMotionLastStatus = "Промпт передан сайту"
+                loreMotionLastStatus = "Промпт передан сайту · задача " + task.id.take(8)
                 toast("Передаю промпт LoreMotion…")
             }
         }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
