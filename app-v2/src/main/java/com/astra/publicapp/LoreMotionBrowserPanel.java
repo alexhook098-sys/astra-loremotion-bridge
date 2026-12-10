@@ -199,7 +199,7 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
     private void saveSiteSettings() {
         if (webView == null || disposed) return;
         final String script = "(function(){try{"
-            + "const q='select,input[type=range],input[type=number],input[type=radio],input[type=checkbox]';"
+            + "const q='select,input[type=range],input[type=number],input[type=radio],input[type=checkbox],input[type=color]';"
             + "const a=[...document.querySelectorAll(q)];"
             + "const out=a.map((e,i)=>({i,t:e.tagName.toLowerCase(),type:(e.type||'').toLowerCase(),"
             + "name:e.name||'',id:e.id||'',aria:e.getAttribute('aria-label')||'',"
@@ -237,7 +237,7 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
         final String quoted = JSONObject.quote(saved);
         final String script = "(function(){try{"
             + "const data=JSON.parse(" + quoted + ");const saved=Array.isArray(data)?data:(data.controls||[]);"
-            + "const q='select,input[type=range],input[type=number],input[type=radio],input[type=checkbox]';"
+            + "const q='select,input[type=range],input[type=number],input[type=radio],input[type=checkbox],input[type=color]';"
             + "const a=[...document.querySelectorAll(q)];let restored=0,missed=0;"
             + "for(const s of saved){let e=null;"
             + "if(s.id)e=document.getElementById(s.id);"
