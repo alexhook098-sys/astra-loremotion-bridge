@@ -28,6 +28,7 @@ public final class ZSkyVideoCaptureBridge {
     private static final long MAX_VIDEO_BYTES = 250L * 1024L * 1024L;
     private final Activity activity;
     private final GeneratorResultListener resultListener;
+    private final SiteMediaDownloader siteMediaDownloader;
     private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Set<String> remoteDownloads =
             Collections.synchronizedSet(new HashSet<>());
@@ -37,7 +38,18 @@ public final class ZSkyVideoCaptureBridge {
     private OutputStream output;
     private long written;
 
-    public ZSkyVideoCaptureBridge(Activity activity, GeneratorResultListener listener) { this.activity = activity; this.resultListener = listener; }
+    public ZSkyVideoCaptureBridge(Activity activity, GeneratorResultListener listener) {
+        this.activity = activity;
+        this.resultListener = listener;
+        this.siteMediaDownloader = new SiteMediaDownloader(activity, "zsky", "ASTRA/ZSky",
+                "zsky", new String[]{}, true,
+                new SiteMediaDownloader.Callback() {
+                    @Override public void onReady(Uri uri) { if (resultListener != null) main.post(() -> resultListener.onZSkyVideoReady(uri))(uri); }
+                    @Override public void onFailure(String reason) {
+                        Log.w("ASTRA-ZSKY-CAPTURE", "Shared media downloader failed: " + reason);
+                    }
+                });
+    }
 
     /**
      * Queue an authenticated HTTPS media download on a native worker.
@@ -46,31 +58,7 @@ public final class ZSkyVideoCaptureBridge {
      */
     @JavascriptInterface
     public boolean downloadRemoteVideo(String videoUrl, String userAgent, String pageUrl) {
-        if (videoUrl == null || videoUrl.length() > 8192) return false;
-        final Uri parsed;
-        try {
-            parsed = Uri.parse(videoUrl);
-            if (!"https".equalsIgnoreCase(parsed.getScheme()) || parsed.getHost() == null)
-                return false;
-        } catch (Exception e) {
-            return false;
-        }
-
-        if (!remoteDownloads.add(videoUrl)) return true;
-
-        final String ua = userAgent == null ? ""
-                : userAgent.substring(0, Math.min(userAgent.length(), 512));
-        final String referer = pageUrl != null && pageUrl.startsWith("https://zsky.ai")
-                ? pageUrl : "https://zsky.ai/create";
-        try {
-            downloadExecutor.execute(() -> downloadRemote(videoUrl, ua, referer));
-            Log.i(TAG, "HTTPS MP4 queued on native worker");
-            return true;
-        } catch (Exception e) {
-            remoteDownloads.remove(videoUrl);
-            Log.e(TAG, "Could not queue HTTPS video", e);
-            return false;
-        }
+        return siteMediaDownloader.enqueue(videoUrl, userAgent, pageUrl);
     }
 
     private void downloadRemote(String videoUrl, String userAgent, String referer) {
