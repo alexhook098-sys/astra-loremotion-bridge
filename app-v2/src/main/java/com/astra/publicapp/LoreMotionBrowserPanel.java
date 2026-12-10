@@ -14,6 +14,9 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.util.Log;
+import android.content.SharedPreferences;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
  * LoreMotion's existing website embedded in ASTRA V2.
@@ -29,10 +32,13 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
     private TextView status;
     private boolean disposed;
     private int pageLoads;
+    private final SharedPreferences settingsPrefs;
+    private static final String SETTINGS_KEY = "form_settings_v1";
 
     public LoreMotionBrowserPanel(Activity host) {
         super(host);
         this.host = host;
+        this.settingsPrefs = host.getSharedPreferences("astra_loremotion", Activity.MODE_PRIVATE);
         setOrientation(VERTICAL);
         setBackgroundColor(0xFF080B18);
 
@@ -108,6 +114,7 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
                 status.setText("LoreMotion: сайт открыт · загрузок " + pageLoads);
                 CookieManager.getInstance().flush();
                 Log.i("ASTRA-LOREMOTION", "page_ready url=" + safeUrl(url) + " loads=" + pageLoads);
+                restoreSiteSettings();
             }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return false;
@@ -154,6 +161,7 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
 
     /** Hide only the panel; keep the WebView, cookies, login and current page alive. */
     public void hideForChat() {
+        saveSiteSettings();
         View layer = getParent() instanceof View ? (View) getParent() : null;
         if (layer != null) {
             layer.setAlpha(0f);
@@ -167,6 +175,54 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
         setVisibility(View.GONE);
         onHostPause();
         Log.i("ASTRA-LOREMOTION", "returned to chat; WebView retained");
+    }
+
+
+    /**
+     * Remember only non-sensitive generation controls. Never read text, email,
+     * password or file inputs. Control order is used as a fallback because the
+     * site may render custom controls without stable ids/names.
+     */
+    private void saveSiteSettings() {
+        if (webView == null) return;
+        final String script = "(function(){try{const a=[...document.querySelectorAll('select,input[type=range],input[type=number],input[type=radio],input[type=checkbox]')];"
+            + "return JSON.stringify(a.map((e,i)=>({i,t:e.tagName.toLowerCase(),type:(e.type||'').toLowerCase(),name:e.name||'',id:e.id||'',value:e.value,checked:!!e.checked})));"
+            + "}catch(e){return '[]';}})()";
+        webView.evaluateJavascript(script, raw -> {
+            try {
+                Object decoded = new org.json.JSONTokener(raw == null ? "null" : raw).nextValue();
+                if (!(decoded instanceof String)) return;
+                JSONArray values = new JSONArray((String) decoded);
+                if (values.length() == 0) return;
+                settingsPrefs.edit().putString(SETTINGS_KEY, values.toString()).apply();
+                Log.i("ASTRA-LOREMOTION", "settings_saved controls=" + values.length());
+                if (status != null) status.setText("LoreMotion: настройки сохранены · " + values.length());
+            } catch (Exception e) {
+                Log.w("ASTRA-LOREMOTION", "settings_save_failed " + e.getClass().getSimpleName());
+            }
+        });
+    }
+
+    private void restoreSiteSettings() {
+        if (webView == null) return;
+        final String saved = settingsPrefs.getString(SETTINGS_KEY, "");
+        if (saved == null || saved.isEmpty()) return;
+        final String quoted = JSONObject.quote(saved);
+        final String script = "(function(){try{const saved=JSON.parse(" + quoted + ");"
+            + "const a=[...document.querySelectorAll('select,input[type=range],input[type=number],input[type=radio],input[type=checkbox]')];"
+            + "let restored=0;for(const s of saved){const e=a[s.i];if(!e||e.tagName.toLowerCase()!==s.t||(e.type||'').toLowerCase()!==s.type)continue;"
+            + "if(s.name&&e.name!==s.name)continue;if(s.id&&e.id!==s.id)continue;"
+            + "if(e.type==='radio'||e.type==='checkbox')e.checked=!!s.checked;else e.value=s.value;"
+            + "e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));restored++;}"
+            + "return 'restored:'+restored;}catch(e){return 'restore_error:'+String(e);}})()";
+        main.postDelayed(() -> {
+            if (webView == null || disposed) return;
+            webView.evaluateJavascript(script, result -> {
+                Log.i("ASTRA-LOREMOTION", "settings_restore " + result);
+                if (status != null && result != null && result.contains("restored:"))
+                    status.setText("LoreMotion: настройки восстановлены");
+            });
+        }, 900L);
     }
 
     public void onHostResume() {
