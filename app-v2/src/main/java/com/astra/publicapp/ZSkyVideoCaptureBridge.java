@@ -151,7 +151,8 @@ public final class ZSkyVideoCaptureBridge {
             published = true;
             Log.i(TAG, "HTTPS MP4 saved uri=" + saved + " bytes=" + total
                     + " expected=" + expected);
-            if (resultListener != null) main.post(() -> resultListener.onZSkyVideoReady(saved));
+            final Uri readyUri = saved;
+            if (resultListener != null) main.post(() -> resultListener.onZSkyVideoReady(readyUri));
         } catch (Exception e) {
             Log.e(TAG, "HTTPS video download failed", e);
         } finally {
