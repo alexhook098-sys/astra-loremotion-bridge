@@ -31,7 +31,9 @@ public final class SiteSettingsStore {
         if (json == null || json.length() > 65536) return false;
         try {
             JSONObject value = new JSONObject(json);
-            if (!value.has("controls")) return false;
+            if (!value.has("controls") && !value.has("aspect")) return false;
+            String aspect = value.optString("aspect", "");
+            if (!aspect.isEmpty() && !aspect.matches("(16:9|9:16|1:1|4:3)")) return false;
             return preferences.edit().putString(key, value.toString()).commit();
         } catch (Exception e) {
             return false;
