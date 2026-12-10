@@ -62,8 +62,12 @@ public final class SiteTaskStore {
     }
 
     private boolean write(List<SiteTask> tasks) {
-        JSONArray array = new JSONArray();
-        for (SiteTask task : tasks) array.put(task.toJson());
-        return prefs.edit().putString("tasks", array.toString()).commit();
+        try {
+            JSONArray array = new JSONArray();
+            for (SiteTask task : tasks) array.put(task.toJson());
+            return prefs.edit().putString("tasks", array.toString()).commit();
+        } catch (Exception e) {
+            return false;
+        }
     }
 }
