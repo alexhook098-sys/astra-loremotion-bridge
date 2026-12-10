@@ -32,6 +32,9 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
     private WebView popup;
     private TextView status;
     private boolean disposed;
+    private boolean pageLoaded;
+    private String pendingPrompt;
+    private int promptAttempts;
     private int pageLoads;
     private final SharedPreferences settingsPrefs;
     private static final String SETTINGS_KEY = "form_settings_v1";
@@ -109,6 +112,7 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
         });
         webView.setWebViewClient(new WebViewClient() {
             @Override public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                pageLoaded = false;
                 status.setText("LoreMotion: загрузка страницы…");
                 Log.i("ASTRA-LOREMOTION", "page_started url=" + safeUrl(url));
             }
@@ -117,8 +121,10 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
                 status.setText("LoreMotion: сайт открыт · загрузок " + pageLoads);
                 CookieManager.getInstance().flush();
                 Log.i("ASTRA-LOREMOTION", "page_ready url=" + safeUrl(url) + " loads=" + pageLoads);
+                pageLoaded = true;
                 restoreSiteSettings();
                 installVideoObserver();
+                if (pendingPrompt != null) main.postDelayed(this::runPendingPrompt, 900L);
             }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return false;
@@ -257,18 +263,61 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
     }
 
 
+
+    /** Submit a prompt while leaving all website-selected generation settings untouched. */
+    public void submitPrompt(String prompt) {
+        if (prompt == null || prompt.trim().isEmpty() || disposed) return;
+        pendingPrompt = prompt.trim();
+        promptAttempts = 0;
+        if (pageLoaded) main.postDelayed(this::runPendingPrompt, 350L);
+        else status.setText("LoreMotion: жду загрузки сайта…");
+    }
+
+    private void runPendingPrompt() {
+        if (webView == null || disposed || !pageLoaded || pendingPrompt == null
+                || host.isFinishing() || host.isDestroyed()) return;
+        if (++promptAttempts > 35) {
+            status.setText("LoreMotion: не удалось определить поле промпта");
+            pendingPrompt = null;
+            return;
+        }
+        String js = "(function(p){try{const norm=s=>(s||'').replace(/\\s+/g,' ').trim().toLowerCase();"
+            + "const all=[...document.querySelectorAll('textarea,input[type=text],[contenteditable=true],[role=textbox]')];"
+            + "const fields=all.filter(e=>{const t=norm([e.getAttribute('placeholder'),e.getAttribute('aria-label'),e.getAttribute('name'),e.getAttribute('data-placeholder')].join(' '));return /(prompt|describe|опиши|сцена|текст)/.test(t)&&!e.disabled;});"
+            + "if(fields.length!==1)return 'FIELD_COUNT:'+fields.length;const e=fields[0];e.focus();"
+            + "if(e.isContentEditable){e.textContent=p;e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:p}));}"
+            + "else{const proto=e.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;const d=Object.getOwnPropertyDescriptor(proto,'value');if(!d||!d.set)return 'NO_SETTER';d.set.call(e,p);e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));}"
+            + "return ((e.isContentEditable?e.textContent:e.value)||'').trim()===p?'PROMPT_SET':'VERIFY_FAILED';}catch(x){return 'ERROR:'+x.message;}})("
+            + JSONObject.quote(pendingPrompt) + ")";
+        webView.evaluateJavascript(js, result -> {
+            String value = result == null ? "" : result;
+            Log.i("ASTRA-LOREMOTION-AUTO", "prompt attempt=" + promptAttempts + " result=" + value);
+            if (value.contains("PROMPT_SET")) {
+                String clickJs = "(function(){const norm=s=>(s||'').replace(/\\s+/g,' ').trim().toLowerCase();"
+                    + "const bs=[...document.querySelectorAll('button,[role=button]')].filter(b=>{const t=norm((b.innerText||b.textContent||'')+' '+(b.getAttribute('aria-label')||''));return /(generate|create video|создать видео|сгенерировать)/.test(t)&&!b.disabled&&b.getAttribute('aria-disabled')!=='true';});"
+                    + "if(bs.length!==1)return 'BUTTON_COUNT:'+bs.length;window.__astraLoreMotionCaptureArmed=true;window.__astraLoreMotionCaptureSince=performance.now();bs[0].click();return 'GENERATE_CLICKED';})()";
+                webView.evaluateJavascript(clickJs, clicked -> {
+                    Log.i("ASTRA-LOREMOTION-AUTO", "generate result=" + clicked);
+                    pendingPrompt = null;
+                    if (clicked != null && clicked.contains("GENERATE_CLICKED")) {
+                        status.setText("LoreMotion: генерация запущена · жду MP4");
+                        if (resultListener != null) resultListener.onLoreMotionProgress("Промпт отправлен, ожидаю видео");
+                    } else status.setText("LoreMotion: кнопка генерации не определена однозначно");
+                });
+            } else main.postDelayed(this::runPendingPrompt, 1000L);
+        });
+    }
+
     /** Watch only LoreMotion's documented media host; never capture unrelated page URLs. */
     private void installVideoObserver() {
         if (webView == null || disposed) return;
-        final String script = "(function(){try{if(window.__astraLoreMotionWatcher)return;window.__astraLoreMotionWatcher=true;"
-            + "const seen=new Set();function scan(){try{"
+        final String script = "(function(){try{if(window.__astraLoreMotionWatcher){window.__astraLoreMotionScan&&window.__astraLoreMotionScan();return 'already-watching';}window.__astraLoreMotionWatcher=true;"
+            + "const seen=new Set();function scan(){try{if(!window.__astraLoreMotionCaptureArmed)return;const since=window.__astraLoreMotionCaptureSince||0;"
             + "const urls=[];document.querySelectorAll('video').forEach(v=>{if(v.currentSrc)urls.push(v.currentSrc);if(v.src)urls.push(v.src);});"
-            + "performance.getEntriesByType('resource').forEach(e=>{if(e.name)urls.push(e.name);});"
+            + "performance.getEntriesByType('resource').filter(e=>e.startTime>=since).forEach(e=>{if(e.name)urls.push(e.name);});"
             + "urls.forEach(u=>{try{const x=new URL(u,location.href);if(x.protocol!=='https:'||x.hostname!=='videos.loremotion.com'||!/\\.mp4(?:$|[?#])/i.test(x.href)||seen.has(x.href))return;"
-            + "seen.add(x.href);if(window.LoreMotionCapture&&window.LoreMotionCapture.downloadRemoteVideo)"
-            + "window.LoreMotionCapture.downloadRemoteVideo(x.href,navigator.userAgent,location.href);"
-            + "}catch(_){}});"
-            + "}catch(_){}}scan();window.__astraLoreMotionTimer=setInterval(scan,2500);"
+            + "seen.add(x.href);if(window.LoreMotionCapture&&window.LoreMotionCapture.downloadRemoteVideo){const ok=window.LoreMotionCapture.downloadRemoteVideo(x.href,navigator.userAgent,location.href);console.info('ASTRA_LOREMOTION_MP4_QUEUED',ok);}"
+            + "}catch(_){}});}catch(_){}}window.__astraLoreMotionScan=scan;scan();window.__astraLoreMotionTimer=setInterval(scan,2000);"
             + "new MutationObserver(scan).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['src']});"
             + "return 'watching';}catch(e){return String(e);}})()";
         webView.evaluateJavascript(script, result ->
