@@ -44,6 +44,22 @@ public final class LoreMotionVideoCaptureBridge {
      * No DownloadManager notification is shown; ChatActivity receives the
      * MediaStore URI only after the complete file has been published.
      */
+    /** Persist LoreMotion's non-sensitive native form settings immediately on change. */
+    @JavascriptInterface
+    public boolean persistSettings(String payload) {
+        if (payload == null || payload.length() > 65536) return false;
+        try {
+            org.json.JSONObject parsed = new org.json.JSONObject(payload);
+            if (!parsed.has("controls")) return false;
+            activity.getSharedPreferences("astra_loremotion", Activity.MODE_PRIVATE)
+                    .edit().putString("form_settings_v1", parsed.toString()).apply();
+            return true;
+        } catch (Exception e) {
+            Log.w(TAG, "Could not persist site settings", e);
+            return false;
+        }
+    }
+
     @JavascriptInterface
     public boolean downloadRemoteVideo(String videoUrl, String userAgent, String pageUrl) {
         if (videoUrl == null || videoUrl.length() > 8192) return false;
