@@ -38,6 +38,8 @@ public final class LoreMotionBrowserPanel extends LinearLayout implements SiteAd
     private String pendingPrompt;
     private int promptAttempts;
     private int pageLoads;
+    private boolean aspectPreparationStarted;
+    private boolean aspectPreparationDone;
     private final SiteSettingsStore settingsStore;
 
     @Override public SiteProfile profile() { return SiteProfile.loreMotion(); }
@@ -347,11 +349,87 @@ public final class LoreMotionBrowserPanel extends LinearLayout implements SiteAd
         if (prompt == null || prompt.trim().isEmpty() || disposed) return;
         pendingPrompt = prompt.trim();
         promptAttempts = 0;
+        aspectPreparationStarted = false;
+        aspectPreparationDone = false;
         if (pageLoaded) main.postDelayed(this::runPendingPrompt, 350L);
         else status.setText("LoreMotion: жду загрузки сайта…");
     }
 
     private void runPendingPrompt() {
+        if (webView == null || disposed || !pageLoaded || pendingPrompt == null
+                || host.isFinishing() || host.isDestroyed()) return;
+        if (!aspectPreparationDone) {
+            if (!aspectPreparationStarted) {
+                aspectPreparationStarted = true;
+                prepareSavedAspectBeforePrompt();
+            }
+            return;
+        }
+        insertPendingPrompt();
+    }
+
+    /**
+     * Before touching the prompt field, open LoreMotion's Settings only when a
+     * saved Aspect exists. The existing page hook selects that Aspect and closes
+     * the sheet. No model, quality or duration controls are queried or changed.
+     */
+    private void prepareSavedAspectBeforePrompt() {
+        String saved = settingsStore.load();
+        String aspect = "";
+        try { if (saved != null && !saved.isEmpty()) aspect = new JSONObject(saved).optString("aspect", ""); }
+        catch (Exception ignored) { }
+        if (!aspect.matches("(16:9|9:16|1:1|4:3)")) {
+            aspectPreparationDone = true;
+            main.post(this::insertPendingPrompt);
+            return;
+        }
+        status.setText("LoreMotion: применяю сохранённый формат " + aspect);
+        final String script = "(function(){try{"
+            + "const norm=e=>(e.innerText||e.textContent||'').replace(/\\s+/g,' ').trim().toLowerCase();"
+            + "const visible=e=>!!(e&&e.getClientRects&&e.getClientRects().length&&getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden');"
+            + "const body=document.body.innerText||'';const open=body.includes('FORMAT')&&body.includes('ASPECT')&&body.includes('QUALITY');"
+            + "if(open)return 'SETTINGS_ALREADY_OPEN';"
+            + "const controls=[...document.querySelectorAll('button,[role=button]')].filter(visible);"
+            + "const candidates=controls.filter(e=>/(settings|настройки|options|параметры)/i.test(norm(e)+' '+(e.getAttribute('aria-label')||'')+' '+(e.getAttribute('title')||'')));"
+            + "if(candidates.length!==1)return 'SETTINGS_TRIGGER_COUNT:'+candidates.length;"
+            + "candidates[0].click();return 'SETTINGS_TRIGGER_CLICKED';"
+            + "}catch(e){return 'ERROR:'+e.message;}})()";
+        webView.evaluateJavascript(script, result -> {
+            String value = result == null ? "" : result;
+            Log.i("ASTRA-LOREMOTION-SETTINGS", "aspect_prepare=" + value);
+            if (value.contains("SETTINGS_TRIGGER_CLICKED") || value.contains("SETTINGS_ALREADY_OPEN")) {
+                waitForAspectSheetToClose(0);
+            } else {
+                // Fail open: preserve the working generation chain if the site
+                // changes its Settings launcher or does not expose one accessibly.
+                Log.w("ASTRA-LOREMOTION-SETTINGS", "aspect_prepare_skipped; settings launcher not uniquely identified");
+                aspectPreparationDone = true;
+                main.post(this::insertPendingPrompt);
+            }
+        });
+    }
+
+    private void waitForAspectSheetToClose(int attempt) {
+        if (webView == null || disposed || pendingPrompt == null) return;
+        if (attempt >= 40) {
+            Log.w("ASTRA-LOREMOTION-SETTINGS", "aspect_prepare_timeout; continuing existing generation flow");
+            aspectPreparationDone = true;
+            main.post(this::insertPendingPrompt);
+            return;
+        }
+        webView.evaluateJavascript("(function(){const t=document.body.innerText||'';return "
+                + "(t.includes('FORMAT')&&t.includes('ASPECT')&&t.includes('QUALITY'))?'SETTINGS_OPEN':'SETTINGS_CLOSED';})()",
+                result -> {
+                    String value = result == null ? "" : result;
+                    if (value.contains("SETTINGS_CLOSED")) {
+                        aspectPreparationDone = true;
+                        Log.i("ASTRA-LOREMOTION-SETTINGS", "aspect_prepare_complete");
+                        main.post(this::insertPendingPrompt);
+                    } else main.postDelayed(() -> waitForAspectSheetToClose(attempt + 1), 500L);
+                });
+    }
+
+    private void insertPendingPrompt() {
         if (webView == null || disposed || !pageLoaded || pendingPrompt == null
                 || host.isFinishing() || host.isDestroyed()) return;
         if (++promptAttempts > 35) {
