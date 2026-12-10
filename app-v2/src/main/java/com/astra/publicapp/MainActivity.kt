@@ -465,12 +465,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
-        override fun onLoreMotionVideoReady(uri: Uri) {
+        override fun onLoreMotionVideoReady(astraTaskId: String, providerTaskId: String, uri: Uri) {
             main.post {
                 if (isFinishing || isDestroyed) return@post
-                activeLoreMotionTaskId?.let { taskId ->
+                val exactTaskId = astraTaskId.takeIf { it.isNotBlank() } ?: activeLoreMotionTaskId
+                exactTaskId?.let { taskId ->
                     generationTaskStore.update(taskId) {
-                        it.copy(status = GenerationTask.Status.COMPLETED, resultUri = uri.toString(), error = null)
+                        it.copy(status = GenerationTask.Status.COMPLETED,
+                            providerTaskId = providerTaskId.takeIf { value -> value.isNotBlank() } ?: it.providerTaskId,
+                            resultUri = uri.toString(), error = null)
                     }
                 }
                 if (saveGeneratedMedia(uri, "video")) {
@@ -805,7 +808,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 activeLoreMotionTaskId = task.id
                 generationTaskStore.update(task.id) { it.copy(status = GenerationTask.Status.PREPARING) }
                 ensureLoreMotionPanel()
-                loreMotionPanel?.submitPrompt(loreMotionPrompt)
+                loreMotionPanel?.submitPrompt(loreMotionPrompt, task.id)
                 loreMotionLastStatus = "Промпт передан сайту · задача " + task.id.take(8)
                 toast("Передаю промпт LoreMotion…")
             }
