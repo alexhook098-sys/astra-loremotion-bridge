@@ -443,8 +443,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private val generatorListener = object : GeneratorResultListener {
-        override fun onProviderTaskId(siteId: String, providerTaskId: String) {
-            main.post { if (!isFinishing && !isDestroyed) recordProviderTaskId(siteId, providerTaskId) }
+        override fun onLoreMotionTaskId(providerTaskId: String) {
+            main.post { if (!isFinishing && !isDestroyed) recordProviderTaskId("loremotion", providerTaskId) }
         }
         override fun onFlowProgress(message: String) {
             prefs.edit().putString("flow_last_status", message).apply()
