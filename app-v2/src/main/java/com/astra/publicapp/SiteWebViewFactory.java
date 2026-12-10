@@ -3,6 +3,10 @@ package com.astra.publicapp;
 import android.webkit.CookieManager;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import androidx.webkit.Profile;
+import androidx.webkit.ProfileStore;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
 
 /** Shared WebView configuration used by every embedded site adapter. */
 public final class SiteWebViewFactory {
@@ -10,6 +14,17 @@ public final class SiteWebViewFactory {
 
     public static void configure(WebView webView, SiteProfile profile) {
         if (webView == null || profile == null) throw new IllegalArgumentException("WebView and profile are required");
+        CookieManager cookies;
+        if (profile.webViewProfileName != null) {
+            if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE))
+                throw new UnsupportedOperationException("WebView MULTI_PROFILE is unavailable");
+            Profile isolated = ProfileStore.getInstance().getOrCreateProfile(profile.webViewProfileName);
+            WebViewCompat.setProfile(webView, profile.webViewProfileName);
+            cookies = isolated.getCookieManager();
+        } else {
+            cookies = CookieManager.getInstance();
+        }
+
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
@@ -20,7 +35,6 @@ public final class SiteWebViewFactory {
         settings.setMediaPlaybackRequiresUserGesture(profile.mediaPlaybackRequiresGesture);
         settings.setMixedContentMode(profile.mixedContentMode);
 
-        CookieManager cookies = CookieManager.getInstance();
         cookies.setAcceptCookie(true);
         cookies.setAcceptThirdPartyCookies(webView, profile.thirdPartyCookies);
 
@@ -37,7 +51,15 @@ public final class SiteWebViewFactory {
         if (userAgent != null && !userAgent.isEmpty()) popup.getSettings().setUserAgentString(userAgent);
     }
 
-    public static void flushSession() {
-        try { CookieManager.getInstance().flush(); } catch (Exception ignored) { }
+    public static CookieManager cookieManager(WebView webView, SiteProfile profile) {
+        if (profile == null || profile.webViewProfileName == null) return CookieManager.getInstance();
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE))
+            throw new UnsupportedOperationException("WebView MULTI_PROFILE is unavailable");
+        Profile isolated = ProfileStore.getInstance().getOrCreateProfile(profile.webViewProfileName);
+        return isolated.getCookieManager();
+    }
+
+    public static void flushSession(WebView webView, SiteProfile profile) {
+        try { cookieManager(webView, profile).flush(); } catch (Exception ignored) { }
     }
 }

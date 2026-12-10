@@ -9,10 +9,11 @@ public final class SiteProfile {
     public final boolean multipleWindows;
     public final boolean mediaPlaybackRequiresGesture;
     public final int mixedContentMode;
+    public final String webViewProfileName;
 
     public SiteProfile(String id, String displayName, String startUrl,
                        boolean thirdPartyCookies, boolean multipleWindows,
-                       boolean mediaPlaybackRequiresGesture, int mixedContentMode) {
+                       boolean mediaPlaybackRequiresGesture, int mixedContentMode, String webViewProfileName) {
         if (id == null || id.trim().isEmpty()) throw new IllegalArgumentException("site id is required");
         if (startUrl == null || !startUrl.startsWith("https://"))
             throw new IllegalArgumentException("site start URL must use HTTPS");
@@ -23,21 +24,18 @@ public final class SiteProfile {
         this.multipleWindows = multipleWindows;
         this.mediaPlaybackRequiresGesture = mediaPlaybackRequiresGesture;
         this.mixedContentMode = mixedContentMode;
+        this.webViewProfileName = webViewProfileName;
     }
 
     public static SiteProfile flow() {
         return new SiteProfile("google_flow", "Google Flow",
                 "https://flow.google.com/u/1/project/c311a6f3-e3de-4490-b97c-54ddd8610af1",
-                true, false, false, android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+                true, false, false, android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW, null);
     }
 
-    public static SiteProfile zsky() {
-        return new SiteProfile("zsky", "ZSky", "https://zsky.ai/create",
-                true, true, false, android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-    }
-
-    public static SiteProfile loreMotion() {
-        return new SiteProfile("loremotion", "LoreMotion", "https://loremotion.com/generate/",
-                true, true, false, android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+    public static SiteProfile flow2() {
+        return new SiteProfile("google_flow_2", "Google Flow 2", "https://flow.google.com/",
+                true, false, false, android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW,
+                "astra_google_flow_2");
     }
 }

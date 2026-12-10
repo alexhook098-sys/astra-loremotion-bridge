@@ -8,7 +8,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.util.Log;
-import android.webkit.CookieManager;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -38,6 +37,7 @@ public final class FlowBrowserPanel extends LinearLayout implements SiteAdapter 
     public static final String EXTRA_PROMPT = "astra_flow_prompt";
     private final Activity host;
     private final GeneratorResultListener resultListener;
+    private final SiteProfile siteProfile;
     private WebView webView;
     private FlowVideoCaptureBridge videoCaptureBridge;
     private final Set<String> directDownloads = Collections.synchronizedSet(new HashSet<>());
@@ -174,13 +174,35 @@ public final class FlowBrowserPanel extends LinearLayout implements SiteAdapter 
             }
         }
     };
-    @Override public SiteProfile profile() { return SiteProfile.flow(); }
+    private String flowMediaFolderName() {
+        return "ASTRA/" + ("google_flow_2".equals(siteProfile.id) ? "Flow2" : "Flow");
+    }
+    private String flowRelativeMediaPath() {
+        return Environment.DIRECTORY_MOVIES + "/" + flowMediaFolderName();
+    }
+    private void notifyFlowProgress(String message) {
+        if (resultListener == null) return;
+        if ("google_flow_2".equals(siteProfile.id)) resultListener.onFlow2Progress(message);
+        else resultListener.onFlowProgress(message);
+    }
+    private void notifyFlowVideoReady(Uri uri) {
+        if (resultListener == null) return;
+        if ("google_flow_2".equals(siteProfile.id)) resultListener.onFlow2VideoReady(uri);
+        else resultListener.onFlowVideoReady(uri);
+    }
+
+    @Override public SiteProfile profile() { return siteProfile; }
     @Override public View panelView() { return this; }
 
     public FlowBrowserPanel(Activity host, String prompt, GeneratorResultListener resultListener) {
+        this(host, prompt, resultListener, SiteProfile.flow());
+    }
+
+    public FlowBrowserPanel(Activity host, String prompt, GeneratorResultListener resultListener, SiteProfile siteProfile) {
         super(host);
         this.host = host;
         this.resultListener = resultListener;
+        this.siteProfile = siteProfile == null ? SiteProfile.flow() : siteProfile;
         this.pendingPrompt = prompt == null ? null : prompt.trim();
         setOrientation(LinearLayout.VERTICAL);
         setBackgroundColor(android.graphics.Color.rgb(8, 11, 24));
@@ -226,6 +248,13 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         root.addView(status);
 
         webView = new WebView(host);
+        boolean profileReady = true;
+        try {
+            SiteWebViewFactory.configure(webView, this.siteProfile);
+        } catch (UnsupportedOperationException | IllegalStateException profileError) {
+            profileReady = false;
+            Log.e("ASTRA-FLOW-PROFILE", "Could not create isolated browser profile " + this.siteProfile.id, profileError);
+        }
         videoCaptureBridge = new FlowVideoCaptureBridge();
         webView.addJavascriptInterface(videoCaptureBridge, "ASTRAFlowVideo");
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
@@ -240,7 +269,10 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         root.addView(webView, new LinearLayout.LayoutParams(-1, 0, 1f));
         addView(root, new LinearLayout.LayoutParams(-1, -1));
 
-        SiteWebViewFactory.configure(webView, SiteProfile.flow());
+        if (!profileReady) {
+            status.setText("Google Flow 2 недоступен: WebView на устройстве не поддерживает независимые профили аккаунтов.");
+            return;
+        }
         flowUserAgent = webView.getSettings().getUserAgentString();
 
         webView.setWebChromeClient(new WebChromeClient());
@@ -261,12 +293,12 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 request.setMimeType(mimeType == null ? "video/mp4" : mimeType);
                 request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
                 request.setDestinationInExternalPublicDir(Environment.DIRECTORY_MOVIES,
-                        "ASTRA/Flow/flow_" + System.currentTimeMillis() + ".mp4");
-                String downloadCookies = CookieManager.getInstance().getCookie(downloadUrl);
+                        flowMediaFolderName() + "/flow_" + System.currentTimeMillis() + ".mp4");
+                String downloadCookies = SiteWebViewFactory.cookieManager(webView, siteProfile).getCookie(downloadUrl);
                 if (downloadCookies != null && !downloadCookies.isEmpty()) request.addRequestHeader("Cookie", downloadCookies);
                 if (userAgent != null && !userAgent.isEmpty()) request.addRequestHeader("User-Agent", userAgent);
                 manager.enqueue(request);
-                status.setText("ASTRA Flow: загрузка видео в Movies/ASTRA/Flow");
+                status.setText(siteProfile.displayName + ": загрузка видео в Movies/" + flowMediaFolderName());
                 Log.i("ASTRA-FLOW-DOWNLOAD", "Download queued; mime=" + mimeType + ", bytes=" + contentLength);
             } catch (Exception e) {
                 Log.e("ASTRA-FLOW-DOWNLOAD", "Could not queue video download", e);
@@ -336,7 +368,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
             }
         });
 
-        String url = FLOW_PROJECT_URL;
+        String url = siteProfile.startUrl;
         backgroundRequested = true;
         hideAfterPageLoad = false;
         pageLoaded = false;
@@ -455,7 +487,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         Log.i("ASTRA-FLOW-DOWNLOAD", message);
         main.post(() -> {
             if (status != null) status.setText("ASTRA Flow: " + message);
-            if (resultListener != null) resultListener.onFlowProgress(message);
+            notifyFlowProgress(message);
         });
     }
 
@@ -627,7 +659,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 values.put(MediaStore.Video.Media.MIME_TYPE, "video/mp4");
                 if (Build.VERSION.SDK_INT >= 29) {
                     values.put(MediaStore.Video.Media.RELATIVE_PATH,
-                            Environment.DIRECTORY_MOVIES + "/ASTRA/Flow");
+                            flowRelativeMediaPath());
                     values.put(MediaStore.Video.Media.IS_PENDING, 1);
                 }
                 target = host.getContentResolver().insert(
@@ -674,9 +706,9 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 successfulDownloads.add(mediaId);
                 lastSuccessfulFlowDownloadAt = System.currentTimeMillis();
                 Log.i("ASTRA-FLOW-DOWNLOAD", "Direct MP4 saved: " + target + " bytes=" + written);
-                if (resultListener != null) resultListener.onFlowVideoReady(target);
+                notifyFlowVideoReady(target);
                 reportVideoDownloadResult(videoUrl, true);
-                publishFlowDownloadProgress("Готово · MP4 сохранён в Movies/ASTRA/Flow и отправлен в чат");
+                publishFlowDownloadProgress("Готово · MP4 сохранён в " + flowRelativeMediaPath() + " и отправлен в чат");
                 // Return Flow to its project composer after capture so the next prompt can run
                 // in the same authenticated WebView without closing or recreating the chat.
                 main.postDelayed(FlowBrowserPanel.this::restoreFlowProjectComposer, 1800L);
@@ -716,7 +748,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 values.put(MediaStore.Video.Media.DISPLAY_NAME, safeName);
                 values.put(MediaStore.Video.Media.MIME_TYPE, cleanMime);
                 if (Build.VERSION.SDK_INT >= 29) {
-                    values.put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/ASTRA/Flow");
+                    values.put(MediaStore.Video.Media.RELATIVE_PATH, flowRelativeMediaPath());
                     values.put(MediaStore.Video.Media.IS_PENDING, 1);
                 }
                 target = host.getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values);
@@ -766,7 +798,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 Uri saved = target;
                 target = null;
                 Log.i("ASTRA-FLOW-CAPTURE", "Video saved: " + saved + " bytes=" + written);
-                if (resultListener != null) resultListener.onFlowVideoReady(saved);
+                notifyFlowVideoReady(saved);
                 written = 0L;
                 return true;
             } catch (Exception e) {

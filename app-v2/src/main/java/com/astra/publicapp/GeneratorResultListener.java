@@ -6,10 +6,7 @@ import android.net.Uri;
 public interface GeneratorResultListener {
     void onFlowProgress(String message);
     void onFlowVideoReady(Uri uri);
+    default void onFlow2Progress(String message) { }
+    default void onFlow2VideoReady(Uri uri) { }
     void onPerchanceImageReady(Uri uri);
-    default void onZSkyProgress(String message) { }
-    default void onZSkyVideoReady(Uri uri) { }
-    default void onLoreMotionTaskId(String providerTaskId) { }
-    default void onLoreMotionProgress(String message) { }
-    default void onLoreMotionVideoReady(Uri uri) { }
 }

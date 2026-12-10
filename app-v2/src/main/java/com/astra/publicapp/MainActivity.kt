@@ -59,7 +59,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val white = Color.rgb(245, 246, 255)
     private val muted = Color.rgb(155, 163, 187)
     private val green = Color.rgb(100, 224, 165)
-    private val prefs by lazy { getSharedPreferences("astra_v2", Context.MODE_PRIVATE) }
+    private val prefs by lazy { getSharedPreferences("astra_v3", Context.MODE_PRIVATE) }
     private val worker = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private val history = mutableListOf<JSONObject>()
@@ -73,13 +73,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var flowSection = "prompt"
     private var flowPrompt = ""
     private var flowPromptInput: EditText? = null
-    private var zskySection = "prompt"
-    private var zskyPrompt = ""
-    private var zskyPromptInput: EditText? = null
-    private var zskyLastStatus = "ZSky ещё не запускался."
-    private var loreMotionPrompt = ""
-    private var loreMotionPromptInput: EditText? = null
-    private var loreMotionLastStatus = "LoreMotion ещё не запускался."
+    private var flow2Section = "prompt"
+    private var flow2Prompt = ""
+    private var flow2PromptInput: EditText? = null
     private var selectedModel = "openai/gpt-4o-mini"
     private var busy = false
     private val REQUEST_PICK_VIDEO = 502
@@ -137,8 +133,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var pillowApplyButton: TextView? = null
     private lateinit var workerHost: FrameLayout
     private var flowPanel: FlowBrowserPanel? = null
-    private var zskyPanel: ZSkyBrowserPanel? = null
-    private var loreMotionPanel: LoreMotionBrowserPanel? = null
+    private var flow2Panel: FlowBrowserPanel? = null
     private var visibleRoot: View? = null
     private var chatScrollY = 0
     private var chatScrollView: ScrollView? = null
@@ -182,8 +177,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         videoStudioPlayer = null
         if (::tts.isInitialized) tts.shutdown()
         flowPanel?.dispose(); flowPanel = null
-        zskyPanel?.dispose(); zskyPanel = null
-        loreMotionPanel?.dispose(); loreMotionPanel = null
+        flow2Panel?.dispose(); flow2Panel = null
         perchancePanel?.dispose(); perchancePanel = null
         worker.shutdownNow()
         super.onDestroy()
@@ -273,8 +267,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } else if (role == "assistant") addAssistantBubble(content)
         }
         if (activeTool == "flow") addFlowPanel(transcript)
-        if (activeTool == "zsky") addZSkyPanel(transcript)
-        if (activeTool == "loremotion") addLoreMotionPanel(transcript)
+        if (activeTool == "flow2") addFlow2Panel(transcript)
         if (activeTool == "perchance") addPerchancePanel(transcript)
         if (activeTool == "pillow") addPillowPanel(transcript)
         if (activeTool == "video") addVideoStudioPanel(transcript)
@@ -412,10 +405,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun ensureFlowPanel(prompt: String = flowPrompt) {
         if (flowPanel == null) {
-            flowPanel = SiteAdapterRegistry.create("google_flow", this, prompt, generatorListener) as FlowBrowserPanel
+            flowPanel = FlowBrowserPanel(this, prompt, generatorListener, SiteProfile.flow())
             workerHost.addView(flowPanel, FrameLayout.LayoutParams(-1, -1))
         }
         flowPanel?.onHostResume()
+    }
+
+    private fun ensureFlow2Panel(prompt: String = flow2Prompt) {
+        if (flow2Panel == null) {
+            flow2Panel = FlowBrowserPanel(this, prompt, generatorListener, SiteProfile.flow2())
+            workerHost.addView(flow2Panel, FrameLayout.LayoutParams(-1, -1))
+        }
+        flow2Panel?.onHostResume()
     }
 
     private fun ensurePerchancePanel(prompt: String = "") {
@@ -426,26 +427,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         perchancePanel?.onHostResume()
     }
 
-    private fun ensureLoreMotionPanel() {
-        if (loreMotionPanel == null) {
-            loreMotionPanel = SiteAdapterRegistry.create("loremotion", this, "", generatorListener) as LoreMotionBrowserPanel
-            workerHost.addView(loreMotionPanel, FrameLayout.LayoutParams(-1, -1))
-        }
-        loreMotionPanel?.onHostResume()
-    }
-
-    private fun ensureZSkyPanel(prompt: String = zskyPrompt) {
-        if (zskyPanel == null) {
-            zskyPanel = SiteAdapterRegistry.create("zsky", this, "", generatorListener) as ZSkyBrowserPanel
-            workerHost.addView(zskyPanel, FrameLayout.LayoutParams(-1, -1))
-        } else if (prompt.isNotBlank()) zskyPanel?.submitPrompt(prompt)
-        zskyPanel?.onHostResume()
-    }
-
     private val generatorListener = object : GeneratorResultListener {
-        override fun onLoreMotionTaskId(providerTaskId: String) {
-            main.post { if (!isFinishing && !isDestroyed) recordProviderTaskId("loremotion", providerTaskId) }
-        }
         override fun onFlowProgress(message: String) {
             prefs.edit().putString("flow_last_status", message).apply()
             main.post { if (!isFinishing) toast("Flow: $message") }
@@ -453,70 +435,41 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         override fun onFlowVideoReady(uri: Uri) {
             main.post {
                 if (isFinishing || isDestroyed) return@post
-                if (saveGeneratedMedia(uri, "video")) {
-                    history.add(JSONObject().put("role", "assistant")
-                        .put("content", "Видео Google Flow готово")
-                        .put("mediaUri", uri.toString())
-                        .put("mediaType", "video")
-                        .put("created", System.currentTimeMillis()))
-                    saveHistory()
-                    toast("Flow: видео готово · результат добавлен в чат")
+                if (saveGeneratedMedia(uri, "video", "google_flow")) {
+                    history.add(JSONObject().put("role", "assistant").put("content", "Видео Google Flow готово")
+                        .put("mediaUri", uri.toString()).put("mediaType", "video").put("created", System.currentTimeMillis()))
+                    saveHistory(); toast("Flow: видео готово · результат добавлен в чат")
                 }
                 if (currentTab == "chat" || currentTab == "gallery") render()
             }
         }
-        override fun onZSkyProgress(message: String) {
-            zskyLastStatus = message
-            prefs.edit().putString("zsky_last_status", message).apply()
-            main.post { if (!isFinishing && activeTool == "zsky") toast("ZSky: $message") }
+        override fun onFlow2Progress(message: String) {
+            prefs.edit().putString("flow2_last_status", message).apply()
+            main.post { if (!isFinishing) toast("Flow 2: $message") }
         }
-        override fun onZSkyVideoReady(uri: Uri) {
+        override fun onFlow2VideoReady(uri: Uri) {
             main.post {
                 if (isFinishing || isDestroyed) return@post
-                if (saveGeneratedMedia(uri, "video")) {
-                    history.add(JSONObject().put("role", "assistant")
-                        .put("content", "Видео ZSky готово")
-                        .put("mediaUri", uri.toString())
-                        .put("mediaType", "video")
-                        .put("created", System.currentTimeMillis()))
-                    saveHistory()
-                    toast("ZSky: видео сохранено и добавлено в чат")
-                }
-                if (currentTab == "chat" || currentTab == "gallery") render()
-            }
-        }
-        override fun onLoreMotionProgress(message: String) {
-            loreMotionLastStatus = message
-            prefs.edit().putString("loremotion_last_status", message).apply()
-            main.post { if (!isFinishing && activeTool == "loremotion") toast("LoreMotion: $message") }
-        }
-        override fun onLoreMotionVideoReady(uri: Uri) {
-            main.post {
-                if (isFinishing || isDestroyed) return@post
-                if (saveGeneratedMedia(uri, "video")) {
-                    history.add(JSONObject().put("role", "assistant")
-                        .put("content", "Видео LoreMotion готово")
-                        .put("mediaUri", uri.toString())
-                        .put("mediaType", "video")
-                        .put("created", System.currentTimeMillis()))
-                    saveHistory()
-                    completeSiteTask("loremotion", uri)
-                    toast("LoreMotion: видео сохранено и добавлено в чат")
+                if (saveGeneratedMedia(uri, "video", "google_flow_2")) {
+                    history.add(JSONObject().put("role", "assistant").put("content", "Видео Google Flow 2 готово")
+                        .put("mediaUri", uri.toString()).put("mediaType", "video").put("created", System.currentTimeMillis()))
+                    saveHistory(); toast("Flow 2: видео готово · результат добавлен в чат")
                 }
                 if (currentTab == "chat" || currentTab == "gallery") render()
             }
         }
         override fun onPerchanceImageReady(uri: Uri) {
-            saveGeneratedMedia(uri, "image")
+            saveGeneratedMedia(uri, "image", "perchance")
             main.post { if (!isFinishing) { toast("Изображение Perchance сохранено в галерею ASTRA"); if (currentTab == "gallery") render() } }
         }
     }
 
-    private fun saveGeneratedMedia(uri: Uri, type: String): Boolean {
+    private fun saveGeneratedMedia(uri: Uri, type: String, provider: String = "unknown"): Boolean {
         val key = "generated_media"
         val arr = JSONArray(prefs.getString(key, "[]") ?: "[]")
         for (i in 0 until arr.length()) if (arr.optJSONObject(i)?.optString("uri") == uri.toString()) return false
-        arr.put(JSONObject().put("uri", uri.toString()).put("type", type).put("created", System.currentTimeMillis()))
+        arr.put(JSONObject().put("uri", uri.toString()).put("type", type).put("provider", provider)
+            .put("created", System.currentTimeMillis()))
         prefs.edit().putString(key, arr.toString()).apply()
         return true
     }
@@ -614,7 +567,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             else -> {
                 val media = try { JSONArray(prefs.getString("generated_media", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
-                val videos = (0 until media.length()).mapNotNull { media.optJSONObject(it) }.filter { it.optString("type") == "video" }
+                val videos = (0 until media.length()).mapNotNull { media.optJSONObject(it) }
+            .filter { it.optString("type") == "video" && it.optString("provider", "google_flow") == "google_flow" }
                 if (videos.isEmpty()) {
                     card.addView(label("Готовые видео Flow будут собираться здесь автоматически.", 13, muted, false, 14))
                     card.addView(label("▣  Пока видео нет", 14, muted, true, 16))
@@ -663,140 +617,118 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
 
 
-    private fun addZSkyPanel(parent: LinearLayout) {
+    private fun addFlow2Panel(parent: LinearLayout) {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(13), dp(14), dp(13), dp(14))
             background = round(Color.rgb(21, 22, 37), 20)
         }
         val title = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        title.addView(label("✧  ZSKY", 15, white, true), LinearLayout.LayoutParams(0, -2, 1f))
+        title.addView(label("✧  GOOGLE FLOW 2", 15, white, true), LinearLayout.LayoutParams(0, -2, 1f))
         title.addView(label("ВСТРОЕННЫЙ ИНСТРУМЕНТ", 8, green, true))
         card.addView(title)
         val tabs = LinearLayout(this).apply { gravity = Gravity.CENTER }
         listOf("prompt" to "Промпт", "generation" to "Генерация", "videos" to "Мои видео").forEach { (key, name) ->
-            tabs.addView(chip(name, zskySection == key) {
-                if (zskySection == "prompt") zskyPrompt = zskyPromptInput?.text?.toString().orEmpty()
-                zskySection = key
+            tabs.addView(chip(name, flow2Section == key) {
+                if (flow2Section == "prompt") flow2Prompt = flow2PromptInput?.text?.toString().orEmpty()
+                flow2Section = key
                 render()
             }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { rightMargin = dp(4) })
         }
         card.addView(tabs, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-        when (zskySection) {
+        when (flow2Section) {
             "prompt" -> {
-                card.addView(label("Сохраняем прежний вход ZSky", 17, white, true, 15))
-                card.addView(actionButton("Открыть ZSky внутри ASTRA", false, 44) {
-                    ensureZSkyPanel()
-                    zskyPanel?.showForLogin()
+                card.addView(label("Соберём сильный запрос", 17, white, true, 15))
+                card.addView(actionButton("Открыть Google Flow 2 внутри ASTRA", false, 44) {
+                    // Use the same in-app WebView and CookieManager as generation.
+                    // Never hand authentication off to an external browser.
+                    ensureFlow2Panel("")
+                    flow2Panel?.showForLogin()
                 }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
                 val prompt = EditText(this).apply {
-                    setText(zskyPrompt)
+                    setText(flow2Prompt)
                     setTextColor(white); setHintTextColor(muted)
-                    hint = "Опиши сцену для ZSky…"
-                    minLines = 4; maxLines = 7; textSize = 14f; gravity = Gravity.TOP
-                    setPadding(dp(12), dp(12), dp(12), dp(12)); background = round(surface2, 14)
+                    hint = "Опиши сцену, движение камеры, стиль и атмосферу…"
+                    minLines = 4; maxLines = 7; textSize = 14f
+                    gravity = Gravity.TOP
+                    setPadding(dp(12), dp(12), dp(12), dp(12))
+                    background = round(surface2, 14)
                 }
-                zskyPromptInput = prompt
+                flow2PromptInput = prompt
                 card.addView(prompt, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
                 card.addView(actionButton("Сохранить промпт", true, 44) {
-                    zskyPrompt = prompt.text.toString().trim()
-                    prefs.edit().putString("zsky_prompt", zskyPrompt).apply()
-                    zskySection = "generation"; render()
+                    flow2Prompt = prompt.text.toString().trim()
+                    prefs.edit().putString("flow2_prompt", flow2Prompt).apply()
+                    flow2Section = "generation"
+                    render()
                 }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(9) })
             }
             "generation" -> {
-                card.addView(label(if (zskyPrompt.isBlank()) "Сначала подготовим промпт." else zskyPrompt, 13, muted, false, 12))
-                card.addView(label("Состояние: $zskyLastStatus", 12, green, false, 8))
-                card.addView(actionButton("Открыть ZSky / войти", false, 42) {
-                    ensureZSkyPanel()
-                    zskyPanel?.showForLogin()
-                }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
+                card.addView(label(if (flow2Prompt.isBlank()) "Сначала подготовим промпт." else flow2Prompt, 13, muted, false, 15))
+                card.addView(actionButton("Параметры проекта", false, 42) { showFlowSettings() },
+                    LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(10) })
                 card.addView(actionButton("Создать видео", true, 46) {
-                    if (zskyPrompt.isBlank()) toast("Сначала введи промпт.")
+                    flow2Prompt = flow2PromptInput?.text?.toString()?.trim().orEmpty().ifBlank { flow2Prompt }
+                    prefs.edit().putString("flow2_prompt", flow2Prompt).apply()
+                    if (flow2Prompt.isBlank()) toast("Сначала введи промпт.")
                     else {
-                        prefs.edit().putString("zsky_prompt", zskyPrompt).apply()
-                        ensureZSkyPanel()
-                        zskyPanel?.submitPrompt(zskyPrompt)
-                        zskyLastStatus = "Промпт передан ZSky"
-                        toast("Передаю запрос ZSky…")
+                        ensureFlow2Panel()
+                        flow2Panel?.submitPrompt(flow2Prompt)
+                        toast("Передаю запрос Google Flow 2…")
                     }
                 }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
             }
             else -> {
                 val media = try { JSONArray(prefs.getString("generated_media", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
-                val videos = (0 until media.length()).mapNotNull { media.optJSONObject(it) }.filter { it.optString("type") == "video" }
-                if (videos.isEmpty()) card.addView(label("Готовые видео ZSky появятся здесь после загрузки.", 13, muted, false, 14))
-                else {
+                val videos = (0 until media.length()).mapNotNull { media.optJSONObject(it) }.filter { it.optString("type") == "video" && it.optString("provider") == "google_flow_2" }
+                if (videos.isEmpty()) {
+                    card.addView(label("Готовые видео Flow будут собираться здесь автоматически.", 13, muted, false, 14))
+                    card.addView(label("▣  Пока видео нет", 14, muted, true, 16))
+                } else {
                     card.addView(label("Сохранённые видео · ${videos.size}", 13, muted, false, 12))
-                    val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-                    videos.asReversed().forEach { item -> addMediaCard(list, Uri.parse(item.optString("uri")), "video", item.optLong("created"), false) }
-                    val scroll = ScrollView(this).apply {
-                        isFillViewport = false; isNestedScrollingEnabled = true
-                        addView(list, FrameLayout.LayoutParams(-1, -2))
+                    // Keep the video shelf independently scrollable. This prevents the
+                    // chat ScrollView from swallowing gestures over tall video cards.
+                    val videoList = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
                     }
-                    card.addView(scroll, LinearLayout.LayoutParams(-1, dp(440)))
+                    videos.asReversed().forEach { item ->
+                        addMediaCard(videoList, Uri.parse(item.optString("uri")), "video", item.optLong("created"), false)
+                    }
+                    val videoScroll = ScrollView(this).apply {
+                        isFillViewport = false
+                        isNestedScrollingEnabled = true
+                        clipToPadding = false
+                        overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+                        setVerticalScrollBarEnabled(true)
+                        addView(videoList, FrameLayout.LayoutParams(-1, -2))
+                        setOnTouchListener { view, event ->
+                            when (event.actionMasked) {
+                                android.view.MotionEvent.ACTION_DOWN,
+                                android.view.MotionEvent.ACTION_MOVE ->
+                                    view.parent?.requestDisallowInterceptTouchEvent(true)
+                                android.view.MotionEvent.ACTION_UP,
+                                android.view.MotionEvent.ACTION_CANCEL ->
+                                    view.parent?.requestDisallowInterceptTouchEvent(false)
+                            }
+                            false
+                        }
+                    }
+                    card.addView(videoScroll, LinearLayout.LayoutParams(-1, dp(440)).apply {
+                        topMargin = dp(2)
+                    })
                 }
                 card.addView(actionButton("Вернуться в чат", true, 42) {
-                    zskySection = "prompt"; currentTab = "chat"; activeTool = ""; render()
+                    flow2Section = "prompt"; currentTab = "chat"; activeTool = ""; render()
                 }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(10) })
             }
         }
-        card.addView(chip("Свернуть инструмент") { zskyPanel?.hideForChat(); activeTool = ""; render() },
+        card.addView(chip("Свернуть инструмент") { activeTool = ""; render() },
             LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(10) })
         parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(13) })
     }
 
 
-    private fun addLoreMotionPanel(parent: LinearLayout) {
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(13), dp(14), dp(13), dp(14))
-            background = round(Color.rgb(21, 22, 37), 20)
-        }
-        val title = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        title.addView(label("✧  LOREMOTION", 15, white, true), LinearLayout.LayoutParams(0, -2, 1f))
-        title.addView(label("ВСТРОЕННЫЙ САЙТ", 8, green, true))
-        card.addView(title)
-        card.addView(label("Войди на сайте один раз и выбери модель, формат, качество и длительность. ASTRA не меняет эти параметры.", 13, muted, false, 12))
-        card.addView(actionButton("Открыть LoreMotion / войти / настроить", false, 44) {
-            ensureLoreMotionPanel()
-            loreMotionPanel?.showForLogin()
-        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
-        val prompt = EditText(this).apply {
-            setText(loreMotionPrompt)
-            setTextColor(white); setHintTextColor(muted)
-            hint = "Опиши видео для LoreMotion…"
-            minLines = 3; maxLines = 6; textSize = 14f; gravity = Gravity.TOP
-            setPadding(dp(12), dp(12), dp(12), dp(12)); background = round(surface2, 14)
-        }
-        loreMotionPromptInput = prompt
-        card.addView(prompt, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-        card.addView(label("Состояние: $loreMotionLastStatus", 12, green, false, 8))
-        card.addView(actionButton("Создать видео в LoreMotion", true, 46) {
-            loreMotionPrompt = prompt.text.toString().trim()
-            if (loreMotionPrompt.isBlank()) toast("Сначала введи промпт.")
-            else {
-                prefs.edit().putString("loremotion_prompt", loreMotionPrompt).apply()
-                beginSiteTask("loremotion", loreMotionPrompt)
-                ensureLoreMotionPanel()
-                loreMotionPanel?.submitPrompt(loreMotionPrompt)
-                loreMotionLastStatus = "Промпт передан сайту"
-                toast("Передаю промпт LoreMotion…")
-            }
-        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
-        card.addView(actionButton("← Вернуться в чат", false, 42) {
-            loreMotionPanel?.hideForChat()
-            activeTool = ""
-            render()
-        }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
-        card.addView(label("После генерации ASTRA сохранит MP4 в Movies/ASTRA/LoreMotion, добавит его в чат и галерею. Автоматическое управление сайтом зависит от доступности его элементов.", 11, muted, false, 9))
-        card.addView(chip("Свернуть инструмент") {
-            loreMotionPanel?.hideForChat()
-            activeTool = ""
-            render()
-        }, LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(8) })
-        parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(13) })
-    }
+
 
     private fun addPillowPanel(parent: LinearLayout) {
         val card = LinearLayout(this).apply {
@@ -2031,11 +1963,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         page.addView(label("ТВОРЧЕСКИЙ ЦЕХ", 10, violet, true))
         page.addView(label("Лаборатория", 27, white, true, 5))
         page.addView(label("Инструменты, которые можно вызвать прямо из диалога.", 13, muted, false, 4))
-        page.addView(toolTile("Google Flow", "Видео · промпт · результаты") {
+        page.addView(toolTile("Google Flow", "Видео · аккаунт 1 · результаты") {
             currentTab = "chat"; activeTool = "flow"; flowSection = "prompt"; render()
         })
-        page.addView(toolTile("ZSky", "Видео · встроенный вход · результаты") { currentTab = "chat"; activeTool = "zsky"; zskySection = "prompt"; render() })
-        page.addView(toolTile("LoreMotion", "Видео · прежний сайт · вход внутри чата") { currentTab = "chat"; activeTool = "loremotion"; render() })
+        page.addView(toolTile("Google Flow 2", "Видео · отдельный аккаунт · отдельная сессия") {
+            currentTab = "chat"; activeTool = "flow2"; flow2Section = "prompt"; render()
+        })
         page.addView(toolTile("PixVerse", "Видео и анимация") { toast("Панель PixVerse добавим после подключения исполнителя.") })
         page.addView(toolTile("Perchance", "Генерация изображений") { currentTab = "chat"; activeTool = "perchance"; render() })
         page.addView(toolTile("Pillow Studio", "Изображения · размер · миниатюры") { currentTab = "chat"; activeTool = "pillow"; render() })
@@ -2112,6 +2045,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         history.add(JSONObject().put("role", "user").put("content", text))
         saveHistory()
         val lower = text.lowercase()
+        if (lower.contains("flow 2") || lower.contains("flow2") || lower.contains("флоу 2")) {
+            activeTool = "flow2"; flow2Section = "prompt"; ensureFlow2Panel()
+            history.add(JSONObject().put("role", "assistant").put("content", "Открываю Google Flow 2 в отдельной сессии и аккаунте. 💜")); saveHistory()
+            render()
+            return
+        }
         if (lower.contains("flow") || lower.contains("флоу")) {
             activeTool = "flow"; flowSection = "prompt"; ensureFlowPanel()
             history.add(JSONObject().put("role", "assistant").put("content", "Открываю Google Flow прямо здесь. Давай подготовим запрос вместе. 💜")); saveHistory()
@@ -2296,6 +2235,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         } catch (_: Exception) { history.clear() }
         flowPrompt = prefs.getString("flow_prompt", "") ?: ""
+        flow2Prompt = prefs.getString("flow2_prompt", "") ?: ""
     }
 
     private fun saveHistory() {

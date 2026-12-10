@@ -13,9 +13,8 @@ public final class SiteAdapterRegistry {
 
     private static final Map<String, Factory> FACTORIES = new LinkedHashMap<>();
     static {
-        register("google_flow", (host, prompt, listener) -> new FlowBrowserPanel(host, prompt, listener));
-        register("zsky", (host, prompt, listener) -> new ZSkyBrowserPanel(host, prompt, listener));
-        register("loremotion", (host, prompt, listener) -> new LoreMotionBrowserPanel(host, listener));
+        register("google_flow", (host, prompt, listener) -> new FlowBrowserPanel(host, prompt, listener, SiteProfile.flow()));
+        register("google_flow_2", (host, prompt, listener) -> new FlowBrowserPanel(host, prompt, listener, SiteProfile.flow2()));
     }
 
     private SiteAdapterRegistry() { }
