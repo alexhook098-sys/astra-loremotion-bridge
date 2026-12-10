@@ -116,6 +116,7 @@ public final class LoreMotionBrowserPanel extends LinearLayout implements SiteAd
                 pageLoaded = true;
                 restoreSiteSettings();
                 installSettingsPersistence();
+                installSettingsDiagnostics();
                 installVideoObserver();
                 silencePageMedia();
                 if (pendingPrompt != null) main.postDelayed(LoreMotionBrowserPanel.this::runPendingPrompt, 900L);
@@ -282,6 +283,36 @@ public final class LoreMotionBrowserPanel extends LinearLayout implements SiteAd
                 Log.i("ASTRA-LOREMOTION", "settings_persistence=" + result));
     }
 
+    /**
+     * Temporary, read-only DOM diagnostics for LoreMotion's custom FORMAT sheet.
+     * It records visible controls and their state markers after user interaction;
+     * it does not click controls or change generation settings.
+     */
+    private void installSettingsDiagnostics() {
+        if (webView == null || disposed) return;
+        final String script = "(function(){try{if(window.__astraLoreMotionDiag)return 'settings-diag-active';"
+            + "window.__astraLoreMotionDiag=true;let timer=0;"
+            + "const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"
+            + "const visible=e=>!!(e&&e.getClientRects&&e.getClientRects().length&&getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden');"
+            + "function dump(){try{const all=[...document.querySelectorAll('button,[role=button],input,select,[role=radio],[role=switch],[role=slider],[aria-pressed],[aria-checked],[data-state],[data-selected]')].filter(visible);"
+            + "const relevant=all.map((e,i)=>{const r=e.getBoundingClientRect();const text=norm((e.innerText||e.textContent||e.getAttribute('aria-label')||'').slice(0,100));"
+            + "const parent=norm((e.parentElement&&e.parentElement.innerText)||'').slice(0,180);"
+            + "return {i,tag:e.tagName.toLowerCase(),type:e.type||'',role:e.getAttribute('role')||'',text,parent,"
+            + "id:e.id||'',name:e.getAttribute('name')||'',cls:String(e.className||'').slice(0,180),"
+            + "ariaPressed:e.getAttribute('aria-pressed'),ariaChecked:e.getAttribute('aria-checked'),"
+            + "dataState:e.getAttribute('data-state'),dataSelected:e.getAttribute('data-selected'),"
+            + "value:e.value||'',checked:!!e.checked,disabled:!!e.disabled,"
+            + "rect:[Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height)]};});"
+            + "const body=norm(document.body.innerText||'');const sheet=body.includes('FORMAT')&&body.includes('ASPECT')&&body.includes('QUALITY');"
+            + "if(sheet&&window.ASTRALoreMotionTask)window.ASTRALoreMotionTask.reportSettingsDiagnostics(JSON.stringify({kind:'loremotion_settings_dom',url:location.pathname,controls:relevant}));"
+            + "}catch(e){console.warn('ASTRA settings diagnostic',e);}}"
+            + "document.addEventListener('click',()=>{clearTimeout(timer);timer=setTimeout(dump,450);},true);"
+            + "document.addEventListener('change',()=>{clearTimeout(timer);timer=setTimeout(dump,250);},true);"
+            + "setTimeout(dump,1400);return 'settings-diag-installed';}catch(e){return 'settings-diag-error:'+e.message;}})()";
+        webView.evaluateJavascript(script, result ->
+                Log.i("ASTRA-LOREMOTION-SETTINGS", "diagnostic_install=" + result));
+    }
+
     /** Submit a prompt while leaving all website-selected generation settings untouched. */
     public void submitPrompt(String prompt) {
         if (prompt == null || prompt.trim().isEmpty() || disposed) return;
@@ -354,6 +385,12 @@ public final class LoreMotionBrowserPanel extends LinearLayout implements SiteAd
     }
 
     private final class ProviderTaskBridge {
+        @JavascriptInterface public void reportSettingsDiagnostics(String details) {
+            if (details == null) return;
+            String safe = details.length() > 12000 ? details.substring(0, 12000) : details;
+            Log.i("ASTRA-LOREMOTION-SETTINGS", safe);
+        }
+
         @JavascriptInterface public void reportTaskId(String providerTaskId) {
             if (providerTaskId == null || !providerTaskId.matches("(?i)[a-f0-9-]{12,}")) return;
             main.post(() -> {
