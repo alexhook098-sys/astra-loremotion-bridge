@@ -27,6 +27,7 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
     public static final String LOREMOTION_URL = "https://loremotion.com/generate/";
     private final Activity host;
     private final LoreMotionVideoCaptureBridge captureBridge;
+    private final GeneratorResultListener resultListener;
     private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
     private WebView webView;
     private WebView popup;
@@ -42,6 +43,7 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
     public LoreMotionBrowserPanel(Activity host, GeneratorResultListener listener) {
         super(host);
         this.host = host;
+        this.resultListener = listener;
         this.captureBridge = new LoreMotionVideoCaptureBridge(host, listener);
         this.settingsPrefs = host.getSharedPreferences("astra_loremotion", Activity.MODE_PRIVATE);
         setOrientation(VERTICAL);
@@ -124,7 +126,7 @@ public final class LoreMotionBrowserPanel extends LinearLayout {
                 pageLoaded = true;
                 restoreSiteSettings();
                 installVideoObserver();
-                if (pendingPrompt != null) main.postDelayed(this::runPendingPrompt, 900L);
+                if (pendingPrompt != null) main.postDelayed(LoreMotionBrowserPanel.this::runPendingPrompt, 900L);
             }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return false;
