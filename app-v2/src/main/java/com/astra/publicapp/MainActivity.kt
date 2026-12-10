@@ -373,6 +373,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         })
     }
 
+    /** Persist a generation intent before the provider receives its prompt. */
+    private fun beginSiteTask(siteId: String, prompt: String): String {
+        val task = SiteTask.create(siteId, prompt)
+        SiteGenerationService.track(this, task)
+        SiteGenerationService.update(this, task.id, SiteTask.State.SUBMITTING,
+            "Промпт передаётся сайту")
+        prefs.edit().putString("active_site_task_$siteId", task.id).apply()
+        return task.id
+    }
+
+    /** Close the durable task only after the media has been saved into ASTRA. */
+    private fun completeSiteTask(siteId: String, uri: Uri) {
+        val key = "active_site_task_$siteId"
+        val taskId = prefs.getString(key, null) ?: return
+        SiteGenerationService.complete(this, taskId, uri.toString())
+        prefs.edit().remove(key).apply()
+    }
+
     private fun ensureFlowPanel(prompt: String = flowPrompt) {
         if (flowPanel == null) {
             flowPanel = SiteAdapterRegistry.create("google_flow", this, prompt, generatorListener) as FlowBrowserPanel
@@ -420,6 +438,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         .put("mediaType", "video")
                         .put("created", System.currentTimeMillis()))
                     saveHistory()
+                    completeSiteTask("google_flow", uri)
                     toast("Flow: видео готово · результат добавлен в чат")
                 }
                 if (currentTab == "chat" || currentTab == "gallery") render()
@@ -440,6 +459,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         .put("mediaType", "video")
                         .put("created", System.currentTimeMillis()))
                     saveHistory()
+                    completeSiteTask("zsky", uri)
                     toast("ZSky: видео сохранено и добавлено в чат")
                 }
                 if (currentTab == "chat" || currentTab == "gallery") render()
@@ -460,6 +480,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         .put("mediaType", "video")
                         .put("created", System.currentTimeMillis()))
                     saveHistory()
+                    completeSiteTask("loremotion", uri)
                     toast("LoreMotion: видео сохранено и добавлено в чат")
                 }
                 if (currentTab == "chat" || currentTab == "gallery") render()
@@ -565,6 +586,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     prefs.edit().putString("flow_prompt", flowPrompt).apply()
                     if (flowPrompt.isBlank()) toast("Сначала введи промпт.")
                     else {
+                        beginSiteTask("google_flow", flowPrompt)
                         ensureFlowPanel()
                         flowPanel?.submitPrompt(flowPrompt)
                         toast("Передаю запрос Google Flow…")
@@ -674,6 +696,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (zskyPrompt.isBlank()) toast("Сначала введи промпт.")
                     else {
                         prefs.edit().putString("zsky_prompt", zskyPrompt).apply()
+                        beginSiteTask("zsky", zskyPrompt)
                         ensureZSkyPanel()
                         zskyPanel?.submitPrompt(zskyPrompt)
                         zskyLastStatus = "Промпт передан ZSky"
@@ -736,6 +759,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (loreMotionPrompt.isBlank()) toast("Сначала введи промпт.")
             else {
                 prefs.edit().putString("loremotion_prompt", loreMotionPrompt).apply()
+                beginSiteTask("loremotion", loreMotionPrompt)
                 ensureLoreMotionPanel()
                 loreMotionPanel?.submitPrompt(loreMotionPrompt)
                 loreMotionLastStatus = "Промпт передан сайту"
