@@ -375,7 +375,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun ensureFlowPanel(prompt: String = flowPrompt) {
         if (flowPanel == null) {
-            flowPanel = FlowBrowserPanel(this, prompt, generatorListener)
+            flowPanel = SiteAdapterRegistry.create("google_flow", this, prompt, generatorListener) as FlowBrowserPanel
             workerHost.addView(flowPanel, FrameLayout.LayoutParams(-1, -1))
         }
         flowPanel?.onHostResume()
@@ -391,7 +391,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun ensureLoreMotionPanel() {
         if (loreMotionPanel == null) {
-            loreMotionPanel = LoreMotionBrowserPanel(this, generatorListener)
+            loreMotionPanel = SiteAdapterRegistry.create("loremotion", this, "", generatorListener) as LoreMotionBrowserPanel
             workerHost.addView(loreMotionPanel, FrameLayout.LayoutParams(-1, -1))
         }
         loreMotionPanel?.onHostResume()
@@ -399,7 +399,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun ensureZSkyPanel(prompt: String = zskyPrompt) {
         if (zskyPanel == null) {
-            zskyPanel = ZSkyBrowserPanel(this, "", generatorListener)
+            zskyPanel = SiteAdapterRegistry.create("zsky", this, "", generatorListener) as ZSkyBrowserPanel
             workerHost.addView(zskyPanel, FrameLayout.LayoutParams(-1, -1))
         } else if (prompt.isNotBlank()) zskyPanel?.submitPrompt(prompt)
         zskyPanel?.onHostResume()
