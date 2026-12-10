@@ -135,6 +135,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var workerHost: FrameLayout
     private var flowPanel: FlowBrowserPanel? = null
     private var zskyPanel: ZSkyBrowserPanel? = null
+    private var loreMotionPanel: LoreMotionBrowserPanel? = null
     private var visibleRoot: View? = null
     private var chatScrollY = 0
     private var chatScrollView: ScrollView? = null
@@ -179,6 +180,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (::tts.isInitialized) tts.shutdown()
         flowPanel?.dispose(); flowPanel = null
         zskyPanel?.dispose(); zskyPanel = null
+        loreMotionPanel?.dispose(); loreMotionPanel = null
         perchancePanel?.dispose(); perchancePanel = null
         worker.shutdownNow()
         super.onDestroy()
@@ -269,6 +271,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         if (activeTool == "flow") addFlowPanel(transcript)
         if (activeTool == "zsky") addZSkyPanel(transcript)
+        if (activeTool == "loremotion") addLoreMotionPanel(transcript)
         if (activeTool == "perchance") addPerchancePanel(transcript)
         if (activeTool == "pillow") addPillowPanel(transcript)
         if (activeTool == "video") addVideoStudioPanel(transcript)
@@ -381,6 +384,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             workerHost.addView(perchancePanel, FrameLayout.LayoutParams(-1, -1))
         } else if (prompt.isNotBlank()) perchancePanel?.submitPrompt(prompt)
         perchancePanel?.onHostResume()
+    }
+
+    private fun ensureLoreMotionPanel() {
+        if (loreMotionPanel == null) {
+            loreMotionPanel = LoreMotionBrowserPanel(this)
+            workerHost.addView(loreMotionPanel, FrameLayout.LayoutParams(-1, -1))
+        }
+        loreMotionPanel?.onHostResume()
     }
 
     private fun ensureZSkyPanel(prompt: String = zskyPrompt) {
@@ -668,6 +679,36 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         card.addView(chip("Свернуть инструмент") { zskyPanel?.hideForChat(); activeTool = ""; render() },
             LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(10) })
+        parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(13) })
+    }
+
+
+    private fun addLoreMotionPanel(parent: LinearLayout) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(13), dp(14), dp(13), dp(14))
+            background = round(Color.rgb(21, 22, 37), 20)
+        }
+        val title = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        title.addView(label("✧  LOREMOTION", 15, white, true), LinearLayout.LayoutParams(0, -2, 1f))
+        title.addView(label("ВСТРОЕННЫЙ САЙТ", 8, green, true))
+        card.addView(title)
+        card.addView(label("Открой прежний LoreMotion прямо здесь. Вход и работа сайта остаются в его собственной WebView-сессии.", 13, muted, false, 12))
+        card.addView(actionButton("Открыть LoreMotion внутри ASTRA", true, 46) {
+            ensureLoreMotionPanel()
+            loreMotionPanel?.showForLogin()
+        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+        card.addView(actionButton("← Вернуться в чат", false, 42) {
+            loreMotionPanel?.hideForChat()
+            activeTool = ""
+            render()
+        }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
+        card.addView(label("Сессия сайта сохраняется при возврате в чат. Пока подключён сам сайт и вход; автоматический перехват готового MP4 будет следующим этапом.", 11, muted, false, 9))
+        card.addView(chip("Свернуть инструмент") {
+            loreMotionPanel?.hideForChat()
+            activeTool = ""
+            render()
+        }, LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(8) })
         parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(13) })
     }
 
@@ -1908,6 +1949,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             currentTab = "chat"; activeTool = "flow"; flowSection = "prompt"; render()
         })
         page.addView(toolTile("ZSky", "Видео · встроенный вход · результаты") { currentTab = "chat"; activeTool = "zsky"; zskySection = "prompt"; render() })
+        page.addView(toolTile("LoreMotion", "Видео · прежний сайт · вход внутри чата") { currentTab = "chat"; activeTool = "loremotion"; render() })
         page.addView(toolTile("PixVerse", "Видео и анимация") { toast("Панель PixVerse добавим после подключения исполнителя.") })
         page.addView(toolTile("Perchance", "Генерация изображений") { currentTab = "chat"; activeTool = "perchance"; render() })
         page.addView(toolTile("Pillow Studio", "Изображения · размер · миниатюры") { currentTab = "chat"; activeTool = "pillow"; render() })
