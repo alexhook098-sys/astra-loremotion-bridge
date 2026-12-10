@@ -9,4 +9,6 @@ public interface GeneratorResultListener {
     void onPerchanceImageReady(Uri uri);
     default void onZSkyProgress(String message) { }
     default void onZSkyVideoReady(Uri uri) { }
+    default void onLoreMotionProgress(String message) { }
+    default void onLoreMotionVideoReady(Uri uri) { }
 }
