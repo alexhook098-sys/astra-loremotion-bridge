@@ -1167,6 +1167,8 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
 
     public void onHostPause() {
         lastLifecycleEvent = "onPause";
+        // Flush the account-specific cookie jar before ASTRA backgrounds or replaces the panel.
+        SiteWebViewFactory.flushSession(webView, siteProfile);
         if (webView != null) webView.onPause();
     }
     public void onHostResume() {
@@ -1177,6 +1179,8 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         lastLifecycleEvent = "onDestroy";
         main.removeCallbacks(diagPoll);
         main.removeCallbacks(generationObserver);
+        // Flush once more before destroying the WebView so the named profile survives process restart.
+        SiteWebViewFactory.flushSession(webView, siteProfile);
         if (flowWakeLock != null && flowWakeLock.isHeld()) flowWakeLock.release();
         flowWakeLock = null;
         if (webView != null) { webView.stopLoading(); webView.destroy(); webView = null; }
