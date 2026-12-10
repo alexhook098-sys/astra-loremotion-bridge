@@ -186,30 +186,36 @@ public final class LoreMotionBrowserPanel extends LinearLayout implements SiteAd
      * as a guarded fallback for sites that render anonymous native controls.
      * Text, email, password and file inputs are deliberately excluded.
      */
+    private static final String SETTINGS_SNAPSHOT_JS =
+            "(function(){try{"
+            + "const nq='select,input[type=range],input[type=number],input[type=radio],input[type=checkbox],input[type=color]';"
+            + "const cq='[role=radio],[role=checkbox],[role=switch],button[aria-pressed],[aria-checked],[data-selected=true]';"
+            + "const native=[...document.querySelectorAll(nq)].map((e,i)=>({i,t:e.tagName.toLowerCase(),type:(e.type||'').toLowerCase(),name:e.name||'',id:e.id||'',aria:e.getAttribute('aria-label')||'',value:e.value,checked:!!e.checked,selected:e.tagName==='SELECT'?[...e.selectedOptions].map(o=>o.value):[]}));"
+            + "const visible=e=>!!(e&&e.getClientRects&&e.getClientRects().length&&getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden');"
+            + "const custom=[...document.querySelectorAll(cq)].filter(visible).map((e,i)=>({i,tag:e.tagName.toLowerCase(),role:e.getAttribute('role')||'',id:e.id||'',aria:e.getAttribute('aria-label')||'',text:(e.innerText||e.textContent||'').replace(/\\s+/g,' ').trim().slice(0,100),pressed:e.getAttribute('aria-pressed'),checked:e.getAttribute('aria-checked'),selected:e.getAttribute('data-selected'),state:e.getAttribute('data-state')}));"
+            + "return JSON.stringify({version:3,url:location.origin+location.pathname,controls:native,custom:custom});"
+            + "}catch(e){return JSON.stringify({error:String(e)});}})()";
+
     private void saveSiteSettings() {
         if (webView == null || disposed) return;
-        final String script = "(function(){try{"
-            + "const q='select,input[type=range],input[type=number],input[type=radio],input[type=checkbox],input[type=color]';"
-            + "const a=[...document.querySelectorAll(q)];"
-            + "const out=a.map((e,i)=>({i,t:e.tagName.toLowerCase(),type:(e.type||'').toLowerCase(),"
-            + "name:e.name||'',id:e.id||'',aria:e.getAttribute('aria-label')||'',"
-            + "value:e.value,checked:!!e.checked,selected:e.tagName==='SELECT'?[...e.selectedOptions].map(o=>o.value):[]}));"
-            + "return JSON.stringify({version:2,url:location.origin+location.pathname,controls:out});"
-            + "}catch(e){return JSON.stringify({error:String(e)});}})()";
-        webView.evaluateJavascript(script, raw -> {
+        webView.evaluateJavascript(SETTINGS_SNAPSHOT_JS, raw -> {
             try {
                 Object decoded = new org.json.JSONTokener(raw == null ? "null" : raw).nextValue();
                 if (!(decoded instanceof String)) throw new IllegalStateException("No settings payload");
                 JSONObject payload = new JSONObject((String) decoded);
-                JSONArray values = payload.optJSONArray("controls");
-                if (values == null || values.length() == 0) {
+                JSONArray nativeValues = payload.optJSONArray("controls");
+                JSONArray customValues = payload.optJSONArray("custom");
+                int count = (nativeValues == null ? 0 : nativeValues.length())
+                        + (customValues == null ? 0 : customValues.length());
+                if (count == 0) {
                     Log.i("ASTRA-LOREMOTION", "settings_save_skipped no_supported_controls");
-                    if (status != null) status.setText("LoreMotion: стандартные настройки формы не найдены");
                     return;
                 }
-                settingsStore.save(payload.toString());
-                Log.i("ASTRA-LOREMOTION", "settings_saved version=2 controls=" + values.length());
-                if (status != null) status.setText("LoreMotion: настройки сохранены · " + values.length());
+                boolean saved = settingsStore.save(payload.toString());
+                Log.i("ASTRA-LOREMOTION", "settings_saved version=3 controls=" + count + " durable=" + saved);
+                if (status != null) status.setText(saved
+                        ? "LoreMotion: настройки сохранены · " + count
+                        : "LoreMotion: ошибка записи настроек");
             } catch (Exception e) {
                 Log.w("ASTRA-LOREMOTION", "settings_save_failed " + e.getClass().getSimpleName());
                 if (status != null) status.setText("LoreMotion: не удалось сохранить настройки");
@@ -226,49 +232,53 @@ public final class LoreMotionBrowserPanel extends LinearLayout implements SiteAd
         }
         final String quoted = JSONObject.quote(saved);
         final String script = "(function(){try{"
-            + "const data=JSON.parse(" + quoted + ");const saved=Array.isArray(data)?data:(data.controls||[]);"
-            + "const q='select,input[type=range],input[type=number],input[type=radio],input[type=checkbox],input[type=color]';"
-            + "const a=[...document.querySelectorAll(q)];let restored=0,missed=0;"
-            + "for(const s of saved){let e=null;"
-            + "if(s.id)e=document.getElementById(s.id);"
+            + "const data=JSON.parse(" + quoted + ");"
+            + "const nativeSaved=Array.isArray(data)?data:(data.controls||[]);"
+            + "const customSaved=data.custom||[];"
+            + "const nq='select,input[type=range],input[type=number],input[type=radio],input[type=checkbox],input[type=color]';"
+            + "const cq='[role=radio],[role=checkbox],[role=switch],button[aria-pressed],[aria-checked],[data-selected=true]';"
+            + "const a=[...document.querySelectorAll(nq)];let restored=0,missed=0,customRestored=0,customMissed=0;"
+            + "for(const s of nativeSaved){let e=null;if(s.id)e=document.getElementById(s.id);"
             + "if(!e&&s.name)e=a.find(x=>x.name===s.name&&((x.type||'').toLowerCase()===s.type));"
             + "if(!e&&s.aria)e=a.find(x=>(x.getAttribute('aria-label')||'')===s.aria);"
-            + "if(!e&&Number.isInteger(s.i)){const candidate=a[s.i];if(candidate&&candidate.tagName.toLowerCase()===s.t&&((candidate.type||'').toLowerCase()===s.type))e=candidate;}"
-            + "if(!e){missed++;continue;}"
-            + "if(e.type==='radio'){if(e.value===s.value)e.checked=!!s.checked;else if(s.checked)e.checked=false;}"
+            + "if(!e&&Number.isInteger(s.i)){const c=a[s.i];if(c&&c.tagName.toLowerCase()===s.t&&((c.type||'').toLowerCase()===s.type))e=c;}"
+            + "if(!e){missed++;continue;}if(e.type==='radio'){if(e.value===s.value)e.checked=!!s.checked;else if(s.checked)e.checked=false;}"
             + "else if(e.type==='checkbox')e.checked=!!s.checked;"
-            + "else if(e.tagName==='SELECT'&&Array.isArray(s.selected)&&s.selected.length){"
-            + "for(const o of e.options)o.selected=s.selected.includes(o.value);"
-            + "}else{const proto=e.tagName==='SELECT'?HTMLSelectElement.prototype:(e.type==='range'||e.type==='number'?HTMLInputElement.prototype:null);"
-            + "const d=proto&&Object.getOwnPropertyDescriptor(proto,'value');if(d&&d.set)d.set.call(e,s.value);else e.value=s.value;}"
+            + "else if(e.tagName==='SELECT'&&Array.isArray(s.selected)&&s.selected.length){for(const o of e.options)o.selected=s.selected.includes(o.value);}"
+            + "else{const p=e.tagName==='SELECT'?HTMLSelectElement.prototype:HTMLInputElement.prototype;const d=Object.getOwnPropertyDescriptor(p,'value');if(d&&d.set)d.set.call(e,s.value);else e.value=s.value;}"
             + "e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));restored++;}"
-            + "return JSON.stringify({restored:restored,missed:missed,total:saved.length});"
+            + "const c=[...document.querySelectorAll(cq)];"
+            + "for(const s of customSaved){let e=null;if(s.id)e=document.getElementById(s.id);"
+            + "if(!e&&s.role&&s.aria)e=c.find(x=>x.getAttribute('role')===s.role&&x.getAttribute('aria-label')===s.aria);"
+            + "if(!e&&s.role&&s.text){const matches=c.filter(x=>x.getAttribute('role')===s.role&&(x.innerText||x.textContent||'').replace(/\\s+/g,' ').trim().slice(0,100)===s.text);if(matches.length===1)e=matches[0];}"
+            + "if(!e){customMissed++;continue;}"
+            + "const wanted=s.pressed==='true'||s.checked==='true'||s.selected==='true'||s.state==='checked';"
+            + "const current=e.getAttribute('aria-pressed')==='true'||e.getAttribute('aria-checked')==='true'||e.getAttribute('data-selected')==='true'||e.getAttribute('data-state')==='checked';"
+            + "if(wanted!==current)e.click();customRestored++;}"
+            + "return JSON.stringify({restored:restored,missed:missed,customRestored:customRestored,customMissed:customMissed,total:nativeSaved.length+customSaved.length});"
             + "}catch(e){return JSON.stringify({error:String(e)});}})()";
         main.postDelayed(() -> {
             if (webView == null || disposed) return;
             webView.evaluateJavascript(script, result -> {
                 Log.i("ASTRA-LOREMOTION", "settings_restore_result=" + result);
                 if (status != null && result != null && result.contains("restored"))
-                    status.setText("LoreMotion: проверка восстановления настроек выполнена");
+                    status.setText("LoreMotion: настройки восстановлены");
             });
         }, 1100L);
     }
 
-
-
-    /**
-     * Save settings on every user change, not only when leaving the panel.
-     * This avoids losing the last selection if Android kills the app process.
-     */
+    /** Persist standard fields and explicitly stateful custom controls after user interaction. */
     private void installSettingsPersistence() {
         if (webView == null || disposed) return;
         final String script = "(function(){try{if(window.__astraLoreMotionSettingsHook)return 'settings-hook-active';"
-            + "window.__astraLoreMotionSettingsHook=true;const q='select,input[type=range],input[type=number],input[type=radio],input[type=checkbox],input[type=color]';"
-            + "let timer=0;function persist(){try{const controls=[...document.querySelectorAll(q)].map((e,i)=>({i,t:e.tagName.toLowerCase(),type:(e.type||'').toLowerCase(),name:e.name||'',id:e.id||'',aria:e.getAttribute('aria-label')||'',value:e.value,checked:!!e.checked,selected:e.tagName==='SELECT'?[...e.selectedOptions].map(o=>o.value):[]}));"
-            + "if(window.LoreMotionCapture&&controls.length)window.LoreMotionCapture.persistSettings(JSON.stringify({version:2,url:location.origin+location.pathname,controls:controls}));}catch(_){} }"
-            + "function changed(e){if(!e||!e.target||!e.target.matches||!e.target.matches(q))return;clearTimeout(timer);timer=setTimeout(persist,180);}"
-            + "document.addEventListener('change',changed,true);document.addEventListener('input',changed,true);return 'settings-hook-installed';"
-            + "}catch(e){return 'settings-hook-error:'+e.message;}})()";
+            + "window.__astraLoreMotionSettingsHook=true;let timer=0;"
+            + "function persist(){try{const q=" + JSONObject.quote(SETTINGS_SNAPSHOT_JS) + ";"
+            + "const payload=JSON.parse((0,eval)(q));"
+            + "if(window.LoreMotionCapture)window.LoreMotionCapture.persistSettings(JSON.stringify(payload));}catch(e){console.warn('ASTRA settings persist',e);}}"
+            + "function changed(e){const t=e&&e.target;if(!t)return;const q='select,input[type=range],input[type=number],input[type=radio],input[type=checkbox],input[type=color],[role=radio],[role=checkbox],[role=switch],button[aria-pressed],[aria-checked],[data-selected=true]';"
+            + "if(!t.closest||!t.closest(q))return;clearTimeout(timer);timer=setTimeout(persist,220);}"
+            + "document.addEventListener('change',changed,true);document.addEventListener('input',changed,true);document.addEventListener('click',changed,true);"
+            + "return 'settings-hook-installed-v3';}catch(e){return 'settings-hook-error:'+e.message;}})()";
         webView.evaluateJavascript(script, result ->
                 Log.i("ASTRA-LOREMOTION", "settings_persistence=" + result));
     }
