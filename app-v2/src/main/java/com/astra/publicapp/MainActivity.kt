@@ -927,7 +927,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val player = VideoView(this).apply {
                 isFocusable = false
                 isFocusableInTouchMode = false
-                descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
                 clearFocus()
             }
             videoStudioPlayer = player
