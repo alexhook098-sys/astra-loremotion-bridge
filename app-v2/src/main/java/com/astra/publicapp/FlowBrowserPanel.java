@@ -464,21 +464,26 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         String quoted = org.json.JSONObject.quote(prompt);
         if (clickGenerate) {
             return "(function(){try{"
-                + "const b=Array.from(document.querySelectorAll('button,[role=button]')).find(x=>x.getAttribute('aria-label')==='Начать генерацию');"
-                + "if(!b)return 'GENERATE_BUTTON_NOT_FOUND';"
-                + "if(b.disabled||b.getAttribute('aria-disabled')==='true')return 'GENERATE_BUTTON_DISABLED';"
-                + "const roots=[],seen=new Set();function collect(r){if(!r||seen.has(r))return;seen.add(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)collect(f.contentDocument);}catch(e){}});}catch(e){}}collect(document);window.__astraFlowBaselineTiles=roots.reduce((n,r)=>{try{return n+r.querySelectorAll('flow-grid-tile-container flow-video-tile,flow-video-tile').length;}catch(e){return n;}},0);"
-                + "b.click();return 'GENERATE_CLICKED';"
+                + "const roots=[],seen=new Set();"
+                + "function collect(r){if(!r||seen.has(r))return;seen.add(r);try{Array.from(r.querySelectorAll('*')).forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});Array.from(r.querySelectorAll('iframe')).forEach(f=>{try{if(f.contentDocument)collect(f.contentDocument);}catch(e){}});}catch(e){}}collect(document);"
+                + "const visible=e=>{try{const r=e.getBoundingClientRect(),s=e.ownerDocument.defaultView.getComputedStyle(e);return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden'&&Number(s.opacity||1)>0.01;}catch(x){return false;}};"
+                + "const fields=[];roots.forEach((r,ri)=>{try{Array.from(r.querySelectorAll('[role=textbox],[contenteditable=true],textarea,input')).filter(visible).forEach(e=>{const a=((e.getAttribute('aria-label')||'')+' '+(e.getAttribute('placeholder')||'')+' '+(e.getAttribute('data-placeholder')||'')).toLowerCase();if(e.tagName==='INPUT'&&!/prompt|create|describe|video|введите|созда|опиши|промпт/.test(a))return;const b=e.getBoundingClientRect();let score=(e.getAttribute('role')==='textbox'?30:0)+(e.isContentEditable?25:0)+(/prompt|create|describe|video|введите|созда|опиши|промпт/.test(a)?100:0)+(b.top>e.ownerDocument.defaultView.innerHeight*0.35?15:0);fields.push({e,root:r,score,rect:b});});}catch(x){}});"
+                + "fields.sort((a,b)=>b.score-a.score);const f=fields[0];if(!f)return 'PROMPT_FIELD_NOT_FOUND';"
+                + "const e=f.e,fr=f.rect;let buttons=[],ancestor=e;for(let depth=0;ancestor&&depth<14;depth++,ancestor=ancestor.parentElement){try{const found=Array.from(ancestor.querySelectorAll('button,[role=button]')).filter(visible);if(found.length){buttons=found;if(found.length>=2)break;}}catch(x){}}"
+                + "const usable=buttons.filter(b=>{const t=((b.innerText||b.textContent||'')+' '+(b.getAttribute('aria-label')||'')+' '+(b.getAttribute('title')||'')+' '+(b.getAttribute('data-tooltip')||'')).toLowerCase();const r=b.getBoundingClientRect();return !b.disabled&&b.getAttribute('aria-disabled')!=='true'&&r.width>=24&&r.height>=24&&r.top<fr.bottom+180&&r.bottom>fr.top-180&&!/attach|upload|image|photo|add media|добавить|прикреп|загрузить|изображен|фото|settings|настройк/.test(t);});"
+                + "if(!usable.length)return 'GENERATE_BUTTON_NOT_FOUND';"
+                + "usable.sort((a,b)=>{const label=x=>((x.getAttribute('aria-label')||'')+' '+(x.getAttribute('title')||'')+' '+(x.innerText||x.textContent||'')).toLowerCase();const semantic=x=>/generate|create|send|submit|создать|генер|отправ|начать/.test(label(x))?100000:0;const ar=a.getBoundingClientRect(),br=b.getBoundingClientRect();const as=semantic(a)+(ar.left>=fr.left?10000:0)+ar.left-Math.abs((ar.top+ar.bottom)/2-(fr.top+fr.bottom)/2)*30;const bs=semantic(b)+(br.left>=fr.left?10000:0)+br.left-Math.abs((br.top+br.bottom)/2-(fr.top+fr.bottom)/2)*30;return bs-as;});"
+                + "const b=usable[0];if(!b)return 'GENERATE_BUTTON_NOT_FOUND';"
+                + "window.__astraFlowBaselineTiles=roots.reduce((n,r)=>{try{return n+r.querySelectorAll('flow-grid-tile-container flow-video-tile,flow-video-tile').length;}catch(e){return n;}},0);"
+                + "b.scrollIntoView({block:'nearest',inline:'nearest'});b.click();return 'GENERATE_CLICKED';"
                 + "}catch(e){return 'ERROR:'+e.message;}})()";
         }
         return "(function(p){try{"
-            + "const e=Array.from(document.querySelectorAll('[role=textbox]')).find(x=>x.getAttribute('aria-label')==='Что вы хотите создать?')||document.querySelector('.ProseMirror[contenteditable=true]');"
-            + "if(!e)return 'PROMPT_FIELD_NOT_FOUND';"
-            + "e.focus();const setter=Object.getOwnPropertyDescriptor(HTMLElement.prototype,'innerText')?.set;"
-            + "if(setter)setter.call(e,p);else e.innerText=p;"
-            + "e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:p}));"
-            + "e.dispatchEvent(new Event('change',{bubbles:true}));"
-            + "return 'FIELD_SET';"
+            + "const roots=[],seen=new Set();function collect(r){if(!r||seen.has(r))return;seen.add(r);try{Array.from(r.querySelectorAll('*')).forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});Array.from(r.querySelectorAll('iframe')).forEach(f=>{try{if(f.contentDocument)collect(f.contentDocument);}catch(e){}});}catch(e){}}collect(document);"
+            + "const visible=e=>{try{const r=e.getBoundingClientRect(),s=e.ownerDocument.defaultView.getComputedStyle(e);return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden'&&Number(s.opacity||1)>0.01;}catch(x){return false;}};"
+            + "const fields=[];roots.forEach(r=>{try{Array.from(r.querySelectorAll('[role=textbox],[contenteditable=true],textarea,input')).filter(visible).forEach(e=>{const a=((e.getAttribute('aria-label')||'')+' '+(e.getAttribute('placeholder')||'')+' '+(e.getAttribute('data-placeholder')||'')).toLowerCase();if(e.tagName==='INPUT'&&!/prompt|create|describe|video|введите|созда|опиши|промпт/.test(a))return;const b=e.getBoundingClientRect();let score=(e.getAttribute('role')==='textbox'?30:0)+(e.isContentEditable?25:0)+(/prompt|create|describe|video|введите|созда|опиши|промпт/.test(a)?100:0)+(b.top>e.ownerDocument.defaultView.innerHeight*0.35?15:0);fields.push({e,score});});}catch(x){}});fields.sort((a,b)=>b.score-a.score);const e=fields.length?fields[0].e:null;if(!e)return 'PROMPT_FIELD_NOT_FOUND';"
+            + "e.focus();if(e.isContentEditable){e.textContent=p;}else{const setter=Object.getOwnPropertyDescriptor(e.ownerDocument.defaultView.HTMLTextAreaElement.prototype,'value')?.set||Object.getOwnPropertyDescriptor(e.ownerDocument.defaultView.HTMLInputElement.prototype,'value')?.set;if(setter)setter.call(e,p);else e.value=p;}"
+            + "e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:p}));e.dispatchEvent(new Event('change',{bubbles:true}));return 'FIELD_SET';"
             + "}catch(e){return 'ERROR:'+e.message;}})(" + quoted + ")";
     }
 
