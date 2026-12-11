@@ -15,6 +15,7 @@ public final class SiteAdapterRegistry {
     static {
         register("google_flow", (host, prompt, listener) -> new FlowBrowserPanel(host, prompt, listener));
         register("perchance", (host, prompt, listener) -> new PerchanceBrowserPanel(host, true, prompt, listener));
+        register("alice", (host, prompt, listener) -> new AliceBrowserPanel(host, prompt, listener));
     }
 
     private SiteAdapterRegistry() { }
