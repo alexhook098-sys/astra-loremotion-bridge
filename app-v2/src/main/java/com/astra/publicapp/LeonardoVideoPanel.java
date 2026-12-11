@@ -38,6 +38,7 @@ public final class LeonardoVideoPanel extends LinearLayout implements SiteAdapte
     private boolean promptSubmitted;
     private int baselineVideoCount = -1;
     private int attempts;
+    private final Set<Long> activeDownloads = new HashSet<>();
 
     private final Runnable observer = new Runnable() {
         @Override public void run() {
@@ -185,14 +186,51 @@ public final class LeonardoVideoPanel extends LinearLayout implements SiteAdapte
             request.setDescription("Загрузка видео в ASTRA");
             request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
             request.setDestinationInExternalPublicDir(Environment.DIRECTORY_MOVIES, "ASTRA/Leonardo/leonardo_" + System.currentTimeMillis() + ".mp4");
-            dm.enqueue(request);
+            long downloadId = dm.enqueue(request);
+            activeDownloads.add(downloadId);
             progress("Ссылка на новое видео передана системному загрузчику Android.");
             setStatus("Leonardo · загружаю MP4");
+            pollDownload(downloadId, 0);
         } catch (Exception e) {
             Log.e(TAG, "Could not enqueue Leonardo video download", e);
             progress("Не удалось начать загрузку: " + e.getMessage());
         }
     }
+    private void pollDownload(long downloadId, int attempt) {
+        if (attempt > 180 || !activeDownloads.contains(downloadId)) {
+            activeDownloads.remove(downloadId);
+            return;
+        }
+        DownloadManager dm = (DownloadManager) host.getSystemService(Context.DOWNLOAD_SERVICE);
+        if (dm == null) { activeDownloads.remove(downloadId); return; }
+        DownloadManager.Query query = new DownloadManager.Query().setFilterById(downloadId);
+        try (android.database.Cursor cursor = dm.query(query)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int statusIndex = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS);
+                int status = statusIndex >= 0 ? cursor.getInt(statusIndex) : -1;
+                if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                    Uri downloaded = dm.getUriForDownloadedFile(downloadId);
+                    activeDownloads.remove(downloadId);
+                    if (downloaded != null && listener != null) {
+                        progress("MP4 загружен; передаю результат в чат ASTRA.");
+                        listener.onLeonardoVideoReady(downloaded);
+                    } else progress("Загрузка завершилась, но Android не вернул URI файла.");
+                    return;
+                }
+                if (status == DownloadManager.STATUS_FAILED) {
+                    int reasonIndex = cursor.getColumnIndex(DownloadManager.COLUMN_REASON);
+                    int reason = reasonIndex >= 0 ? cursor.getInt(reasonIndex) : -1;
+                    activeDownloads.remove(downloadId);
+                    progress("Ошибка загрузки MP4 (код " + reason + ").");
+                    return;
+                }
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Download polling failed", e);
+        }
+        main.postDelayed(() -> pollDownload(downloadId, attempt + 1), 1000L);
+    }
+
     private void progress(String message) {
         if (listener != null) listener.onLeonardoProgress(message);
     }
