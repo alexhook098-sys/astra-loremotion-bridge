@@ -146,6 +146,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var scrollChatToBottom = true;
     private var chatScrollView: ScrollView? = null
     private var perchancePanel: PerchanceBrowserPanel? = null
+    private var appShell: FrameLayout? = null
+    private var contentRoot: View? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -214,13 +216,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         root.addView(buildNavigation(), LinearLayout.LayoutParams(-1, dp(68)))
         visibleRoot = root
-        val shell = FrameLayout(this)
-        (workerHost.parent as? android.view.ViewGroup)?.removeView(workerHost)
-        // Keep the transparent automation host BEHIND the visible UI.
-        // An alpha=0 WebView still receives touch events when placed on top.
-        shell.addView(workerHost, FrameLayout.LayoutParams(-1, -1))
+        // Keep one window content hierarchy for the lifetime of the Activity.
+        // Add the replacement UI before removing the previous root so there is
+        // no empty frame during chat/tool/tab refreshes.
+        val shell = appShell ?: FrameLayout(this).also { container ->
+            (workerHost.parent as? android.view.ViewGroup)?.removeView(workerHost)
+            // The transparent automation host stays behind the visible UI.
+            container.addView(workerHost, FrameLayout.LayoutParams(-1, -1))
+            appShell = container
+            setContentView(container)
+        }
+        val previousRoot = contentRoot
         shell.addView(root, FrameLayout.LayoutParams(-1, -1))
-        setContentView(shell)
+        contentRoot = root
+        previousRoot?.let { shell.removeView(it) }
     }
 
     private fun buildTopBar(): View {
@@ -319,7 +328,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             isEnabled = !busy
         }
         val plusButton = actionButton("+", false, 48) { showComposerActions(composerRow.getChildAt(0)) }.apply { textSize = 25f }
-        composerRow.addView(plusButton, LinearLayout.LayoutParams(dp(56), dp(56)).apply { leftMargin = dp(-3) })
+        // Keep the enlarged square fully inside its rounded composer container.
+        composerRow.addView(plusButton, LinearLayout.LayoutParams(dp(56), dp(56)))
         composerRow.addView(composer, LinearLayout.LayoutParams(0, -2, 1f).apply {
             leftMargin = dp(7); rightMargin = dp(5)
         })
