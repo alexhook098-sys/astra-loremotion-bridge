@@ -42,6 +42,8 @@ class GalleryActivity : ComponentActivity() {
         render()
     }
 
+    override fun onResume() { super.onResume(); if (::content.isInitialized) render() }
+
     private fun buildScreen(): View {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
