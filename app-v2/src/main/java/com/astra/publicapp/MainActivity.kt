@@ -49,6 +49,7 @@ import java.util.concurrent.Executors
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
 
+// Build trigger: updated chat auto-scroll and composer sizing.
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val ink = Color.rgb(9, 11, 19)
     private val surface = Color.rgb(19, 23, 36)
