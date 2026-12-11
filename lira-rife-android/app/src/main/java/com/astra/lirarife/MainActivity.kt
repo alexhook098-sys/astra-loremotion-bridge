@@ -35,6 +35,7 @@ class MainActivity : ComponentActivity() {
         window.statusBarColor = Color.rgb(9, 17, 24)
         window.navigationBarColor = Color.rgb(9, 17, 24)
         setContentView(screen())
+        status.text = NativeRife.backendInfo()
     }
 
     private fun screen(): View {
@@ -96,7 +97,7 @@ class MainActivity : ComponentActivity() {
         page.addView(settings)
 
         generate = Button(this).apply {
-            text = "СОЗДАТЬ ВИДЕО     →"; isAllCaps = false; textSize = 15f
+            text = "ТЕСТОВАЯ ГЕНЕРАЦИЯ     →"; isAllCaps = false; textSize = 15f
             typeface = Typeface.DEFAULT_BOLD; setTextColor(0xFF071A1D.toInt())
             background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
                 intArrayOf(0xFF7CFFE3.toInt(),0xFF35C9BD.toInt())).apply { cornerRadius = dp(17).toFloat() }
@@ -107,7 +108,7 @@ class MainActivity : ComponentActivity() {
             gravity=Gravity.CENTER; setPadding(dp(8),dp(13),dp(8),0)
         }
         page.addView(status)
-        page.addView(txt("LIRA RIFE 0.2  •  EXPERIMENTAL ENGINE",10f,0xFF66818A.toInt(),true).apply {
+        page.addView(txt("LIRA RIFE 0.2  •  JNI / VULKAN PORT IN PROGRESS",10f,0xFF66818A.toInt(),true).apply {
             gravity=Gravity.CENTER; setPadding(0,dp(22),0,0)
         })
         return scroll
@@ -178,8 +179,8 @@ class MainActivity : ComponentActivity() {
                 putExtra("com.termux.RUN_COMMAND_BACKGROUND",true)
             }
             startService(intent)
-            status.text="Передано тестовому движку. Видео появится в Download/LiraRife."
-            toast("Команда передана Termux-прототипу")
+            status.text="Тестовая генерация передана старому Termux-движку. Нативный RIFE пока проверяется отдельно."
+            toast("Запущен контрольный Termux-прототип")
         } catch(t:Throwable) { status.text="Ошибка: "+t.message; toast("Не удалось запустить обработку") }
     }
     private fun copyUri(uri:Uri,dest:File) {
