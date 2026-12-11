@@ -409,8 +409,7 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
                     + "while(roots.length){var root=roots.shift();if(!root||seen.has(root))continue;seen.add(root);"
                     + "var all=root.querySelectorAll('*');for(var i=0;i<all.length;i++){var e=all[i];if(e.shadowRoot)roots.push(e.shadowRoot);"
                     + "var label=(e.innerText||e.getAttribute('aria-label')||e.textContent||'').replace(/\\s+/g,' ').trim().toLowerCase();"
-                    // Only the second tap target changes from #252: Alice's visible «Фото» menu item.
-                    + "if(!(label==='фото'||label==='photo'))continue;var t=e,score=0;"
+                    + "if(!(/загрузить\\s+фото/.test(label)||/upload\\s+photo/.test(label)))continue;var t=e,score=0;"
                     + "for(var k=0;k<6&&t;k++,t=t.parentElement){var role=(t.getAttribute('role')||'').toLowerCase();"
                     + "var w=t.ownerDocument.defaultView,st=w?w.getComputedStyle(t):null;"
                     + "if(t.tagName==='BUTTON'||role==='button'||role==='menuitem'||t.hasAttribute('onclick')||t.hasAttribute('tabindex')||(st&&st.cursor==='pointer')){score=100-k;break;}}"
@@ -428,7 +427,7 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
                 } catch (Exception e) { Log.w(TAG, "Alice Photo target parse failed: " + raw, e); }
                 if (found == null || !found.optBoolean("ok", false)) {
                     Log.w(TAG, "Alice Photo DOM target not found; checking whether the photo is already attached: " + raw);
-                    progress("Пункт «Фото» Alice не найден. Проверяю состояние загрузки…");
+                    progress("Кнопка «Загрузить фото» Alice не найдена. Проверяю состояние загрузки…");
                     main.postDelayed(() -> continueIfPhotoAlreadyAttached(), 900L);
                     return;
                 }
@@ -443,7 +442,7 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
                 float y=(float)(found.optDouble("y")*height/vh);
                 x=Math.max(1f,Math.min(x,width-1f)); y=Math.max(1f,Math.min(y,height-1f));
                 Log.i(TAG,"Alice Photo target="+found+" view="+width+"x"+height+" touch="+x+","+y);
-                progress("Найден пункт «Фото». Нажимаю его…");
+                progress("Найдена кнопка «Загрузить фото». Нажимаю её…");
                 long downTime=SystemClock.uptimeMillis();
                 MotionEvent down=MotionEvent.obtain(downTime,downTime,MotionEvent.ACTION_DOWN,x,y,0);
                 down.setSource(InputDevice.SOURCE_TOUCHSCREEN);
@@ -456,12 +455,69 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
                     up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
                     boolean upHandled;
                     try { upHandled=webView.dispatchTouchEvent(up); } finally { up.recycle(); }
-                    Log.i(TAG,"Alice Photo touch sent: down="+downHandled+" up="+upHandled);
-                    progress("Нажатие «Фото» отправлено. Жду запрос файла Alice…");
-                    // The single task watchdog handles a missing native chooser callback.
+                    Log.i(TAG,"Alice Upload Photo touch sent: down="+downHandled+" up="+upHandled);
+                    progress("Первый клик «Загрузить фото» выполнен. Ищу пункт «Фото» в открывшемся меню…");
+                    main.postDelayed(() -> clickAlicePhotoMenuItem(), 350L);
                 },75L);
             });
         },180L);
+    }
+
+    /**
+     * Second step only: after the existing #252 "Загрузить фото" tap opens
+     * Alice's Camera / Photo / Files sheet, tap the exact "Фото" menu item.
+     */
+    private void clickAlicePhotoMenuItem() {
+        if (destroyed || webView == null || !automationUploadStarted) return;
+        final int[] attempts = {0};
+        final Runnable[] poll = new Runnable[1];
+        poll[0] = () -> {
+            if (destroyed || webView == null || !automationUploadStarted) return;
+            if (++attempts[0] > 20) {
+                Log.w(TAG, "Alice Photo menu item did not appear after Upload Photo tap");
+                progress("Меню Alice открылось, но пункт «Фото» не найден. Остальной сценарий не меняю.");
+                return;
+            }
+            String js = "(function(){var roots=[document],seen=new Set(),hits=[];"
+                    + "while(roots.length){var root=roots.shift();if(!root||seen.has(root))continue;seen.add(root);"
+                    + "var all=root.querySelectorAll('*');for(var i=0;i<all.length;i++){var e=all[i];if(e.shadowRoot)roots.push(e.shadowRoot);"
+                    + "var label=(e.innerText||e.getAttribute('aria-label')||e.textContent||'').replace(/\\s+/g,' ').trim().toLowerCase();"
+                    + "if(label!=='фото'&&label!=='photo')continue;var t=e,score=0;"
+                    + "for(var k=0;k<6&&t;k++,t=t.parentElement){var role=(t.getAttribute('role')||'').toLowerCase();"
+                    + "var w=t.ownerDocument.defaultView,st=w?w.getComputedStyle(t):null;"
+                    + "if(t.tagName==='BUTTON'||role==='button'||role==='menuitem'||t.hasAttribute('onclick')||t.hasAttribute('tabindex')||(st&&st.cursor==='pointer')){score=100-k;break;}}"
+                    + "t=t||e;var r=t.getBoundingClientRect();if(r.width<=0||r.height<=0||r.bottom<=0||r.right<=0||r.top>=innerHeight||r.left>=innerWidth)continue;"
+                    + "hits.push({score:score,area:r.width*r.height,x:r.left+r.width/2,y:r.top+r.height/2,tag:t.tagName,role:t.getAttribute('role'),text:(t.innerText||t.textContent||'').trim().slice(0,80)});}}"
+                    + "if(!hits.length)return JSON.stringify({ok:false});hits.sort((a,b)=>b.score-a.score||a.area-b.area);var h=hits[0];"
+                    + "return JSON.stringify({ok:true,x:h.x,y:h.y,vw:innerWidth,vh:innerHeight,text:h.text,hits:hits.length});})()";
+            webView.evaluateJavascript(js, raw -> {
+                JSONObject found=null;
+                try {
+                    Object parsed=new org.json.JSONTokener(raw).nextValue();
+                    found=parsed instanceof String?new JSONObject((String)parsed):parsed instanceof JSONObject?(JSONObject)parsed:null;
+                } catch(Exception e){Log.w(TAG,"Alice Photo menu target parse failed: "+raw,e);}
+                if(found==null||!found.optBoolean("ok",false)){main.postDelayed(poll[0],250L);return;}
+                int width=webView.getWidth(),height=webView.getHeight();
+                double vw=found.optDouble("vw",0),vh=found.optDouble("vh",0);
+                if(width<=0||height<=0||vw<=0||vh<=0){Log.w(TAG,"Invalid Alice Photo menu geometry: "+found);return;}
+                final float x=Math.max(1f,Math.min((float)(found.optDouble("x")*width/vw),width-1f));
+                final float y=Math.max(1f,Math.min((float)(found.optDouble("y")*height/vh),height-1f));
+                final int count=found.optInt("hits");
+                long downTime=SystemClock.uptimeMillis();
+                MotionEvent down=MotionEvent.obtain(downTime,downTime,MotionEvent.ACTION_DOWN,x,y,0);
+                down.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+                try{webView.dispatchTouchEvent(down);}finally{down.recycle();}
+                main.postDelayed(()->{
+                    if(destroyed||webView==null||!automationUploadStarted)return;
+                    MotionEvent up=MotionEvent.obtain(downTime,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,x,y,0);
+                    up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+                    try{webView.dispatchTouchEvent(up);}finally{up.recycle();}
+                    Log.i(TAG,"Alice Photo menu item tapped with native touchscreen coordinates x="+x+" y="+y+" candidates="+count);
+                    progress("Второй клик «Фото» выполнен. Жду запрос изображения Alice…");
+                },75L);
+            });
+        };
+        main.postDelayed(poll[0],250L);
     }
 
     /**
