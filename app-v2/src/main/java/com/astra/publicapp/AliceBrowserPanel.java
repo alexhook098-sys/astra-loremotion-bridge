@@ -427,7 +427,7 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
                 } catch (Exception e) { Log.w(TAG, "Alice Photo target parse failed: " + raw, e); }
                 if (found == null || !found.optBoolean("ok", false)) {
                     Log.w(TAG, "Alice Photo DOM target not found; checking whether the photo is already attached: " + raw);
-                    progress("Пункт меню Alice не найден. Проверяю, не прикрепилось ли фото уже…");
+                    progress("Кнопка «Загрузить фото» Alice не найдена. Проверяю, не прикрепилось ли фото уже…");
                     main.postDelayed(() -> continueIfPhotoAlreadyAttached(), 900L);
                     return;
                 }
@@ -442,7 +442,7 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
                 float y=(float)(found.optDouble("y")*height/vh);
                 x=Math.max(1f,Math.min(x,width-1f)); y=Math.max(1f,Math.min(y,height-1f));
                 Log.i(TAG,"Alice Photo target="+found+" view="+width+"x"+height+" touch="+x+","+y);
-                progress("Найден пункт «Фото». Отправляю касание Android в WebView…");
+                progress("Найдена кнопка «Загрузить фото». Нажимаю её, чтобы передать выбранный файл штатному загрузчику Alice…");
                 long downTime=SystemClock.uptimeMillis();
                 MotionEvent down=MotionEvent.obtain(downTime,downTime,MotionEvent.ACTION_DOWN,x,y,0);
                 down.setSource(InputDevice.SOURCE_TOUCHSCREEN);
@@ -738,7 +738,7 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
 
             // Case 2: Alice displayed its own Camera / Photo / Files sheet first.
             // Click its Photo item, then let WebChromeClient receive the real file request.
-            progress("Фото выбрано. Нажимаю пункт «Фото» в меню Alice…");
+            progress("Фото выбрано. Открываю штатную загрузку Alice…");
             clickPhotoMenuOption();
         });
     }
@@ -839,7 +839,7 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
                 if (result != null) {
                     if (menuPicker) {
                         queuedAutomationImage = result;
-                        progress("Фото выбрано. Продолжаю штатную последовательность меню Alice…");
+                        progress("Фото выбрано. Открываю штатную загрузку Alice…");
                         clickPhotoMenuOption();
                     } else if (callback != null) {
                         callback.onReceiveValue(new Uri[]{result});
