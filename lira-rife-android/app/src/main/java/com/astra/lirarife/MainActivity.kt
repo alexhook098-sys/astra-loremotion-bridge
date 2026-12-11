@@ -64,6 +64,13 @@ class MainActivity : ComponentActivity() {
             background = round(0xFF183A3F.toInt(), 30); setPadding(dp(12),dp(8),dp(12),dp(8))
         })
         page.addView(header)
+        val galleryButton = Button(this).apply {
+            text = "ОТКРЫТЬ ГАЛЕРЕЮ  →"; isAllCaps = false; textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD; setTextColor(MINT)
+            background = round(0xFF1D4146.toInt(), 14)
+            setOnClickListener { startActivity(Intent(this@MainActivity, GalleryActivity::class.java)) }
+        }
+        page.addView(galleryButton, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(16) })
 
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
