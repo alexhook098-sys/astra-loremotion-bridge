@@ -273,6 +273,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } else if (role == "assistant") addAssistantBubble(content)
         }
         if (activeTool == "flow") addFlowPanel(transcript)
+        // Flow-only V2: ZSky and LoreMotion panels are intentionally not exposed.
         if (activeTool == "perchance") addPerchancePanel(transcript)
         if (activeTool == "pillow") addPillowPanel(transcript)
         if (activeTool == "video") addVideoStudioPanel(transcript)
