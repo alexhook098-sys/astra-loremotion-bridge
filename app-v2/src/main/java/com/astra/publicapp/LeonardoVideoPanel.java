@@ -34,6 +34,8 @@ public final class LeonardoVideoPanel extends LinearLayout implements SiteAdapte
     private WebView webView;
     private TextView status;
     private String pendingPrompt;
+    private String submittedPrompt = "";
+    private boolean resultCardOpened;
     private boolean pageLoaded;
     private boolean promptSubmitted;
     private int baselineVideoCount = -1;
@@ -47,16 +49,23 @@ public final class LeonardoVideoPanel extends LinearLayout implements SiteAdapte
                 if (value == null) return;
                 try {
                     org.json.JSONObject data = new org.json.JSONObject(value);
-                    int count = data.optInt("videoCount");
-                    if (baselineVideoCount < 0) baselineVideoCount = count;
-                    if (count > baselineVideoCount) {
-                        String url = data.optString("newVideoUrl", "");
-                        setStatus("Leonardo · найдено новое видео");
-                        if (url.startsWith("https://") && seenVideoUrls.add(url)) {
-                            enqueueDownload(url);
-                        } else if (url.startsWith("blob:")) {
-                            setStatus("Leonardo · видео готово; сайт отдаёт blob-ссылку, исследую способ сохранения");
-                            progress("Новое видео обнаружено; формат blob требует отдельного перехвата загрузки.");
+                    String url = data.optString("videoUrl", "");
+                    boolean cardFound = data.optBoolean("matchingCard", false);
+                    if (cardFound && !resultCardOpened) {
+                        resultCardOpened = true;
+                        setStatus("Leonardo · найдена карточка генерации, открываю результат");
+                        webView.evaluateJavascript(openResultCardScript(), opened -> {
+                            Log.i(TAG, "Open matching result card: " + opened);
+                            main.postDelayed(observer, 1800L);
+                        });
+                        return;
+                    }
+                    if (!url.isEmpty() && seenVideoUrls.add(url)) {
+                        setStatus("Leonardo · найден видеорезультат");
+                        if (url.startsWith("https://") || url.startsWith("http://")) enqueueDownload(url);
+                        else if (url.startsWith("blob:")) {
+                            setStatus("Leonardo · видео открыто, получен blob URL");
+                            progress("Карточка найдена и видео открыто. Нужен отдельный перехват blob-файла.");
                         }
                     }
                 } catch (Exception e) {
@@ -121,6 +130,8 @@ public final class LeonardoVideoPanel extends LinearLayout implements SiteAdapte
         if (prompt == null || prompt.trim().isEmpty()) return;
         pendingPrompt = prompt.trim();
         promptSubmitted = false;
+        resultCardOpened = false;
+        submittedPrompt = pendingPrompt;
         attempts = 0;
         baselineVideoCount = -1;
         if (pageLoaded) main.postDelayed(this::attemptPrompt, 250L);
@@ -135,6 +146,7 @@ public final class LeonardoVideoPanel extends LinearLayout implements SiteAdapte
                     Log.i(TAG, "Generate action: " + clicked);
                     if (clicked != null && clicked.contains("CLICKED")) {
                         promptSubmitted = true;
+                        submittedPrompt = pendingPrompt;
                         pendingPrompt = "";
                         progress("Промпт отправлен. Ожидаю новую карточку видео.");
                         setStatus("Leonardo · генерация запущена · жду новое видео");
@@ -149,7 +161,7 @@ public final class LeonardoVideoPanel extends LinearLayout implements SiteAdapte
         if (webView == null || promptSubmitted) return;
         webView.evaluateJavascript(generateScript(), result -> {
             if (result != null && result.contains("CLICKED")) {
-                promptSubmitted = true; pendingPrompt = "";
+                promptSubmitted = true; submittedPrompt = pendingPrompt; pendingPrompt = "";
                 progress("Промпт отправлен. Ожидаю новую карточку видео.");
             } else main.postDelayed(this::attemptPrompt, 1800L);
         });
@@ -171,9 +183,21 @@ public final class LeonardoVideoPanel extends LinearLayout implements SiteAdapte
             + "}catch(x){return 'CLICK_ERROR:'+x.message;}})();";
     }
     private String scanScript() {
-        return "(function(){try{const vs=Array.from(document.querySelectorAll('video')).filter(v=>{const r=v.getBoundingClientRect();return r.width>0&&r.height>0;});"
-            + "const srcs=vs.map(v=>v.currentSrc||v.src||'').filter(Boolean);return JSON.stringify({videoCount:vs.length,newVideoUrl:srcs.length?srcs[srcs.length-1]:''});"
-            + "}catch(e){return JSON.stringify({videoCount:0,error:String(e)});}})();";
+        return "(function(p){try{const norm=s=>(s||'').replace(/\\s+/g,' ').trim().toLowerCase();const key=norm(p).slice(0,Math.min(48,norm(p).length));"
+            + "const nodes=Array.from(document.querySelectorAll('div,article,section,button,[role=button]'));"
+            + "const matches=nodes.filter(e=>{const t=norm(e.innerText||e.textContent);return key.length>8&&t.includes(key)&&e.querySelector('img,video,canvas');});"
+            + "matches.sort((a,b)=>(a.innerText||'').length-(b.innerText||'').length);const card=matches[0]||null;"
+            + "const vs=Array.from(document.querySelectorAll('video'));const v=vs.length?vs[vs.length-1]:null;"
+            + "const url=v?(v.currentSrc||v.src||((v.querySelector('source')||{}).src)||''):'';"
+            + "return JSON.stringify({matchingCard:!!card,videoUrl:url,videoCount:vs.length});"
+            + "}catch(e){return JSON.stringify({matchingCard:false,videoUrl:'',error:String(e)});}})(" + org.json.JSONObject.quote(submittedPrompt) + ");";
+    }
+    private String openResultCardScript() {
+        return "(function(p){try{const n=s=>(s||'').replace(/\\s+/g,' ').trim().toLowerCase();const k=n(p).slice(0,Math.min(48,n(p).length));"
+            + "const a=Array.from(document.querySelectorAll('div,article,section,button,[role=button]')).filter(e=>{const t=n(e.innerText||e.textContent);return k.length>8&&t.includes(k)&&e.querySelector('img,video,canvas');});"
+            + "a.sort((x,y)=>(x.innerText||'').length-(y.innerText||'').length);const c=a[0];if(!c)return 'CARD_NOT_FOUND';"
+            + "const target=c.querySelector('img')||c;target.click();return 'CARD_CLICKED';"
+            + "}catch(e){return 'OPEN_ERROR:'+e.message;}})(" + org.json.JSONObject.quote(submittedPrompt) + ");";
     }
     private void enqueueDownload(String url) {
         try {
