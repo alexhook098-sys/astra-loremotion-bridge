@@ -76,8 +76,8 @@ class GalleryActivity : ComponentActivity() {
         }, LinearLayout.LayoutParams(0, dp(44), 1f))
         root.addView(tabs, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        actions.addView(button("Удалить выбранное", 0xFF4B2930.toInt(), 0xFFFFA8AE).apply { setOnClickListener { confirmDeleteSelected() } }, LinearLayout.LayoutParams(0, dp(42), 1f))
-        actions.addView(button("Очистить галерею", 0xFF4B2930.toInt(), 0xFFFFA8AE).apply { setOnClickListener { confirmClearAll() } }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(8) })
+        actions.addView(button("Удалить выбранное", 0xFF4B2930.toInt(), 0xFFFFA8AE.toInt()).apply { setOnClickListener { confirmDeleteSelected() } }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        actions.addView(button("Очистить галерею", 0xFF4B2930.toInt(), 0xFFFFA8AE.toInt()).apply { setOnClickListener { confirmClearAll() } }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(8) })
         root.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         count = label("", 12f, MUTED, false).apply { setPadding(dp(4), dp(17), 0, dp(9)) }
         root.addView(count)
