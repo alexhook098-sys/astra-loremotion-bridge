@@ -44,6 +44,8 @@ public final class LeonardoVideoPanel extends LinearLayout implements SiteAdapte
     private boolean pageLoaded;
     private boolean promptSubmitted;
     private int baselineVideoCount = -1;
+    private String generationPageUrl = "";
+    private String generationId = "";
     private int attempts;
     private final Set<Long> activeDownloads = new HashSet<>();
 
@@ -54,24 +56,18 @@ public final class LeonardoVideoPanel extends LinearLayout implements SiteAdapte
                 if (value == null) return;
                 try {
                     org.json.JSONObject data = new org.json.JSONObject(value);
-                    String url = data.optString("videoUrl", "");
-                    boolean cardFound = data.optBoolean("matchingCard", false);
-                    if (cardFound && !resultCardOpened) {
-                        setStatus("Leonardo · найдена карточка генерации, открываю результат");
-                        webView.evaluateJavascript(openResultCardScript(), opened -> {
-                            Log.i(TAG, "Open matching result card: " + opened);
-                            boolean clicked = opened != null && opened.contains("CARD_CLICKED");
-                            if (clicked) {
-                                resultCardOpened = true;
-                                setStatus("Leonardo · карточка открыта, ищу видеоплеер");
-                            } else {
-                                resultCardOpened = false;
-                                Log.w(TAG, "Leonardo result card click did not succeed; will retry");
-                            }
-                            main.postDelayed(observer, clicked ? 1800L : 2200L);
-                        });
+                    String resultUrl = data.optString("resultUrl", "");
+                    String foundId = data.optString("generationId", "");
+                    if (!resultCardOpened && !resultUrl.isEmpty() && !foundId.isEmpty()) {
+                        generationPageUrl = resultUrl;
+                        generationId = foundId;
+                        resultCardOpened = true;
+                        setStatus("Leonardo · найден результат " + foundId.substring(0, 8) + "… открываю его");
+                        Log.i(TAG, "Matched Leonardo generation page: " + resultUrl);
+                        webView.loadUrl(resultUrl);
                         return;
                     }
+                    String url = data.optString("videoUrl", "");
                     if (!url.isEmpty() && seenVideoUrls.add(url)) {
                         setStatus("Leonardo · найден видеорезультат");
                         if (url.startsWith("https://") || url.startsWith("http://")) enqueueDownload(url);
@@ -118,6 +114,13 @@ public final class LeonardoVideoPanel extends LinearLayout implements SiteAdapte
                 pageLoaded = true;
                 setStatus("Leonardo · страница готова · войди в аккаунт, если требуется");
                 baselineVideoCount = -1;
+                if (url != null && url.matches("https://app\\.leonardo\\.ai/generation/video/.*-[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}.*")) {
+                    resultCardOpened = true;
+                    generationPageUrl = url;
+                    java.util.regex.Matcher gm = java.util.regex.Pattern.compile("([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})").matcher(url);
+                    if (gm.find()) generationId = gm.group(1);
+                    setStatus("Leonardo · открыта генерация " + (generationId.isEmpty() ? "" : generationId.substring(0, Math.min(8, generationId.length()))));
+                }
                 main.removeCallbacks(observer);
                 main.post(observer);
                 if (!pendingPrompt.isEmpty() && !promptSubmitted) main.postDelayed(LeonardoVideoPanel.this::attemptPrompt, 900L);
@@ -155,29 +158,37 @@ public final class LeonardoVideoPanel extends LinearLayout implements SiteAdapte
             String result = value == null ? "" : value;
             Log.i(TAG, "Prompt injection: " + result);
             if (result.contains("FIELD_SET")) {
-                main.postDelayed(() -> webView.evaluateJavascript(generateScript(), clicked -> {
-                    Log.i(TAG, "Generate action: " + clicked);
-                    if (clicked != null && clicked.contains("CLICKED")) {
-                        promptSubmitted = true;
-                        submittedPrompt = pendingPrompt;
-                        pendingPrompt = "";
-                        progress("Промпт отправлен. Ожидаю новую карточку видео.");
-                        setStatus("Leonardo · генерация запущена · жду новое видео");
-                    } else {
-                        main.postDelayed(this::attemptGenerateOnly, 1200L);
-                    }
+                main.postDelayed(() -> webView.evaluateJavascript(captureBaselineScript(), baseline -> {
+                    Log.i(TAG, "Leonardo baseline captured: " + baseline);
+                    webView.evaluateJavascript(generateScript(), clicked -> {
+                        Log.i(TAG, "Generate action: " + clicked);
+                        if (clicked != null && clicked.contains("CLICKED")) {
+                            promptSubmitted = true;
+                            submittedPrompt = pendingPrompt;
+                            pendingPrompt = "";
+                            progress("Промпт отправлен. Ищу ссылку и UUID новой генерации.");
+                            setStatus("Leonardo · генерация запущена · ищу UUID результата");
+                        } else {
+                            main.postDelayed(this::attemptGenerateOnly, 1200L);
+                        }
+                    });
                 }), 700L);
             } else main.postDelayed(this::attemptPrompt, 1200L);
         });
     }
     private void attemptGenerateOnly() {
         if (webView == null || promptSubmitted) return;
-        webView.evaluateJavascript(generateScript(), result -> {
+        webView.evaluateJavascript(captureBaselineScript(), baseline -> webView.evaluateJavascript(generateScript(), result -> {
             if (result != null && result.contains("CLICKED")) {
                 promptSubmitted = true; submittedPrompt = pendingPrompt; pendingPrompt = "";
-                progress("Промпт отправлен. Ожидаю новую карточку видео.");
+                progress("Промпт отправлен. Ищу UUID новой генерации.");
             } else main.postDelayed(this::attemptPrompt, 1800L);
-        });
+        }));
+    }
+    private String captureBaselineScript() {
+        return "(function(){try{const re=/\\/generation\\/video\\/.*-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;"
+            + "window.__astraLeonardoBaseline=new Set(Array.from(document.querySelectorAll('a[href]')).map(a=>new URL(a.href,location.href).pathname).filter(p=>re.test(p)));"
+            + "return 'BASELINE_'+window.__astraLeonardoBaseline.size;}catch(e){return 'BASELINE_ERROR';}})();";
     }
     private String buildPromptScript(String prompt) {
         return "(function(p){try{const es=Array.from(document.querySelectorAll('textarea,input:not([type=hidden]),[contenteditable=true],[role=textbox]'));"
@@ -196,22 +207,22 @@ public final class LeonardoVideoPanel extends LinearLayout implements SiteAdapte
             + "}catch(x){return 'CLICK_ERROR:'+x.message;}})();";
     }
     private String scanScript() {
-        return "(function(p,opened){try{const norm=s=>(s||'').replace(/\\s+/g,' ').trim().toLowerCase();const key=norm(p).slice(0,Math.min(22,norm(p).length));"
-            + "const visible=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>120&&r.height>80&&s.display!=='none'&&s.visibility!=='hidden'&&s.opacity!=='0';};"
-            + "const imgs=Array.from(document.querySelectorAll('img')).filter(visible);"
-            + "const nodes=Array.from(document.querySelectorAll('div,article,section,button,[role=button]'));"
-            + "const matches=nodes.filter(e=>{const t=norm(e.innerText||e.textContent);return key.length>8&&t.includes(key)&&e.querySelector('img,video,canvas');});"
-            + "matches.sort((a,b)=>(a.innerText||'').length-(b.innerText||'').length);"
-            + "const promptCard=matches[0]||null;const fallback=imgs.length?imgs[imgs.length-1]:null;"
-            + "if(!opened)return JSON.stringify({matchingCard:!!(promptCard||fallback),matchType:promptCard?'prompt':'latest-image',imageCount:imgs.length,videoUrl:''});"
-            + "const vs=Array.from(document.querySelectorAll('video')).filter(visible);"
-            + "vs.sort((a,b)=>{const ar=a.getBoundingClientRect(),br=b.getBoundingClientRect();return (br.width*br.height)-(ar.width*ar.height);});"
+        return "(function(p,opened){try{const norm=s=>(s||'').replace(/\\s+/g,' ').trim().toLowerCase();"
+            + "const key=norm(p).slice(0,Math.min(22,norm(p).length));const re=/\\/generation\\/video\\/.*-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i;"
+            + "if(!opened){const links=Array.from(document.querySelectorAll('a[href]')).map(a=>({url:new URL(a.href,location.href).href,path:new URL(a.href,location.href).pathname,text:norm(a.innerText||a.textContent)})).filter(x=>re.test(x.path)&&x.url.startsWith('https://app.leonardo.ai/'));"
+            + "const baseline=window.__astraLeonardoBaseline||new Set();const fresh=links.filter(x=>{const m=x.path.match(re);return m&&!baseline.has(x.path);});"
+            + "const ranked=fresh.map(x=>{const words=key.split(/[^a-z0-9]+/).filter(w=>w.length>3);const hay=norm(x.path+' '+x.text);const hits=words.filter(w=>hay.includes(w)).length;return {...x,hits,score:words.length?hits/words.length:0};}).sort((a,b)=>b.score-a.score);"
+            + "let chosen=null;if(ranked.length===1)chosen=ranked[0];else if(ranked.length>1&&ranked[0].score>=0.35&&ranked[0].score>ranked[1].score)chosen=ranked[0];"
+            + "if(chosen){const m=chosen.path.match(re);return JSON.stringify({resultUrl:chosen.url,generationId:m?m[1]:'',candidateCount:fresh.length,matchScore:chosen.score});}"
+            + "return JSON.stringify({resultUrl:'',generationId:'',candidateCount:fresh.length});}"
+            + "const vs=Array.from(document.querySelectorAll('video')).filter(v=>{const r=v.getBoundingClientRect(),s=getComputedStyle(v);return r.width>100&&r.height>100&&s.display!=='none'&&s.visibility!=='hidden';});"
+            + "vs.sort((a,b)=>{const ar=a.getBoundingClientRect(),br=b.getBoundingClientRect();return br.width*br.height-ar.width*ar.height;});"
             + "const v=vs[0]||null;const url=v?(v.currentSrc||v.src||((v.querySelector('source')||{}).src)||''):'';"
             + "if(v&&url&&!window.__astraLeonardoBlobCapture){window.__astraLeonardoBlobCapture=true;const sendBlob=b=>{if(!b||b.size<1024)throw new Error('empty video blob');const fr=new FileReader();fr.onload=()=>{const x=String(fr.result||'').split(',')[1]||'';if(x)window.ASTRALeonardoBridge.saveVideo(x);};fr.readAsDataURL(b);};"
             + "if(url.startsWith('blob:'))fetch(url).then(r=>r.blob()).then(sendBlob).catch(e=>{window.__astraLeonardoBlobCapture=false;console.error('ASTRA blob capture',e);});"
             + "else if(/^https?:/.test(url))fetch(url,{credentials:'include'}).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.blob();}).then(sendBlob).catch(e=>{window.__astraLeonardoBlobCapture=false;console.error('ASTRA video fetch',e);});}"
-            + "return JSON.stringify({matchingCard:!!(promptCard||fallback),videoUrl:url,videoCount:vs.length,imageCount:imgs.length,ready:v?v.readyState:0,duration:v?v.duration:0});"
-            + "}catch(e){return JSON.stringify({matchingCard:false,videoUrl:'',error:String(e)});}})(" + org.json.JSONObject.quote(submittedPrompt) + "," + (resultCardOpened ? "true" : "false") + ");";
+            + "return JSON.stringify({videoUrl:url,videoCount:vs.length,ready:v?v.readyState:0,duration:v?v.duration:0,generationId:location.pathname.match(re)?location.pathname.match(re)[1]:''});"
+            + "}catch(e){return JSON.stringify({resultUrl:'',generationId:'',videoUrl:'',error:String(e)});}})(" + org.json.JSONObject.quote(submittedPrompt) + "," + (resultCardOpened ? "true" : "false") + ");";
     }
     private String openResultCardScript() {
         return "(function(p){try{const n=s=>(s||'').replace(/\\s+/g,' ').trim().toLowerCase();const k=n(p).slice(0,Math.min(22,n(p).length));"
