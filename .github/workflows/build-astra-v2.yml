@@ -76,3 +76,5 @@ jobs:
           name: astra-v2-public-debug
           path: app-v2/build/outputs/apk/debug/app-v2-debug.apk
           if-no-files-found: error
+
+# Build trigger enabled from the default branch for this feature branch.
