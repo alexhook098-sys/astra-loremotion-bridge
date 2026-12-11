@@ -473,7 +473,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
                 prefs.edit().remove("flow_inflight_prompt").apply()
                 flowInFlightPrompt = ""
-                if (currentTab == "chat" || currentTab == "gallery") render()
+                if (currentTab == "chat" || currentTab == "gallery") {
+                    if (currentTab == "chat") scrollChatToBottom = true
+                    render()
+                }
             }
         }
         override fun onZSkyProgress(message: String) {
@@ -493,7 +496,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     saveHistory()
                     toast("ZSky: видео сохранено и добавлено в чат")
                 }
-                if (currentTab == "chat" || currentTab == "gallery") render()
+                if (currentTab == "chat" || currentTab == "gallery") {
+                    if (currentTab == "chat") scrollChatToBottom = true
+                    render()
+                }
             }
         }
         override fun onLoreMotionProgress(message: String) {
@@ -514,7 +520,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     completeSiteTask("loremotion", uri)
                     toast("LoreMotion: видео сохранено и добавлено в чат")
                 }
-                if (currentTab == "chat" || currentTab == "gallery") render()
+                if (currentTab == "chat" || currentTab == "gallery") {
+                    if (currentTab == "chat") scrollChatToBottom = true
+                    render()
+                }
             }
         }
         override fun onPerchanceImageReady(uri: Uri) {
@@ -531,7 +540,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     saveHistory()
                     toast("Perchance: изображение сохранено и добавлено в чат")
                 }
-                if (currentTab == "chat" || currentTab == "gallery") render()
+                if (currentTab == "chat" || currentTab == "gallery") {
+                    if (currentTab == "chat") scrollChatToBottom = true
+                    render()
+                }
             }
         }
     }
