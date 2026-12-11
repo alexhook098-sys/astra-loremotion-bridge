@@ -146,6 +146,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var scrollChatToBottom = true;
     private var chatScrollView: ScrollView? = null
     private var perchancePanel: PerchanceBrowserPanel? = null
+    private var alicePanel: AliceBrowserPanel? = null
     private var appShell: FrameLayout? = null
     private var contentRoot: View? = null
 
@@ -179,7 +180,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             videoStudioPositionMs = player.currentPosition.coerceAtLeast(0)
             try { player.pause() } catch (_: Exception) { }
         }
+        alicePanel?.onHostPause()
         super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        alicePanel?.onHostResume()
     }
 
     override fun onDestroy() {
@@ -190,6 +197,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         zskyPanel?.dispose(); zskyPanel = null
         loreMotionPanel?.dispose(); loreMotionPanel = null
         perchancePanel?.dispose(); perchancePanel = null
+        alicePanel?.dispose(); alicePanel = null
         worker.shutdownNow()
         super.onDestroy()
     }
@@ -287,6 +295,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (activeTool == "flow") addFlowPanel(transcript)
         // Flow-only V2: ZSky and LoreMotion panels are intentionally not exposed.
         if (activeTool == "perchance") addPerchancePanel(transcript)
+        if (activeTool == "alice") addAlicePanel(transcript)
         if (activeTool == "pillow") addPillowPanel(transcript)
         if (activeTool == "video") addVideoStudioPanel(transcript)
         scroll.addView(transcript)
@@ -442,6 +451,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         flowPanel?.onHostResume()
     }
 
+    private fun ensureAlicePanel() {
+        if (alicePanel == null) {
+            alicePanel = SiteAdapterRegistry.create("alice", this, "", generatorListener) as AliceBrowserPanel
+            workerHost.addView(alicePanel, FrameLayout.LayoutParams(-1, -1))
+            SitePanelVisibility.hideForChat(this, alicePanel)
+        }
+        alicePanel?.onHostResume()
+    }
+
     private fun ensurePerchancePanel(prompt: String = "") {
         if (perchancePanel == null) {
             perchancePanel = SiteAdapterRegistry.create("perchance", this, prompt, generatorListener) as PerchanceBrowserPanel
@@ -469,6 +487,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val generatorListener = object : GeneratorResultListener {
         override fun onLoreMotionTaskId(providerTaskId: String) {
             main.post { if (!isFinishing && !isDestroyed) recordProviderTaskId("loremotion", providerTaskId) }
+        }
+        override fun onAliceProgress(message: String) {
+            prefs.edit().putString("alice_last_status", message).apply()
+            main.post { if (!isFinishing) toast("Alice: $message") }
+        }
+        override fun onAliceVideoReady(uri: Uri) {
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                if (saveGeneratedMedia(uri, "video", prefs.getString("alice_last_prompt", "").orEmpty())) {
+                    history.add(JSONObject().put("role", "assistant")
+                        .put("content", "Видео Alice готово")
+                        .put("mediaUri", uri.toString()).put("mediaType", "video")
+                        .put("prompt", prefs.getString("alice_last_prompt", "").orEmpty())
+                        .put("created", System.currentTimeMillis()))
+                    saveHistory()
+                    toast("Alice: видео сохранено и добавлено в чат")
+                }
+                if (currentTab == "chat" || currentTab == "gallery") { if (currentTab == "chat") scrollChatToBottom = true; render() }
+            }
         }
         override fun onFlowProgress(message: String) {
             prefs.edit().putString("flow_last_status", message).apply()
@@ -719,6 +756,41 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
 
+
+    private fun addAlicePanel(parent: LinearLayout) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(13), dp(14), dp(13), dp(14))
+            background = round(Color.rgb(21, 22, 37), 20)
+        }
+        card.addView(label("✧  ALICE · ОЖИВЛЕНИЕ КАРТИН", 15, white, true))
+        card.addView(label("Войди в Яндекс один раз. Затем ASTRA передаст промпт, откроет выбор фотографии и выполнит знакомую последовательность загрузки и запуска.", 12, muted, false, 8))
+        card.addView(actionButton("Открыть Alice и войти", false, 44) {
+            ensureAlicePanel()
+            alicePanel?.showForLogin()
+        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+        val prompt = EditText(this).apply {
+            setTextColor(white); setHintTextColor(muted)
+            hint = "Опиши, как оживить картину…"
+            minLines = 3; maxLines = 6; textSize = 14f
+            setPadding(dp(12), dp(12), dp(12), dp(12)); background = round(surface2, 14)
+        }
+        card.addView(prompt, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        card.addView(actionButton("Оживить изображение", true, 46) {
+            val value = prompt.text.toString().trim()
+            if (value.isBlank()) toast("Сначала опиши желаемое движение.")
+            else {
+                prefs.edit().putString("alice_last_prompt", value).apply()
+                ensureAlicePanel()
+                alicePanel?.submitPrompt(value)
+                alicePanel?.showForLogin()
+                toast("Alice: запускаю знакомую последовательность загрузки…")
+            }
+        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(9) })
+        card.addView(chip("Свернуть инструмент") { alicePanel?.minimizeAlice(); activeTool = ""; render() },
+            LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(10) })
+        parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(13) })
+    }
 
     private fun addZSkyPanel(parent: LinearLayout) {
         val card = LinearLayout(this).apply {
@@ -2101,6 +2173,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             currentTab = "chat"; activeTool = "flow"; scrollChatToBottom = true; flowSection = "prompt"; render()
         })
         page.addView(toolTile("Perchance", "Генерация изображений") { currentTab = "chat"; activeTool = "perchance"; scrollChatToBottom = true; render() })
+        page.addView(toolTile("Alice · оживление картин", "Фото → анимация → видео") { currentTab = "chat"; activeTool = "alice"; scrollChatToBottom = true; render() })
         page.addView(toolTile("Pillow Studio", "Изображения · размер · миниатюры") { currentTab = "chat"; activeTool = "pillow"; scrollChatToBottom = true; render() })
         page.addView(toolTile("Video Studio", "Просмотр · кадры · подготовка видео") { currentTab = "chat"; activeTool = "video"; scrollChatToBottom = true; render() })
         page.addView(toolTile("LIRA Motion Studio", "GIF · VIDEO · MOTION") { toast("Откроем LIRA Motion Studio отдельной встроенной панелью.") })
@@ -2404,6 +2477,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Deprecated("Deprecated in Android")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == AliceBrowserPanel.FILE_CHOOSER_REQUEST) {
+            alicePanel?.handleActivityResult(requestCode, resultCode, data)
+            return
+        }
         if (requestCode == REQUEST_PICK_VIDEO_STUDIO && resultCode == RESULT_OK) {
             data?.data?.let { uri ->
                 try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
