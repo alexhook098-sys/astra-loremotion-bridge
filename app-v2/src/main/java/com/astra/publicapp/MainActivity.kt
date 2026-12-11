@@ -86,6 +86,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var busy = false
     private val REQUEST_PICK_VIDEO = 502
     private val REQUEST_PICK_IMAGE = 503
+    private val REQUEST_PICK_ALICE_IMAGE = 505
+    private var aliceSelectedImageUri: Uri? = null
+    private var alicePromptInput: EditText? = null
     private val REQUEST_PICK_VIDEO_STUDIO = 504
     private var videoStudioUri: Uri? = null
     private var videoStudioInfo = "Выбери видео для просмотра и извлечения кадров."
@@ -764,7 +767,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             background = round(Color.rgb(21, 22, 37), 20)
         }
         card.addView(label("✧  ALICE · ОЖИВЛЕНИЕ КАРТИН", 15, white, true))
-        card.addView(label("Войди в Яндекс один раз. Затем ASTRA передаст промпт, откроет выбор фотографии и выполнит знакомую последовательность загрузки и запуска.", 12, muted, false, 8))
+        card.addView(label("Выбери фото прямо здесь и введи промпт. Alice будет работать в скрытом WebView, не открывая свою вкладку поверх чата.", 12, muted, false, 8))
         card.addView(actionButton("Открыть Alice и войти", false, 44) {
             ensureAlicePanel()
             alicePanel?.showForLogin()
@@ -772,19 +775,34 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val prompt = EditText(this).apply {
             setTextColor(white); setHintTextColor(muted)
             hint = "Опиши, как оживить картину…"
+            setText(prefs.getString("alice_last_prompt", "").orEmpty())
             minLines = 3; maxLines = 6; textSize = 14f
             setPadding(dp(12), dp(12), dp(12), dp(12)); background = round(surface2, 14)
         }
+        alicePromptInput = prompt
         card.addView(prompt, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        card.addView(label(aliceSelectedImageUri?.let { "Фото выбрано · готово к отправке" } ?: "Фото ещё не выбрано", 11, if (aliceSelectedImageUri != null) green else muted, false, 6))
+        card.addView(actionButton("Выбрать фото из галереи", false, 44) {
+            val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE); type = "image/*"
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            }
+            try { startActivityForResult(pick, REQUEST_PICK_ALICE_IMAGE) }
+            catch (_: Exception) { toast("Не удалось открыть галерею.") }
+        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
         card.addView(actionButton("Оживить изображение", true, 46) {
             val value = prompt.text.toString().trim()
-            if (value.isBlank()) toast("Сначала опиши желаемое движение.")
+            val image = aliceSelectedImageUri
+            if (image == null) toast("Сначала выбери фотографию в галерее.")
+            else if (value.isBlank()) toast("Сначала опиши желаемое движение.")
             else {
-                prefs.edit().putString("alice_last_prompt", value).apply()
+                prefs.edit().putString("alice_last_prompt", value).commit()
                 ensureAlicePanel()
-                alicePanel?.submitPrompt(value)
-                alicePanel?.showForLogin()
-                toast("Alice: запускаю знакомую последовательность загрузки…")
+                alicePanel?.submitImageAndPrompt(image, value)
+                aliceSelectedImageUri = null
+                currentTab = "chat"; activeTool = "alice"; scrollChatToBottom = true
+                render()
+                toast("Alice: отправляю фото и промпт в фоновом режиме…")
             }
         }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(9) })
         card.addView(chip("Свернуть инструмент") { alicePanel?.minimizeAlice(); activeTool = ""; render() },
@@ -2495,6 +2513,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         if (requestCode == REQUEST_PICK_VIDEO && resultCode == RESULT_OK) {
             data?.data?.let { addImportedVideo(it) } ?: toast("Видео не выбрано.")
+            return
+        }
+        if (requestCode == REQUEST_PICK_ALICE_IMAGE) {
+            if (resultCode == RESULT_OK) {
+                val uri = data?.data
+                if (uri != null) {
+                    try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+                    aliceSelectedImageUri = uri
+                    currentTab = "chat"; activeTool = "alice"; scrollChatToBottom = false
+                    render()
+                    toast("Фото выбрано для Alice. Теперь добавь промпт и запусти.")
+                } else toast("Фото не выбрано.")
+            }
             return
         }
         if (requestCode == REQUEST_PICK_IMAGE && resultCode == RESULT_OK) {
