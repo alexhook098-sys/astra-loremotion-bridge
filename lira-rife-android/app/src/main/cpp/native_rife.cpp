@@ -5,12 +5,7 @@
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_astra_lirarife_NativeRife_nativeBackendInfo(JNIEnv* env, jobject /* thiz */) {
-    uint32_t version = VK_API_VERSION_1_0;
-    uint32_t count = 0;
-    VkResult result = vkEnumerateInstanceVersion(&version);
-    if (result != VK_SUCCESS) {
-        return env->NewStringUTF("JNI подключён; Vulkan пока недоступен на этом устройстве.");
-    }
+    // Use Vulkan 1.0 directly: vkEnumerateInstanceVersion is not exported by some Android API 24 loaders.
 
     VkInstanceCreateInfo createInfo{};
     createInfo.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
@@ -22,9 +17,7 @@ Java_com_astra_lirarife_NativeRife_nativeBackendInfo(JNIEnv* env, jobject /* thi
     uint32_t deviceCount = 0;
     VkResult enumerateResult = vkEnumeratePhysicalDevices(instance, &deviceCount, nullptr);
     std::ostringstream info;
-    info << "JNI готов · Vulkan API "
-         << VK_VERSION_MAJOR(version) << "."
-         << VK_VERSION_MINOR(version) << " · GPU: ";
+    info << "JNI готов · Vulkan 1.0 · GPU: ";
     if (enumerateResult != VK_SUCCESS || deviceCount == 0) {
         info << "не обнаружен";
     } else {
