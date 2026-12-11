@@ -285,14 +285,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         scroll.setOnScrollChangeListener { _, _, y, _, _ -> chatScrollY = y }
         scroll.post {
             scroll.requestFocus()
-            if (scrollChatToBottom) scroll.fullScroll(View.FOCUS_DOWN)
+            val shouldScrollToBottom = scrollChatToBottom
+            if (shouldScrollToBottom) scroll.fullScroll(View.FOCUS_DOWN)
             else scroll.scrollTo(0, chatScrollY.coerceAtLeast(0))
             scroll.postDelayed({
-                if (scrollChatToBottom) scroll.fullScroll(View.FOCUS_DOWN)
+                if (shouldScrollToBottom) scroll.fullScroll(View.FOCUS_DOWN)
                 else scroll.scrollTo(0, chatScrollY.coerceAtLeast(0))
                 chatScrollY = scroll.scrollY.coerceAtLeast(0)
                 scrollChatToBottom = false
-            }, 100)
+            }, 120)
+            // Media previews can finish measuring/loading after the first layout pass.
+            if (shouldScrollToBottom) {
+                scroll.postDelayed({ scroll.fullScroll(View.FOCUS_DOWN) }, 420)
+                scroll.postDelayed({ scroll.fullScroll(View.FOCUS_DOWN) }, 850)
+            }
         }
 
         val composerRow = LinearLayout(this).apply {
