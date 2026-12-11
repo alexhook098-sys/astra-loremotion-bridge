@@ -142,7 +142,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var loreMotionPanel: LoreMotionBrowserPanel? = null
     private var visibleRoot: View? = null
     private var chatScrollY = 0
-    private var scrollChatToBottom = true
+    private var scrollChatToBottom = true;
     private var chatScrollView: ScrollView? = null
     private var perchancePanel: PerchanceBrowserPanel? = null
 
@@ -1071,7 +1071,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         page.addView(actionButton("＋  Добавить видео с телефона", true, 46) { pickVideoFromPhone() },
             LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(10); bottomMargin = dp(5) })
         page.addView(actionButton("Открыть «Мои видео» Flow", false, 42) {
-            currentTab = "chat"; activeTool = "flow"; scrollChatToBottom = true flowSection = "videos"; render()
+            currentTab = "chat"; activeTool = "flow"; scrollChatToBottom = true; flowSection = "videos"; render()
         }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8); bottomMargin = dp(8) })
         if (items.length() == 0) page.addView(emptyCard("▧", "Здесь появятся готовые видео и изображения."))
         for (i in items.length() - 1 downTo 0) {
@@ -1473,7 +1473,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     pillowStatus = "Кадр из видео на ${positionMs / 1000.0} с. Исходник сохранён в рабочей папке ASTRA."
                     videoStudioInfo = "Извлечён кадр на позиции ${positionMs / 1000.0} с."
                     toast("Кадр извлечён — открываю Pillow Studio")
-                    activeTool = "pillow"; scrollChatToBottom = true
+                    activeTool = "pillow"; scrollChatToBottom = true;
                 } else {
                     videoStudioInfo = "Не удалось извлечь кадр: ${error ?: "неизвестная ошибка"}"
                     toast(videoStudioInfo)
@@ -2069,11 +2069,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         page.addView(label("Лаборатория", 27, white, true, 5))
         page.addView(label("Инструменты, которые можно вызвать прямо из диалога.", 13, muted, false, 4))
         page.addView(toolTile("Google Flow", "Видео · промпт · результаты") {
-            currentTab = "chat"; activeTool = "flow"; scrollChatToBottom = true flowSection = "prompt"; render()
+            currentTab = "chat"; activeTool = "flow"; scrollChatToBottom = true; flowSection = "prompt"; render()
         })
-        page.addView(toolTile("Perchance", "Генерация изображений") { currentTab = "chat"; activeTool = "perchance"; scrollChatToBottom = true render() })
-        page.addView(toolTile("Pillow Studio", "Изображения · размер · миниатюры") { currentTab = "chat"; activeTool = "pillow"; scrollChatToBottom = true render() })
-        page.addView(toolTile("Video Studio", "Просмотр · кадры · подготовка видео") { currentTab = "chat"; activeTool = "video"; scrollChatToBottom = true render() })
+        page.addView(toolTile("Perchance", "Генерация изображений") { currentTab = "chat"; activeTool = "perchance"; scrollChatToBottom = true; render() })
+        page.addView(toolTile("Pillow Studio", "Изображения · размер · миниатюры") { currentTab = "chat"; activeTool = "pillow"; scrollChatToBottom = true; render() })
+        page.addView(toolTile("Video Studio", "Просмотр · кадры · подготовка видео") { currentTab = "chat"; activeTool = "video"; scrollChatToBottom = true; render() })
         page.addView(toolTile("LIRA Motion Studio", "GIF · VIDEO · MOTION") { toast("Откроем LIRA Motion Studio отдельной встроенной панелью.") })
         return page
     }
@@ -2147,7 +2147,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         saveHistory()
         val lower = text.lowercase()
         if (lower.contains("flow") || lower.contains("флоу")) {
-            activeTool = "flow"; scrollChatToBottom = true flowSection = "prompt"; ensureFlowPanel()
+            activeTool = "flow"; scrollChatToBottom = true; flowSection = "prompt"; ensureFlowPanel()
             history.add(JSONObject().put("role", "assistant").put("content", "Открываю Google Flow прямо здесь. Давай подготовим запрос вместе. 💜")); saveHistory()
             render()
             return
@@ -2382,7 +2382,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 videoStudioPositionMs = 0
                 videoStudioInfo = readVideoStudioInfo(uri)
                 currentTab = "chat"
-                activeTool = "video"; scrollChatToBottom = true
+                activeTool = "video"; scrollChatToBottom = true;
                 render()
             } ?: toast("Видео не выбрано.")
             return
@@ -2398,7 +2398,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 pillowResultFile = null
                 pillowStatus = "Изображение выбрано. Укажи максимальную ширину и нажми «Обработать»."
                 currentTab = "chat"
-                activeTool = "pillow"; scrollChatToBottom = true
+                activeTool = "pillow"; scrollChatToBottom = true;
                 render()
             } ?: toast("Изображение не выбрано.")
             return
