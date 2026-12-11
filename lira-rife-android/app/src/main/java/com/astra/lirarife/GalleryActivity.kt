@@ -20,6 +20,8 @@ class GalleryActivity : ComponentActivity() {
     private lateinit var content: LinearLayout
     private lateinit var count: TextView
     private var albumMode = false
+    private var selectionMode = false
+    private val selectedFiles = linkedSetOf<String>()
 
     private val exportFile = registerForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
         val file = selectedForExport ?: return@registerForActivityResult
@@ -59,7 +61,7 @@ class GalleryActivity : ComponentActivity() {
         titleBox.addView(label("LIRA RIFE", 19f, WHITE, true))
         titleBox.addView(label("ТВОЯ БИБЛИОТЕКА КАДРОВ", 9f, MUTED, true))
         top.addView(titleBox, LinearLayout.LayoutParams(0, -2, 1f))
-        top.addView(label("▦", 23f, MINT, true).apply { gravity = Gravity.CENTER })
+        top.addView(button("Выбрать", 0xFF18343B.toInt(), MINT).apply { setOnClickListener { selectionMode = !selectionMode; selectedFiles.clear(); render() } }, LinearLayout.LayoutParams(-2, dp(42)))
         root.addView(top)
 
         val tabs = LinearLayout(this).apply {
@@ -73,6 +75,10 @@ class GalleryActivity : ComponentActivity() {
             setOnClickListener { albumMode = true; albumFilter = null; render() }
         }, LinearLayout.LayoutParams(0, dp(44), 1f))
         root.addView(tabs, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        actions.addView(button("Удалить выбранное", 0xFF4B2930.toInt(), 0xFFFFA8AE).apply { setOnClickListener { confirmDeleteSelected() } }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        actions.addView(button("Очистить галерею", 0xFF4B2930.toInt(), 0xFFFFA8AE).apply { setOnClickListener { confirmClearAll() } }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { leftMargin = dp(8) })
+        root.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         count = label("", 12f, MUTED, false).apply { setPadding(dp(4), dp(17), 0, dp(9)) }
         root.addView(count)
         val scroll = ScrollView(this).apply { isFillViewport = true }
