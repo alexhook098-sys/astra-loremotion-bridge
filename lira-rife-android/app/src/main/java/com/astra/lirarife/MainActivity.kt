@@ -72,15 +72,15 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startGeneration() {
-        val s = startUri ?: run { toast("Выбери START"); return }
-        val e = endUri ?: run { toast("Выбери END"); return }
+        val s = startUri ?: run { toast("Сначала выбери START"); return }
+        val e = endUri ?: run { toast("Теперь выбери END"); return }
         try {
             val base = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "LiraRife")
             val input = File(base, "input").apply { mkdirs() }
             val output = File(base, "output_balanced_20")
             copyUri(s, File(input, "start.png"))
             copyUri(e, File(input, "target.png"))
-            val script = "cd ~/lira-rife-generator && RIFE_BIN=\"\$HOME/rife-v4.6-adreno-no-precision/rife-v4.6/rife-ncnn-vulkan\" RIFE_MODEL=\"\$HOME/rife-v4.6-adreno-no-precision/rife-v4.6/model\" GPU_ID=0 ./generate.sh \"${input.absolutePath}/start.png\" \"${input.absolutePath}/target.png\" \"${output.absolutePath}\" 20 balanced && ./make_video.sh \"${output.absolutePath}\" \"${base.absolutePath}/lira_output.mp4\" 24"
+            val script = "cd ~/lira-rife-generator && RIFE_BIN=\"$HOME/rife-v4.6-adreno-no-precision/rife-v4.6/rife-ncnn-vulkan\" RIFE_MODEL=\"$HOME/rife-v4.6-adreno-no-precision/rife-v4.6/model\" GPU_ID=0 ./generate.sh \"" + input.absolutePath + "/start.png\" \"" + input.absolutePath + "/target.png\" \"" + output.absolutePath + "\" 20 balanced && ./make_video.sh \"" + output.absolutePath + "\" \"" + base.absolutePath + "/lira_output.mp4\" 24"
             val intent = Intent("com.termux.RUN_COMMAND").apply {
                 setClassName("com.termux", "com.termux.app.RunCommandService")
                 putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/bash")
@@ -89,14 +89,13 @@ class MainActivity : ComponentActivity() {
                 putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
             }
             startService(intent)
-            status.text = "Команда отправлена в Termux. Результат появится в Download/LiraRife/lira_output.mp4."
-            toast("Обработка запущена в Termux")
+            status.text = "Команда передана тестовому движку. Видео сохранится в Download/LiraRife."
+            toast("Запуск передан тестовому движку")
         } catch (t: Throwable) {
-            status.text = "Ошибка запуска: ${t.message}"
+            status.text = "Ошибка запуска: " + t.message
             toast("Не удалось запустить обработку")
         }
     }
-
     private fun copyUri(uri: Uri, destination: File) {
         contentResolver.openInputStream(uri).use { input ->
             requireNotNull(input) { "Не удалось открыть выбранное изображение" }
