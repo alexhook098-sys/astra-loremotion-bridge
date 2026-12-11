@@ -61,6 +61,7 @@ public final class FlowBrowserPanel extends LinearLayout implements SiteAdapter 
     private String pendingPrompt;
     private boolean promptInjected;
     private boolean pageLoaded;
+    private boolean projectRouteRetryUsed;
     private boolean backgroundRequested;
     private int automationAttempts;
     private String generationState = "idle";
@@ -333,6 +334,22 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 super.onPageFinished(view, url);
                 status.setText("ASTRA Flow: " + url);
                 pageLoaded = true;
+                // Google Flow may restore the workspace instead of the saved project after WebView recreation.
+                // Retry the exact configured route once; never click provider UI or loop on redirects.
+                String expectedProjectId = siteProfile.startUrl.substring(
+                        siteProfile.startUrl.lastIndexOf("/project/") + "/project/".length());
+                boolean expectedProjectRoute = url != null && url.contains("/project/" + expectedProjectId);
+                boolean flowHost = url != null && (url.startsWith("https://flow.google.com/")
+                        || url.startsWith("https://labs.google/"));
+                if (flowHost && !expectedProjectRoute && !projectRouteRetryUsed) {
+                    projectRouteRetryUsed = true;
+                    Log.w("ASTRA-FLOW-SESSION", "Flow opened workspace instead of configured project; retrying saved project route once");
+                    main.postDelayed(() -> {
+                        if (webView != null && !host.isFinishing() && !host.isDestroyed()) {
+                            webView.loadUrl(siteProfile.startUrl);
+                        }
+                    }, 1400L);
+                }
                 main.postDelayed(FlowBrowserPanel.this::diagnoseFlowPage, 700L);
                 main.postDelayed(FlowBrowserPanel.this::installVideoCapture, 1400L);
                 main.postDelayed(FlowBrowserPanel.this::installNetworkDiagnostics, 1700L);
