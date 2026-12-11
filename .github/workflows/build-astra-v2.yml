@@ -22,6 +22,7 @@ on:
       - feature/astra-v2-flow-only
       - fix/astra-v2-chat-scroll-and-composer
       - feature/astra-v2-modular-site-adapters
+      - feature/astra-v2-clean-no-leonardo
     paths:
       - 'app-v2/**'
       - 'settings.gradle'
