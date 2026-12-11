@@ -122,9 +122,10 @@ class GalleryActivity : ComponentActivity() {
                     val cell = LinearLayout(this).apply {
                         orientation = LinearLayout.VERTICAL
                         setPadding(dp(2), dp(2), dp(2), dp(2))
-                        setOnClickListener { openItem(file) }
+                        setOnClickListener { if (selectionMode) { if (selectedFiles.contains(file.absolutePath)) selectedFiles.remove(file.absolutePath) else selectedFiles.add(file.absolutePath); render() } else openItem(file) }
                     }
-                    cell.addView(thumbnail(file, dp(112)), LinearLayout.LayoutParams(-1, dp(112)))
+                    val thumb = thumbnail(file, dp(112)); if (selectedFiles.contains(file.absolutePath)) thumb.alpha = 0.45f
+                    cell.addView(thumb, LinearLayout.LayoutParams(-1, dp(112)))
                     cell.addView(label(if (file.extension.lowercase() == "mp4") "▶  ВИДЕО" else file.nameWithoutExtension, 9f, MUTED, false).apply {
                         maxLines = 1; setPadding(dp(3), dp(4), dp(2), dp(5))
                     })
