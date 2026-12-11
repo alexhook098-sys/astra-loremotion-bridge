@@ -373,7 +373,7 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
                 // onShowFileChooser below will consume it without opening Android's picker.
                 if (queuedAutomationImage != null) {
                     progress("Фото уже выбрано в ASTRA. Продолжаю через меню Alice без второго выбора…");
-                    clickPhotoMenuOption();
+                    clickAliceUploadPhotoControl();
                 } else {
                     progress("Alice открыла меню загрузки. Показываю выбор фото в чате…");
                     // Keep the selected URI queued until Alice's real Photo item requests it.
@@ -388,10 +388,10 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
 
     /**
      * Reveal the persistent Alice WebView and dispatch an Android touchscreen gesture
-     * at the actual Photo menu item. A JavaScript HTMLElement.click() is synthetic and
+     * at Alice's visible upload-photo control. A JavaScript HTMLElement.click() is synthetic and
      * may not grant the browser user activation required for file selection.
      */
-    private void clickPhotoMenuOption() {
+    private void clickAliceUploadPhotoControl() {
         if (destroyed || webView == null || !automationUploadStarted || queuedAutomationImage == null
                 || photoMenuTapStarted) return;
         photoMenuTapStarted = true;
@@ -409,7 +409,7 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
                     + "while(roots.length){var root=roots.shift();if(!root||seen.has(root))continue;seen.add(root);"
                     + "var all=root.querySelectorAll('*');for(var i=0;i<all.length;i++){var e=all[i];if(e.shadowRoot)roots.push(e.shadowRoot);"
                     + "var label=(e.innerText||e.getAttribute('aria-label')||e.textContent||'').replace(/\\s+/g,' ').trim().toLowerCase();"
-                    + "if(label!=='фото'&&label!=='photo')continue;var t=e,score=0;"
+                    + "if(!(/загрузить\\s+фото/.test(label)||/upload\\s+photo/.test(label)))continue;var t=e,score=0;"
                     + "for(var k=0;k<6&&t;k++,t=t.parentElement){var role=(t.getAttribute('role')||'').toLowerCase();"
                     + "var w=t.ownerDocument.defaultView,st=w?w.getComputedStyle(t):null;"
                     + "if(t.tagName==='BUTTON'||role==='button'||role==='menuitem'||t.hasAttribute('onclick')||t.hasAttribute('tabindex')||(st&&st.cursor==='pointer')){score=100-k;break;}}"
