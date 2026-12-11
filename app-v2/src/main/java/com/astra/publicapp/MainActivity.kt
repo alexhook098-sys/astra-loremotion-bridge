@@ -444,7 +444,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun ensurePerchancePanel(prompt: String = "") {
         if (perchancePanel == null) {
-            perchancePanel = PerchanceBrowserPanel(this, true, prompt, generatorListener)
+            perchancePanel = SiteAdapterRegistry.create("perchance", this, prompt, generatorListener) as PerchanceBrowserPanel
             workerHost.addView(perchancePanel, FrameLayout.LayoutParams(-1, -1))
         } else if (prompt.isNotBlank()) perchancePanel?.submitPrompt(prompt)
         perchancePanel?.onHostResume()
