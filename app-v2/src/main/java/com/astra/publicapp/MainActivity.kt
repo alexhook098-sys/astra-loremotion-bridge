@@ -72,6 +72,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var activeTool = ""
     private var flowSection = "prompt"
     private var flowPrompt = ""
+    private var flowInFlightPrompt = ""
     private var flowPromptInput: EditText? = null
     private var zskySection = "prompt"
     private var zskyPrompt = ""
@@ -269,7 +270,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val content = msg.optString("content")
             if (role == "user") addUserBubble(content)
             else if (role == "assistant" && msg.optString("mediaUri").isNotBlank()) {
-                addMediaCard(transcript, Uri.parse(msg.optString("mediaUri")), msg.optString("mediaType", "video"), msg.optLong("created"), true)
+                addMediaCard(transcript, Uri.parse(msg.optString("mediaUri")), msg.optString("mediaType", "video"), msg.optLong("created"), true, msg.optString("prompt"))
             } else if (role == "assistant") addAssistantBubble(content)
         }
         if (activeTool == "flow") addFlowPanel(transcript)
@@ -452,15 +453,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         override fun onFlowVideoReady(uri: Uri) {
             main.post {
                 if (isFinishing || isDestroyed) return@post
-                if (saveGeneratedMedia(uri, "video")) {
+                val completedPrompt = prefs.getString("flow_inflight_prompt", flowInFlightPrompt).orEmpty()
+                if (saveGeneratedMedia(uri, "video", completedPrompt)) {
                     history.add(JSONObject().put("role", "assistant")
                         .put("content", "Видео Google Flow готово")
                         .put("mediaUri", uri.toString())
                         .put("mediaType", "video")
+                        .put("prompt", completedPrompt)
                         .put("created", System.currentTimeMillis()))
                     saveHistory()
                     toast("Flow: видео готово · результат добавлен в чат")
                 }
+                prefs.edit().remove("flow_inflight_prompt").apply()
+                flowInFlightPrompt = ""
                 if (currentTab == "chat" || currentTab == "gallery") render()
             }
         }
@@ -506,16 +511,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         override fun onPerchanceImageReady(uri: Uri) {
-            saveGeneratedMedia(uri, "image")
-            main.post { if (!isFinishing) { toast("Изображение Perchance сохранено в галерею ASTRA"); if (currentTab == "gallery") render() } }
+            val completedPrompt = prefs.getString("perchance_active_prompt", prefs.getString("perchance_prompt", "")).orEmpty()
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                if (saveGeneratedMedia(uri, "image", completedPrompt)) {
+                    history.add(JSONObject().put("role", "assistant")
+                        .put("content", "Изображение Perchance готово")
+                        .put("mediaUri", uri.toString())
+                        .put("mediaType", "image")
+                        .put("prompt", completedPrompt)
+                        .put("created", System.currentTimeMillis()))
+                    saveHistory()
+                    toast("Perchance: изображение сохранено и добавлено в чат")
+                }
+                if (currentTab == "chat" || currentTab == "gallery") render()
+            }
         }
     }
 
-    private fun saveGeneratedMedia(uri: Uri, type: String): Boolean {
+    private fun saveGeneratedMedia(uri: Uri, type: String, prompt: String = ""): Boolean {
         val key = "generated_media"
         val arr = JSONArray(prefs.getString(key, "[]") ?: "[]")
         for (i in 0 until arr.length()) if (arr.optJSONObject(i)?.optString("uri") == uri.toString()) return false
-        arr.put(JSONObject().put("uri", uri.toString()).put("type", type).put("created", System.currentTimeMillis()))
+        arr.put(JSONObject().put("uri", uri.toString()).put("type", type).put("prompt", prompt).put("created", System.currentTimeMillis()))
         prefs.edit().putString(key, arr.toString()).apply()
         return true
     }
@@ -527,7 +545,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             background = round(Color.rgb(21, 22, 37), 20)
         }
         card.addView(label("✧  PERCHANCE", 15, white, true))
-        card.addView(label("Сначала открой сайт и войди в свой аккаунт. После входа вернись сюда для генерации.", 12, muted, false, 8))
+        card.addView(label("Войди в Perchance один раз. После входа ASTRA отправит запрос в фоновую вкладку и сохранит готовую картинку.", 12, muted, false, 8))
         card.addView(actionButton("Открыть Perchance и войти", false, 44) {
             openGeneratorWebsite("https://perchance.org/aigen-rus-edit", "Perchance", "")
         }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(10) })
@@ -542,7 +560,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (value.isBlank()) toast("Сначала введи описание изображения.")
             else {
                 prefs.edit().putString("perchance_prompt", value).apply()
-                openGeneratorWebsite("https://perchance.org/aigen-rus-edit", "Perchance", value)
+                prefs.edit().putString("perchance_active_prompt", value).commit()
+            ensurePerchancePanel(value)
+            toast("Perchance: передаю промпт в генератор…")
             }
         }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(9) })
         card.addView(chip("Свернуть инструмент") { activeTool = ""; render() },
@@ -606,6 +626,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (flowPrompt.isBlank()) toast("Сначала введи промпт.")
                     else {
                         ensureFlowPanel()
+                        flowInFlightPrompt = flowPrompt
+                        prefs.edit().putString("flow_inflight_prompt", flowPrompt).commit()
                         flowPanel?.submitPrompt(flowPrompt)
                         toast("Передаю запрос Google Flow…")
                     }
@@ -625,7 +647,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         orientation = LinearLayout.VERTICAL
                     }
                     videos.asReversed().forEach { item ->
-                        addMediaCard(videoList, Uri.parse(item.optString("uri")), "video", item.optLong("created"), false)
+                        addMediaCard(videoList, Uri.parse(item.optString("uri")), "video", item.optLong("created"), false, item.optString("prompt"))
                     }
                     val videoScroll = ScrollView(this).apply {
                         isFillViewport = false
@@ -728,7 +750,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 else {
                     card.addView(label("Сохранённые видео · ${videos.size}", 13, muted, false, 12))
                     val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-                    videos.asReversed().forEach { item -> addMediaCard(list, Uri.parse(item.optString("uri")), "video", item.optLong("created"), false) }
+                    videos.asReversed().forEach { item -> addMediaCard(list, Uri.parse(item.optString("uri")), "video", item.optLong("created"), false, item.optString("prompt")) }
                     val scroll = ScrollView(this).apply {
                         isFillViewport = false; isNestedScrollingEnabled = true
                         addView(list, FrameLayout.LayoutParams(-1, -2))
@@ -1049,7 +1071,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val item = items.optJSONObject(i) ?: continue
             val uri = Uri.parse(item.optString("uri"))
             val type = item.optString("type")
-            addMediaCard(page, uri, type, item.optLong("created"), false)
+            addMediaCard(page, uri, type, item.optLong("created"), false, item.optString("prompt"))
         }
         // The gallery content must scroll independently between the top bar and bottom navigation.
         return ScrollView(this).apply {
@@ -1061,7 +1083,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun addMediaCard(parent: LinearLayout, uri: Uri, type: String, created: Long, compact: Boolean) {
+    private fun addMediaCard(parent: LinearLayout, uri: Uri, type: String, created: Long, compact: Boolean, prompt: String = "") {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(9), dp(9), dp(9), dp(10))
@@ -1140,6 +1162,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val date = if (created > 0) java.text.DateFormat.getDateTimeInstance().format(java.util.Date(created)) else "Сохранено в ASTRA"
         card.addView(label(if (type == "video") "▶  Видео Google Flow" else "▧  Изображение Perchance", 14, white, true, 5))
         card.addView(label("$date  ·  Нажми, чтобы открыть", 11, muted, false, 2))
+        if (prompt.isNotBlank()) {
+            card.addView(label("Промпт", 11, cyan, true, 7))
+            card.addView(label(prompt, 12, white, false, 4))
+            card.addView(chip("Копировать промпт") {
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Промпт генерации", prompt))
+                toast("Промпт скопирован")
+            }, LinearLayout.LayoutParams(-1, dp(34)).apply { topMargin = dp(5) })
+        }
         val actions = LinearLayout(this).apply { gravity = Gravity.END; setPadding(0, dp(8), 0, 0) }
         actions.addView(chip("Поделиться") { shareMedia(uri, type) }, LinearLayout.LayoutParams(0, dp(34), 1f).apply { rightMargin = dp(5) })
         actions.addView(chip("Сохранить копию") { saveMediaCopy(uri, type) }, LinearLayout.LayoutParams(0, dp(34), 1f).apply { rightMargin = dp(5) })
@@ -2033,7 +2064,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         page.addView(toolTile("Google Flow", "Видео · промпт · результаты") {
             currentTab = "chat"; activeTool = "flow"; flowSection = "prompt"; render()
         })
-        page.addView(toolTile("PixVerse", "Видео и анимация") { toast("Панель PixVerse добавим после подключения исполнителя.") })
         page.addView(toolTile("Perchance", "Генерация изображений") { currentTab = "chat"; activeTool = "perchance"; render() })
         page.addView(toolTile("Pillow Studio", "Изображения · размер · миниатюры") { currentTab = "chat"; activeTool = "pillow"; render() })
         page.addView(toolTile("Video Studio", "Просмотр · кадры · подготовка видео") { currentTab = "chat"; activeTool = "video"; render() })
