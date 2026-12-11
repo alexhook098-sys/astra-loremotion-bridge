@@ -57,11 +57,18 @@ public final class LeonardoVideoPanel extends LinearLayout implements SiteAdapte
                     String url = data.optString("videoUrl", "");
                     boolean cardFound = data.optBoolean("matchingCard", false);
                     if (cardFound && !resultCardOpened) {
-                        resultCardOpened = true;
                         setStatus("Leonardo · найдена карточка генерации, открываю результат");
                         webView.evaluateJavascript(openResultCardScript(), opened -> {
                             Log.i(TAG, "Open matching result card: " + opened);
-                            main.postDelayed(observer, 1800L);
+                            boolean clicked = opened != null && opened.contains("CARD_CLICKED");
+                            if (clicked) {
+                                resultCardOpened = true;
+                                setStatus("Leonardo · карточка открыта, ищу видеоплеер");
+                            } else {
+                                resultCardOpened = false;
+                                Log.w(TAG, "Leonardo result card click did not succeed; will retry");
+                            }
+                            main.postDelayed(observer, clicked ? 1800L : 2200L);
                         });
                         return;
                     }
@@ -189,7 +196,7 @@ public final class LeonardoVideoPanel extends LinearLayout implements SiteAdapte
             + "}catch(x){return 'CLICK_ERROR:'+x.message;}})();";
     }
     private String scanScript() {
-        return "(function(p,opened){try{const norm=s=>(s||'').replace(/\\s+/g,' ').trim().toLowerCase();const key=norm(p).slice(0,Math.min(48,norm(p).length));"
+        return "(function(p,opened){try{const norm=s=>(s||'').replace(/\\s+/g,' ').trim().toLowerCase();const key=norm(p).slice(0,Math.min(22,norm(p).length));"
             + "const nodes=Array.from(document.querySelectorAll('div,article,section,button,[role=button]'));"
             + "const matches=nodes.filter(e=>{const t=norm(e.innerText||e.textContent);return key.length>8&&t.includes(key)&&e.querySelector('img,video,canvas');});"
             + "matches.sort((a,b)=>(a.innerText||'').length-(b.innerText||'').length);const card=matches[0]||null;"
@@ -205,10 +212,13 @@ public final class LeonardoVideoPanel extends LinearLayout implements SiteAdapte
             + "}catch(e){return JSON.stringify({matchingCard:false,videoUrl:'',error:String(e)});}})(" + org.json.JSONObject.quote(submittedPrompt) + "," + (resultCardOpened ? "true" : "false") + ");";
     }
     private String openResultCardScript() {
-        return "(function(p){try{const n=s=>(s||'').replace(/\\s+/g,' ').trim().toLowerCase();const k=n(p).slice(0,Math.min(48,n(p).length));"
+        return "(function(p){try{const n=s=>(s||'').replace(/\\s+/g,' ').trim().toLowerCase();const k=n(p).slice(0,Math.min(22,n(p).length));"
             + "const a=Array.from(document.querySelectorAll('div,article,section,button,[role=button]')).filter(e=>{const t=n(e.innerText||e.textContent);return k.length>8&&t.includes(k)&&e.querySelector('img,video,canvas');});"
             + "a.sort((x,y)=>(x.innerText||'').length-(y.innerText||'').length);const c=a[0];if(!c)return 'CARD_NOT_FOUND';"
-            + "const target=c.querySelector('img')||c;target.click();return 'CARD_CLICKED';"
+            + "const target=c.querySelector('video')||c.querySelector('img')||c;const r=target.getBoundingClientRect();"
+            + "if(r.width<20||r.height<20)return 'CARD_TARGET_NOT_VISIBLE';"
+            + "target.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,view:window}));"
+            + "return 'CARD_CLICKED';"
             + "}catch(e){return 'OPEN_ERROR:'+e.message;}})(" + org.json.JSONObject.quote(submittedPrompt) + ");";
     }
     private void enqueueDownload(String url) {
