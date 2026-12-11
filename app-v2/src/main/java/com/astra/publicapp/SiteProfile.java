@@ -1,6 +1,5 @@
 package com.astra.publicapp;
 
-/** Declarative browser capabilities for one website adapter. */
 public final class SiteProfile {
     public final String id;
     public final String displayName;
@@ -26,24 +25,25 @@ public final class SiteProfile {
     }
 
     public static SiteProfile perchance() {
-        return new SiteProfile("perchance", "Perchance",
-                "https://perchance.org/aigen-rus-edit",
+        return new SiteProfile("perchance", "Perchance", "https://perchance.org/aigen-rus-edit",
                 true, false, false, android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
     }
-
     public static SiteProfile flow() {
         return new SiteProfile("google_flow", "Google Flow",
                 "https://flow.google.com/u/1/project/c311a6f3-e3de-4490-b97c-54ddd8610af1",
                 true, false, false, android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
     }
-
     public static SiteProfile zsky() {
         return new SiteProfile("zsky", "ZSky", "https://zsky.ai/create",
                 true, true, false, android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
     }
-
     public static SiteProfile loreMotion() {
         return new SiteProfile("loremotion", "LoreMotion", "https://loremotion.com/generate/",
+                true, true, false, android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+    }
+    public static SiteProfile leonardo() {
+        return new SiteProfile("leonardo", "Leonardo AI",
+                "https://app.leonardo.ai/generate?model=auto-preset-video&aspectRatio=9:16&duration=5&quantity=1&seedEnabled=false&negativePromptEnabled=false",
                 true, true, false, android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
     }
 }
