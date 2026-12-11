@@ -10,28 +10,23 @@ public final class SiteAdapterRegistry {
     public interface Factory {
         SiteAdapter create(Activity host, String initialPrompt, GeneratorResultListener listener);
     }
-
     private static final Map<String, Factory> FACTORIES = new LinkedHashMap<>();
     static {
         register("google_flow", (host, prompt, listener) -> new FlowBrowserPanel(host, prompt, listener));
         register("perchance", (host, prompt, listener) -> new PerchanceBrowserPanel(host, true, prompt, listener));
+        register("leonardo", (host, prompt, listener) -> new LeonardoVideoPanel(host, prompt, listener));
     }
-
     private SiteAdapterRegistry() { }
-
     public static synchronized void register(String siteId, Factory factory) {
         if (siteId == null || !siteId.matches("[A-Za-z0-9_.-]{1,64}") || factory == null)
             throw new IllegalArgumentException("valid site ID and factory are required");
         FACTORIES.put(siteId, factory);
     }
-
-    public static synchronized SiteAdapter create(String siteId, Activity host,
-                                                   String prompt, GeneratorResultListener listener) {
+    public static synchronized SiteAdapter create(String siteId, Activity host, String prompt, GeneratorResultListener listener) {
         Factory factory = FACTORIES.get(siteId);
         if (factory == null) throw new IllegalArgumentException("Unknown site adapter: " + siteId);
         return factory.create(host, prompt == null ? "" : prompt, listener);
     }
-
     public static synchronized Map<String, Factory> factories() {
         return Collections.unmodifiableMap(new LinkedHashMap<>(FACTORIES));
     }
