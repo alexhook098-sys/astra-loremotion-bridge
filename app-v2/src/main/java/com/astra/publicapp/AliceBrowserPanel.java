@@ -409,7 +409,7 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
                     + "while(roots.length){var root=roots.shift();if(!root||seen.has(root))continue;seen.add(root);"
                     + "var all=root.querySelectorAll('*');for(var i=0;i<all.length;i++){var e=all[i];if(e.shadowRoot)roots.push(e.shadowRoot);"
                     + "var label=(e.innerText||e.getAttribute('aria-label')||e.textContent||'').replace(/\\s+/g,' ').trim().toLowerCase();"
-                    + "if(!(/загрузить\\s+фото/.test(label)||/upload\\s+photo/.test(label)))continue;var t=e,score=0;"
+                    + "if(!(label==='фото'||label==='photo'))continue;var t=e,score=0;"
                     + "for(var k=0;k<6&&t;k++,t=t.parentElement){var role=(t.getAttribute('role')||'').toLowerCase();"
                     + "var w=t.ownerDocument.defaultView,st=w?w.getComputedStyle(t):null;"
                     + "if(t.tagName==='BUTTON'||role==='button'||role==='menuitem'||t.hasAttribute('onclick')||t.hasAttribute('tabindex')||(st&&st.cursor==='pointer')){score=100-k;break;}}"
@@ -427,7 +427,7 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
                 } catch (Exception e) { Log.w(TAG, "Alice Photo target parse failed: " + raw, e); }
                 if (found == null || !found.optBoolean("ok", false)) {
                     Log.w(TAG, "Alice Photo DOM target not found; checking whether the photo is already attached: " + raw);
-                    progress("Кнопка «Загрузить фото» Alice не найдена. Проверяю, не прикрепилось ли фото уже…");
+                    progress("Пункт «Фото» Alice не найден. Проверяю состояние загрузки…");
                     main.postDelayed(() -> continueIfPhotoAlreadyAttached(), 900L);
                     return;
                 }
@@ -442,7 +442,7 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
                 float y=(float)(found.optDouble("y")*height/vh);
                 x=Math.max(1f,Math.min(x,width-1f)); y=Math.max(1f,Math.min(y,height-1f));
                 Log.i(TAG,"Alice Photo target="+found+" view="+width+"x"+height+" touch="+x+","+y);
-                progress("Найдена кнопка «Загрузить фото». Нажимаю её, чтобы передать выбранный файл штатному загрузчику Alice…");
+                progress("Найден пункт «Фото». Нажимаю его…");
                 long downTime=SystemClock.uptimeMillis();
                 MotionEvent down=MotionEvent.obtain(downTime,downTime,MotionEvent.ACTION_DOWN,x,y,0);
                 down.setSource(InputDevice.SOURCE_TOUCHSCREEN);
@@ -456,7 +456,7 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
                     boolean upHandled;
                     try { upHandled=webView.dispatchTouchEvent(up); } finally { up.recycle(); }
                     Log.i(TAG,"Alice Photo touch sent: down="+downHandled+" up="+upHandled);
-                    progress("Касание отправлено. Жду настоящий вызов файлового окна Alice…");
+                    progress("Нажатие «Фото» отправлено. Жду запрос файла Alice…");
                     // The single task watchdog handles a missing native chooser callback.
                 },75L);
             });
