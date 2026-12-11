@@ -1,0 +1,79 @@
+name: Build ASTRA V2 (Public Browser Workspace)
+# Build includes explicit FFmpegKit runtime dependency, batch frame extraction, and contact sheet recovery, diagnostics, and quick-open
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - feature/astra-v2-loremotion-chat-integration
+    paths:
+      - 'app-v2/**'
+      - 'settings.gradle'
+      - 'build.gradle'
+      - '.github/workflows/build-astra-v2.yml'
+  push:
+    branches:
+      - feature/astra-v2-public
+      - fix/astra-v2-pillow-esrgan-97
+      - fix/astra-v2-video-export-stability
+      - feature/astra-v2-zsky-embedded
+      - feature/astra-v2-loremotion-chat-integration
+      - feature/astra-universal-site-engine
+      - feature/astra-v2-flow-only
+      - fix/astra-v2-chat-scroll-and-composer
+      - feature/astra-v2-modular-site-adapters
+      - feature/astra-v2-clean-no-leonardo
+      - feature/alice-chat-first-background
+      - feature/alice-chat-first-background
+    paths:
+      - 'app-v2/**'
+      - 'settings.gradle'
+      - 'build.gradle'
+      - '.github/workflows/build-astra-v2.yml'
+
+concurrency:
+  group: astra-v2-public-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-v2:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # Chaquopy compiles Python bytecode during the Android build.
+      # The host interpreter must match the app's Python 3.11 runtime.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Verify Chaquopy build Python
+        run: |
+          python3.11 --version
+          python --version
+
+      - name: Install Android SDK platform
+        shell: bash
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
+          test -x "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses || true
+          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+
+      - name: Build public V2 only
+        run: gradle --no-daemon :app-v2:assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: astra-v2-public-debug
+          path: app-v2/build/outputs/apk/debug/app-v2-debug.apk
+          if-no-files-found: error
