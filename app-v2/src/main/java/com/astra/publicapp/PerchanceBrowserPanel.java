@@ -212,9 +212,7 @@ public final class PerchanceBrowserPanel extends LinearLayout implements SiteAda
     @Override public View panelView() { return this; }
 
     @Override public void showForLogin() {
-        setVisibility(View.VISIBLE);
-        android.view.View parent = (android.view.View) getParent();
-        if (parent != null) { parent.setAlpha(1f); parent.setClickable(true); }
+        SitePanelVisibility.showForLogin(host, this);
         onHostResume();
     }
 
@@ -786,9 +784,8 @@ public final class PerchanceBrowserPanel extends LinearLayout implements SiteAda
 
     public void minimizePerchance() {
         if (embedded) {
-            setVisibility(View.GONE);
-            android.view.View parent = (android.view.View) getParent();
-            if (parent != null) { parent.setAlpha(0.01f); parent.setClickable(false); }
+            SitePanelVisibility.hideForChat(host, this);
+            onHostPause();
         } else host.runOnUiThread(() -> host.moveTaskToBack(true));
     }
     @Override public void onHostPause() { if (webView != null) webView.onPause(); }
