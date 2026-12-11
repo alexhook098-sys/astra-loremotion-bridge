@@ -409,6 +409,7 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
                     + "while(roots.length){var root=roots.shift();if(!root||seen.has(root))continue;seen.add(root);"
                     + "var all=root.querySelectorAll('*');for(var i=0;i<all.length;i++){var e=all[i];if(e.shadowRoot)roots.push(e.shadowRoot);"
                     + "var label=(e.innerText||e.getAttribute('aria-label')||e.textContent||'').replace(/\\s+/g,' ').trim().toLowerCase();"
+                    // Only the second tap target changes from #252: Alice's visible «Фото» menu item.
                     + "if(!(label==='фото'||label==='photo'))continue;var t=e,score=0;"
                     + "for(var k=0;k<6&&t;k++,t=t.parentElement){var role=(t.getAttribute('role')||'').toLowerCase();"
                     + "var w=t.ownerDocument.defaultView,st=w?w.getComputedStyle(t):null;"
