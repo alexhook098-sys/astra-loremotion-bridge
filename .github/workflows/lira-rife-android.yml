@@ -18,9 +18,7 @@ jobs:
           java-version: '17'
       - uses: android-actions/setup-android@v3
         with:
-          accept-android-sdk-licenses: false
-      - name: Accept Android SDK licenses
-        run: yes | sdkmanager --licenses
+          accept-android-sdk-licenses: true
       - name: Install Android NDK and CMake
         run: sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"
       - uses: gradle/actions/setup-gradle@v4
