@@ -46,7 +46,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
-public final class PerchanceBrowserPanel extends LinearLayout {
+public final class PerchanceBrowserPanel extends LinearLayout implements SiteAdapter {
     private static final String TAG = "ASTRA-PERCHANCE";
     private static final String HOME = "https://perchance.org/aigen-rus-edit";
     private static final String BRIDGE_OBJECT = "ASTRA_PERCHANCE_BRIDGE";
@@ -217,7 +217,18 @@ public final class PerchanceBrowserPanel extends LinearLayout {
         }
     }
 
-    public void submitPrompt(String prompt) {
+    @Override public SiteProfile profile() { return new SiteProfile("perchance", "Perchance", HOME, true, false, false, WebSettings.MIXED_CONTENT_NEVER_ALLOW); }
+
+    @Override public View panelView() { return this; }
+
+    @Override public void showForLogin() {
+        setVisibility(View.VISIBLE);
+        android.view.View parent = (android.view.View) getParent();
+        if (parent != null) { parent.setAlpha(1f); parent.setClickable(true); }
+        onHostResume();
+    }
+
+    @Override public void submitPrompt(String prompt) {
         if (prompt == null || prompt.trim().isEmpty()) return;
         pendingPrompt = prompt.trim();
         promptInjected = false;
@@ -790,9 +801,9 @@ public final class PerchanceBrowserPanel extends LinearLayout {
             if (parent != null) { parent.setAlpha(0.01f); parent.setClickable(false); }
         } else host.runOnUiThread(() -> host.moveTaskToBack(true));
     }
-    public void onHostPause() { if (webView != null) webView.onPause(); }
-    public void onHostResume() { if (webView != null) webView.onResume(); }
-    public void dispose() {
+    @Override public void onHostPause() { if (webView != null) webView.onPause(); }
+    @Override public void onHostResume() { if (webView != null) webView.onResume(); }
+    @Override public void dispose() {
         observing = false;
         main.removeCallbacks(observer);
         if (webView != null) {
