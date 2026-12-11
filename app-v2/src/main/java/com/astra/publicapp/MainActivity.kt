@@ -273,8 +273,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } else if (role == "assistant") addAssistantBubble(content)
         }
         if (activeTool == "flow") addFlowPanel(transcript)
-        if (activeTool == "zsky") addZSkyPanel(transcript)
-        if (activeTool == "loremotion") addLoreMotionPanel(transcript)
         if (activeTool == "perchance") addPerchancePanel(transcript)
         if (activeTool == "pillow") addPillowPanel(transcript)
         if (activeTool == "video") addVideoStudioPanel(transcript)
@@ -2034,8 +2032,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         page.addView(toolTile("Google Flow", "Видео · промпт · результаты") {
             currentTab = "chat"; activeTool = "flow"; flowSection = "prompt"; render()
         })
-        page.addView(toolTile("ZSky", "Видео · встроенный вход · результаты") { currentTab = "chat"; activeTool = "zsky"; zskySection = "prompt"; render() })
-        page.addView(toolTile("LoreMotion", "Видео · прежний сайт · вход внутри чата") { currentTab = "chat"; activeTool = "loremotion"; render() })
         page.addView(toolTile("PixVerse", "Видео и анимация") { toast("Панель PixVerse добавим после подключения исполнителя.") })
         page.addView(toolTile("Perchance", "Генерация изображений") { currentTab = "chat"; activeTool = "perchance"; render() })
         page.addView(toolTile("Pillow Studio", "Изображения · размер · миниатюры") { currentTab = "chat"; activeTool = "pillow"; render() })
