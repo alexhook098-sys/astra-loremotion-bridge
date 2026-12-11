@@ -138,6 +138,33 @@ class GalleryActivity : ComponentActivity() {
         }
     }
 
+    private fun confirmDeleteSelected() {
+        val files = selectedFiles.map { File(it) }.filter { it.exists() }
+        if (files.isEmpty()) { Toast.makeText(this, "Сначала выбери кадры", Toast.LENGTH_SHORT).show(); return }
+        android.app.AlertDialog.Builder(this).setTitle("Удалить выбранное?")
+            .setMessage("Будет удалено файлов: " + files.size)
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Удалить") { _, _ ->
+                val failed = files.count { !it.delete() }
+                selectedFiles.clear(); selectionMode = false; render()
+                Toast.makeText(this, "Удалено: " + (files.size - failed), Toast.LENGTH_LONG).show()
+            }.show()
+    }
+    private fun confirmClearAll() {
+        val rootDir = GalleryStore.root(this)
+        val files = GalleryStore.allItems(this)
+        if (files.isEmpty()) { Toast.makeText(this, "Галерея уже пуста", Toast.LENGTH_SHORT).show(); return }
+        android.app.AlertDialog.Builder(this).setTitle("Очистить всю галерею?")
+            .setMessage("Удалить все кадры и видео LIRA RIFE? Исходные фото телефона не затрагиваются.")
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Очистить") { _, _ ->
+                files.forEach { it.delete() }
+                rootDir.walkBottomUp().filter { it.isDirectory && it != rootDir }.forEach { it.delete() }
+                selectedFiles.clear(); selectionMode = false; albumFilter = null; render()
+                Toast.makeText(this, "Галерея очищена", Toast.LENGTH_SHORT).show()
+            }.show()
+    }
+
     private fun emptyState() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
