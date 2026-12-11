@@ -739,7 +739,7 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
             // Case 2: Alice displayed its own Camera / Photo / Files sheet first.
             // Click its Photo item, then let WebChromeClient receive the real file request.
             progress("Фото выбрано. Открываю штатную загрузку Alice…");
-            clickPhotoMenuOption();
+            clickAliceUploadPhotoControl();
         });
     }
 
@@ -840,7 +840,7 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
                     if (menuPicker) {
                         queuedAutomationImage = result;
                         progress("Фото выбрано. Открываю штатную загрузку Alice…");
-                        clickPhotoMenuOption();
+                        clickAliceUploadPhotoControl();
                     } else if (callback != null) {
                         callback.onReceiveValue(new Uri[]{result});
                         if (automationUploadStarted && queuedAutomationPrompt != null) {
