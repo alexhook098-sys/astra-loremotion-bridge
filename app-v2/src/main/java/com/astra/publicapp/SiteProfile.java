@@ -25,6 +25,12 @@ public final class SiteProfile {
         this.mixedContentMode = mixedContentMode;
     }
 
+    public static SiteProfile perchance() {
+        return new SiteProfile("perchance", "Perchance",
+                "https://perchance.org/aigen-rus-edit",
+                true, false, false, android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+    }
+
     public static SiteProfile flow() {
         return new SiteProfile("google_flow", "Google Flow",
                 "https://flow.google.com/u/1/project/c311a6f3-e3de-4490-b97c-54ddd8610af1",
