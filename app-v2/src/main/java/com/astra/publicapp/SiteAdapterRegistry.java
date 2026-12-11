@@ -14,6 +14,7 @@ public final class SiteAdapterRegistry {
     private static final Map<String, Factory> FACTORIES = new LinkedHashMap<>();
     static {
         register("google_flow", (host, prompt, listener) -> new FlowBrowserPanel(host, prompt, listener));
+        register("perchance", (host, prompt, listener) -> new PerchanceBrowserPanel(host, true, prompt, listener));
     }
 
     private SiteAdapterRegistry() { }
