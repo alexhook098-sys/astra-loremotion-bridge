@@ -20,6 +20,7 @@ on:
       - feature/astra-v2-loremotion-chat-integration
       - feature/astra-universal-site-engine
       - feature/astra-v2-flow-only
+      - fix/astra-v2-chat-scroll-and-composer
     paths:
       - 'app-v2/**'
       - 'settings.gradle'
