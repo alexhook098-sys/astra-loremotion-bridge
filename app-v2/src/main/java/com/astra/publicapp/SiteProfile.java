@@ -37,6 +37,11 @@ public final class SiteProfile {
                 true, false, false, android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
     }
 
+    public static SiteProfile alice() {
+        return new SiteProfile("alice", "Alice", "https://alice.yandex.ru/media",
+                true, false, false, android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+    }
+
     public static SiteProfile zsky() {
         return new SiteProfile("zsky", "ZSky", "https://zsky.ai/create",
                 true, true, false, android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
