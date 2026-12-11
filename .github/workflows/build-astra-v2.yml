@@ -21,6 +21,7 @@ on:
       - feature/astra-universal-site-engine
       - feature/astra-v2-flow-only
       - fix/astra-v2-chat-scroll-and-composer
+      - feature/astra-v2-modular-site-adapters
     paths:
       - 'app-v2/**'
       - 'settings.gradle'
