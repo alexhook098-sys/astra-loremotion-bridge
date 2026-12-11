@@ -16,8 +16,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android NDK and CMake
+        run: sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"
       - uses: gradle/actions/setup-gradle@v4
-      - name: Build debug APK
+      - name: Build debug APK with JNI/Vulkan bridge
         working-directory: lira-rife-android
         run: gradle assembleDebug
       - name: Upload APK
