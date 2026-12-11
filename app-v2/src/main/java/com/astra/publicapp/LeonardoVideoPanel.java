@@ -3,6 +3,11 @@ package com.astra.publicapp;
 import android.app.Activity;
 import android.app.DownloadManager;
 import android.content.Context;
+import android.content.ContentValues;
+import android.provider.MediaStore;
+import android.webkit.JavascriptInterface;
+import android.util.Base64;
+import java.io.OutputStream;
 import android.net.Uri;
 import android.os.Environment;
 import android.os.Handler;
@@ -100,6 +105,7 @@ public final class LeonardoVideoPanel extends LinearLayout implements SiteAdapte
         SiteWebViewFactory.configure(webView, profile());
         webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
         webView.setWebChromeClient(new WebChromeClient());
+        webView.addJavascriptInterface(new BlobBridge(), "ASTRALeonardoBridge");
         webView.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView view, String url) {
                 pageLoaded = true;
@@ -189,6 +195,7 @@ public final class LeonardoVideoPanel extends LinearLayout implements SiteAdapte
             + "matches.sort((a,b)=>(a.innerText||'').length-(b.innerText||'').length);const card=matches[0]||null;"
             + "const vs=Array.from(document.querySelectorAll('video'));const v=vs.length?vs[vs.length-1]:null;"
             + "const url=v?(v.currentSrc||v.src||((v.querySelector('source')||{}).src)||''):'';"
+            + "if(url.startsWith('blob:')&&!window.__astraLeonardoBlobCapture){window.__astraLeonardoBlobCapture=true;fetch(url).then(r=>r.blob()).then(b=>{const fr=new FileReader();fr.onload=()=>{const x=String(fr.result||'').split(',')[1]||'';if(x)window.ASTRALeonardoBridge.saveVideo(x);};fr.readAsDataURL(b);}).catch(e=>console.error('ASTRA blob capture',e));}"
             + "return JSON.stringify({matchingCard:!!card,videoUrl:url,videoCount:vs.length});"
             + "}catch(e){return JSON.stringify({matchingCard:false,videoUrl:'',error:String(e)});}})(" + org.json.JSONObject.quote(submittedPrompt) + ");";
     }
@@ -253,6 +260,36 @@ public final class LeonardoVideoPanel extends LinearLayout implements SiteAdapte
             Log.w(TAG, "Download polling failed", e);
         }
         main.postDelayed(() -> pollDownload(downloadId, attempt + 1), 1000L);
+    }
+
+    private final class BlobBridge {
+        @JavascriptInterface public void saveVideo(String base64) {
+            if (base64 == null || base64.isEmpty()) return;
+            new Thread(() -> {
+                try {
+                    byte[] bytes = Base64.decode(base64, Base64.DEFAULT);
+                    if (bytes.length < 1024) throw new IllegalStateException("Видео слишком маленькое");
+                    ContentValues values = new ContentValues();
+                    values.put(MediaStore.Video.Media.DISPLAY_NAME, "ASTRA_Leonardo_" + System.currentTimeMillis() + ".mp4");
+                    values.put(MediaStore.Video.Media.MIME_TYPE, "video/mp4");
+                    if (android.os.Build.VERSION.SDK_INT >= 29)
+                        values.put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/ASTRA/Leonardo");
+                    Uri uri = host.getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values);
+                    if (uri == null) throw new IllegalStateException("Не удалось создать файл видео");
+                    try (OutputStream out = host.getContentResolver().openOutputStream(uri)) {
+                        if (out == null) throw new IllegalStateException("Не удалось открыть файл");
+                        out.write(bytes); out.flush();
+                    }
+                    main.post(() -> {
+                        progress("MP4 извлечён из WebView и сохранён.");
+                        if (listener != null) listener.onLeonardoVideoReady(uri);
+                    });
+                } catch (Exception e) {
+                    Log.e(TAG, "Blob video extraction failed", e);
+                    main.post(() -> progress("Не удалось извлечь MP4 из WebView: " + e.getMessage()));
+                }
+            }, "astra-leonardo-blob").start();
+        }
     }
 
     private void progress(String message) {
