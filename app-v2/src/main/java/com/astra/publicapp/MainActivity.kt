@@ -82,6 +82,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var loreMotionPrompt = ""
     private var loreMotionPromptInput: EditText? = null
     private var loreMotionLastStatus = "LoreMotion ещё не запускался."
+    private var leonardoPrompt = ""
+    private var leonardoLastStatus = "Leonardo ещё не запускался."
+    private var leonardoPanel: LeonardoVideoPanel? = null
     private var selectedModel = "openai/gpt-4o-mini"
     private var busy = false
     private val REQUEST_PICK_VIDEO = 502
@@ -190,6 +193,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         zskyPanel?.dispose(); zskyPanel = null
         loreMotionPanel?.dispose(); loreMotionPanel = null
         perchancePanel?.dispose(); perchancePanel = null
+        leonardoPanel?.dispose(); leonardoPanel = null
         worker.shutdownNow()
         super.onDestroy()
     }
@@ -285,6 +289,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } else if (role == "assistant") addAssistantBubble(content)
         }
         if (activeTool == "flow") addFlowPanel(transcript)
+        if (activeTool == "leonardo") addLeonardoPanel(transcript)
         // Flow-only V2: ZSky and LoreMotion panels are intentionally not exposed.
         if (activeTool == "perchance") addPerchancePanel(transcript)
         if (activeTool == "pillow") addPillowPanel(transcript)
@@ -450,6 +455,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         perchancePanel?.onHostResume()
     }
 
+    private fun ensureLeonardoPanel() {
+        if (leonardoPanel == null) {
+            leonardoPanel = SiteAdapterRegistry.create("leonardo", this, "", generatorListener) as LeonardoVideoPanel
+            workerHost.addView(leonardoPanel, FrameLayout.LayoutParams(-1, -1))
+        }
+        leonardoPanel?.onHostResume()
+    }
+
     private fun ensureLoreMotionPanel() {
         if (loreMotionPanel == null) {
             loreMotionPanel = SiteAdapterRegistry.create("loremotion", this, "", generatorListener) as LoreMotionBrowserPanel
@@ -537,6 +550,33 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     completeSiteTask("loremotion", uri)
                     toast("LoreMotion: видео сохранено и добавлено в чат")
                 }
+                if (currentTab == "chat" || currentTab == "gallery") {
+                    if (currentTab == "chat") scrollChatToBottom = true
+                    render()
+                }
+            }
+        }
+        override fun onLeonardoProgress(message: String) {
+            leonardoLastStatus = message
+            prefs.edit().putString("leonardo_last_status", message).apply()
+            main.post { if (!isFinishing && !isDestroyed && activeTool == "leonardo") toast("Leonardo: $message") }
+        }
+        override fun onLeonardoVideoReady(uri: Uri) {
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                val prompt = prefs.getString("leonardo_inflight_prompt", leonardoPrompt).orEmpty()
+                if (saveGeneratedMedia(uri, "video", prompt)) {
+                    history.add(JSONObject().put("role", "assistant")
+                        .put("content", "Видео Leonardo AI готово")
+                        .put("mediaUri", uri.toString())
+                        .put("mediaType", "video")
+                        .put("prompt", prompt)
+                        .put("created", System.currentTimeMillis()))
+                    saveHistory()
+                    completeSiteTask("leonardo", uri)
+                    toast("Leonardo: видео сохранено и добавлено в чат")
+                }
+                prefs.edit().remove("leonardo_inflight_prompt").apply()
                 if (currentTab == "chat" || currentTab == "gallery") {
                     if (currentTab == "chat") scrollChatToBottom = true
                     render()
@@ -851,6 +891,57 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             loreMotionPanel?.hideForChat()
             activeTool = ""
             render()
+        }, LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(8) })
+        parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(13) })
+    }
+
+    private fun addLeonardoPanel(parent: LinearLayout) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(13), dp(14), dp(13), dp(14))
+            background = round(Color.rgb(21, 22, 37), 20)
+        }
+        val title = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        title.addView(label("✧  LEONARDO AI", 15, white, true), LinearLayout.LayoutParams(0, -2, 1f))
+        title.addView(label("AUTO VIDEO", 8, green, true))
+        card.addView(title)
+        card.addView(label("Войди в Leonardo один раз. ASTRA использует выбранные на сайте настройки Auto Video. На первом этапе: вертикальный формат 9:16, 5 секунд, одна генерация.", 12, muted, false, 8))
+        card.addView(actionButton("Открыть Leonardo внутри ASTRA / войти", false, 44) {
+            ensureLeonardoPanel()
+            leonardoPanel?.showForLogin()
+        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(10) })
+        val prompt = EditText(this).apply {
+            setText(leonardoPrompt)
+            setTextColor(white); setHintTextColor(muted)
+            hint = "Опиши видео для Leonardo…"
+            minLines = 3; maxLines = 6; textSize = 14f; gravity = Gravity.TOP
+            setPadding(dp(12), dp(12), dp(12), dp(12)); background = round(surface2, 14)
+        }
+        card.addView(prompt, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        card.addView(label("Состояние: $leonardoLastStatus", 12, green, false, 8))
+        card.addView(actionButton("Создать видео в Leonardo", true, 46) {
+            leonardoPrompt = prompt.text.toString().trim()
+            if (leonardoPrompt.isBlank()) toast("Сначала введи промпт.")
+            else {
+                try {
+                    beginSiteTask("leonardo", leonardoPrompt)
+                    prefs.edit().putString("leonardo_prompt", leonardoPrompt)
+                        .putString("leonardo_inflight_prompt", leonardoPrompt).commit()
+                    ensureLeonardoPanel()
+                    leonardoPanel?.submitPrompt(leonardoPrompt)
+                    leonardoLastStatus = "Промпт передан Leonardo"
+                    toast("Передаю промпт Leonardo…")
+                } catch (e: Exception) { toast(e.message ?: "Не удалось сохранить задачу Leonardo") }
+            }
+        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+        card.addView(actionButton("← Вернуться в чат", false, 42) {
+            leonardoPanel?.let { SitePanelVisibility.hideForChat(this, it) }
+            activeTool = ""; render()
+        }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
+        card.addView(label("После обнаружения новой карточки ASTRA попробует скачать MP4 и добавить его в чат и галерею. Leonardo расходует токены аккаунта.", 11, muted, false, 9))
+        card.addView(chip("Свернуть инструмент") {
+            leonardoPanel?.let { SitePanelVisibility.hideForChat(this, it) }
+            activeTool = ""; render()
         }, LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(8) })
         parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(13) })
     }
@@ -2097,6 +2188,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         page.addView(label("ТВОРЧЕСКИЙ ЦЕХ", 10, violet, true))
         page.addView(label("Лаборатория", 27, white, true, 5))
         page.addView(label("Инструменты, которые можно вызвать прямо из диалога.", 13, muted, false, 4))
+        page.addView(toolTile("Leonardo AI", "Видео · Auto Video · вертикальный формат") { currentTab = "chat"; activeTool = "leonardo"; scrollChatToBottom = true; render() })
         page.addView(toolTile("Google Flow", "Видео · промпт · результаты") {
             currentTab = "chat"; activeTool = "flow"; scrollChatToBottom = true; flowSection = "prompt"; render()
         })
@@ -2175,6 +2267,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         history.add(JSONObject().put("role", "user").put("content", text))
         saveHistory()
         val lower = text.lowercase()
+        if (lower.contains("leonardo") || lower.contains("леонардо")) {
+            activeTool = "leonardo"; scrollChatToBottom = true; ensureLeonardoPanel()
+            history.add(JSONObject().put("role", "assistant").put("content", "Открываю Leonardo AI. Сначала можно войти в аккаунт, затем подготовим видеогенерацию. 💜")); saveHistory()
+            render()
+            return
+        }
         if (lower.contains("flow") || lower.contains("флоу")) {
             activeTool = "flow"; scrollChatToBottom = true; flowSection = "prompt"; ensureFlowPanel()
             history.add(JSONObject().put("role", "assistant").put("content", "Открываю Google Flow прямо здесь. Давай подготовим запрос вместе. 💜")); saveHistory()
@@ -2359,6 +2457,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         } catch (_: Exception) { history.clear() }
         flowPrompt = prefs.getString("flow_prompt", "") ?: ""
+        leonardoPrompt = prefs.getString("leonardo_prompt", "") ?: ""
+        leonardoLastStatus = prefs.getString("leonardo_last_status", "Leonardo ещё не запускался.") ?: "Leonardo ещё не запускался."
     }
 
     private fun saveHistory() {
