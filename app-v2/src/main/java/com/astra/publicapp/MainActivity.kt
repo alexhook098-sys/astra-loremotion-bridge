@@ -783,6 +783,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         card.addView(prompt, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         card.addView(label(aliceSelectedImageUri?.let { "Фото выбрано · готово к отправке" } ?: "Фото ещё не выбрано", 11, if (aliceSelectedImageUri != null) green else muted, false, 6))
         card.addView(actionButton("Выбрать фото из галереи", false, 44) {
+            prefs.edit().putString("alice_last_prompt", prompt.text.toString()).apply()
             val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE); type = "image/*"
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
