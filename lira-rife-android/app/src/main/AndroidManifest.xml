@@ -6,6 +6,7 @@
         android:icon="@drawable/ic_lira_logo"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:requestLegacyExternalStorage="true">
+        <activity android:name=".GalleryActivity" android:exported="false" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
