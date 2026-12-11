@@ -120,18 +120,8 @@ public final class PerchanceBrowserPanel extends LinearLayout implements SiteAda
         root.addView(bar, new LinearLayout.LayoutParams(-1, -2));
 
         webView = new WebView(host);
-        WebSettings settings = webView.getSettings();
-        settings.setJavaScriptEnabled(true);
-        settings.setDomStorageEnabled(true);
-        settings.setDatabaseEnabled(true);
-        settings.setLoadsImagesAutomatically(true);
-        settings.setJavaScriptCanOpenWindowsAutomatically(true);
-        settings.setSupportMultipleWindows(false);
-        settings.setMediaPlaybackRequiresUserGesture(false);
+        SiteWebViewFactory.configure(webView, profile());
 
-        CookieManager cookies = CookieManager.getInstance();
-        cookies.setAcceptCookie(true);
-        cookies.setAcceptThirdPartyCookies(webView, true);
 
         installFrameCaptureBridge();
 
