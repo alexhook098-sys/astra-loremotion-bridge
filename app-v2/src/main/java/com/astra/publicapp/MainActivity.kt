@@ -2254,6 +2254,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             render()
             return
         }
+        if (lower.contains("открой") || lower.startsWith("open ")) {
+            val requestedUrl = Regex("https?://[^\\s]+|(?:www\\.)?[a-zA-Z0-9-]+\\.[a-zA-Z]{2,}(?:/[^\\s]*)?")
+                .find(text)?.value?.trimEnd('.', ',', ')', ']')
+            val target = when {
+                lower.contains("perchance") -> Triple("https://perchance.org/aigen-rus-edit", "Perchance", "Открываю Perchance в браузере ASTRA.")
+                lower.contains("google") -> Triple("https://www.google.com/", "Google", "Открываю Google в браузере ASTRA.")
+                lower.contains("пример") || lower.contains("example") || lower.contains("тестовый сайт") ->
+                    Triple("https://example.com/", "Тестовый сайт", "Открываю тестовую страницу для проверки браузера.")
+                requestedUrl != null -> {
+                    val normalized = if (requestedUrl.startsWith("http", true)) requestedUrl else "https://$requestedUrl"
+                    Triple(normalized, Uri.parse(normalized).host ?: "Сайт", "Открываю сайт в браузере ASTRA.")
+                }
+                else -> null
+            }
+            if (target != null) {
+                history.add(JSONObject().put("role", "assistant").put("content", target.third)); saveHistory()
+                openGeneratorWebsite(target.first, target.second, "")
+                return
+            }
+        }
         if (lower.contains("закрой инструмент") || lower.contains("сверни панель")) {
             activeTool = ""
             history.add(JSONObject().put("role", "assistant").put("content", "Готово, свернула панель. Мы остаёмся в нашем разговоре.")); saveHistory()
