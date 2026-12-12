@@ -491,22 +491,51 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
                 x=Math.max(1f,Math.min(x,width-1f)); y=Math.max(1f,Math.min(y,height-1f));
                 Log.i(TAG,"Alice Photo target="+found+" view="+width+"x"+height+" touch="+x+","+y);
                 progress("Найдена кнопка «Загрузить фото». Нажимаю её…");
-                long downTime=SystemClock.uptimeMillis();
-                MotionEvent down=MotionEvent.obtain(downTime,downTime,MotionEvent.ACTION_DOWN,x,y,0);
-                down.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-                boolean downHandled;
-                try { downHandled=webView.dispatchTouchEvent(down); } finally { down.recycle(); }
-                final float tx=x, ty=y;
-                main.postDelayed(() -> {
-                    if(destroyed||webView==null)return;
-                    MotionEvent up=MotionEvent.obtain(downTime,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,tx,ty,0);
-                    up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-                    boolean upHandled;
-                    try { upHandled=webView.dispatchTouchEvent(up); } finally { up.recycle(); }
-                    Log.i(TAG,"Alice Upload Photo touch sent: down="+downHandled+" up="+upHandled);
-                    progress("Первый клик «Загрузить фото» выполнен. Ищу пункт «Фото» в открывшемся меню…");
-                    main.postDelayed(() -> clickAlicePhotoMenuItem(), 350L);
-                },75L);
+                // Diagnostic-only probe: record whether the webpage itself receives the
+                // native gesture. Android dispatch return values alone do not prove a DOM click.
+                final String armProbe = "(function(){"
+                        + "window.__astraUploadTouchProbe=[];"
+                        + "['pointerdown','pointerup','touchstart','touchend','click'].forEach(function(t){"
+                        + "window.addEventListener(t,function(e){var n=e.target;window.__astraUploadTouchProbe.push({type:t,"
+                        + "tag:n&&n.tagName||'',text:(n&&(n.innerText||n.textContent)||'').replace(/\\s+/g,' ').trim().slice(0,70),"
+                        + "x:Math.round(e.clientX||0),y:Math.round(e.clientY||0)});},true);});"
+                        + "return 'armed';})()";
+                webView.evaluateJavascript(armProbe, armed -> {
+                    Log.i(TAG, "Alice first-touch probe armed=" + armed + " attached="
+                            + webView.isAttachedToWindow() + " focused=" + webView.hasFocus()
+                            + " windowFocus=" + webView.hasWindowFocus());
+                    long downTime=SystemClock.uptimeMillis();
+                    MotionEvent down=MotionEvent.obtain(downTime,downTime,MotionEvent.ACTION_DOWN,x,y,0);
+                    down.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+                    boolean downHandled;
+                    try { downHandled=webView.dispatchTouchEvent(down); } finally { down.recycle(); }
+                    final float tx=x, ty=y;
+                    main.postDelayed(() -> {
+                        if(destroyed||webView==null)return;
+                        MotionEvent up=MotionEvent.obtain(downTime,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,tx,ty,0);
+                        up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+                        boolean upHandled;
+                        try { upHandled=webView.dispatchTouchEvent(up); } finally { up.recycle(); }
+                        Log.i(TAG,"Alice Upload Photo Android dispatch: down="+downHandled+" up="+upHandled
+                                + " attached="+webView.isAttachedToWindow()+" focused="+webView.hasFocus()
+                                + " windowFocus="+webView.hasWindowFocus());
+                        main.postDelayed(() -> {
+                            if(destroyed||webView==null)return;
+                            String resultJs = "(function(){var b=document.body&&document.body.innerText||'';"
+                                    + "var overlays=[...document.querySelectorAll('[role=dialog],[role=menu],[aria-modal=true],[data-state=open]')]"
+                                    + ".filter(e=>e.getClientRects().length).map(e=>(e.innerText||e.textContent||'').replace(/\\s+/g,' ').trim().slice(0,140)).slice(0,8);"
+                                    + "return JSON.stringify({events:window.__astraUploadTouchProbe||[],"
+                                    + "uploadVisible:/загрузить\\s+фото|upload\\s+photo/i.test(b),"
+                                    + "bodyTail:b.slice(-500),overlays:overlays,ready:document.readyState,"
+                                    + "url:location.href,scrollX:scrollX,scrollY:scrollY});})()";
+                            webView.evaluateJavascript(resultJs, snapshot -> {
+                                Log.i(TAG, "ALICE_FIRST_TOUCH_RESULT=" + snapshot);
+                                progress("Проверяю результат первого касания Alice…");
+                                main.postDelayed(() -> clickAlicePhotoMenuItem(), 350L);
+                            });
+                        }, 500L);
+                    },75L);
+                });
             });
         },180L);
     }
@@ -522,8 +551,8 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
         poll[0] = () -> {
             if (destroyed || webView == null || !automationUploadStarted) return;
             if (++attempts[0] > 20) {
-                Log.w(TAG, "Alice Photo menu item did not appear after Upload Photo tap");
-                progress("Меню Alice открылось, но пункт «Фото» не найден. Остальной сценарий не меняю.");
+                Log.w(TAG, "Alice Photo menu item did not appear after Upload Photo tap; inspect ALICE_FIRST_TOUCH_RESULT");
+                progress("Не удалось подтвердить открытие меню Alice после касания. Остальной сценарий не меняю.");
                 return;
             }
             // Exact #268 implementation: exact visible label, clickable-ancestor
