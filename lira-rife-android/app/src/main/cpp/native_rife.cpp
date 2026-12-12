@@ -53,7 +53,7 @@ static bool bitmap_to_rgb(JNIEnv* env, jobject bitmap, ncnn::Mat& image) {
         return false;
     }
 
-    image.create(static_cast<int>(info.width), static_cast<int>(info.height), 3u);
+    image.create(static_cast<int>(info.width), static_cast<int>(info.height), (size_t)3u, 3);
     if (image.empty()) {
         AndroidBitmap_unlockPixels(env, bitmap);
         return false;
