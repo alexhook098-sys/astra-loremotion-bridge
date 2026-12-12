@@ -32,8 +32,8 @@ function(rife_add_shader shader)
     add_custom_command(
         OUTPUT "${shader_header}"
         COMMAND ${CMAKE_COMMAND}
-            -DSHADER_SRC="${RIFE_ENGINE_DIR}/src/${shader}"
-            -DSHADER_COMP_HEADER="${shader_header}"
+            "-DSHADER_SRC=${RIFE_ENGINE_DIR}/src/${shader}"
+            "-DSHADER_COMP_HEADER=${shader_header}"
             -P "${RIFE_ENGINE_DIR}/src/generate_shader_comp_header.cmake"
         DEPENDS "${RIFE_ENGINE_DIR}/src/${shader}"
                 "${RIFE_ENGINE_DIR}/src/generate_shader_comp_header.cmake"
