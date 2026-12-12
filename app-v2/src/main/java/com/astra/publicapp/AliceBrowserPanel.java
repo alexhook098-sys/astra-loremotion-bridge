@@ -484,104 +484,77 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
         poll[0] = () -> {
             if (destroyed || webView == null || !automationUploadStarted) return;
             if (++attempts[0] > 20) {
-                Log.w(TAG, "Alice Photo menu item did not appear after Upload Photo tap");
-                progress("Меню Alice открылось, но пункт «Фото» не найден. Остальной сценарий не меняю.");
+                Log.w(TAG, "Alice Photo menu item not found after Upload Photo tap");
+                progress("Меню Alice открылось, но пункт «Фото» не найден.");
                 return;
             }
+
+            // Deliberately mirror the proven #268 Upload Photo target search:
+            // inspect visible text, climb to its clickable ancestor, obtain its
+            // bounding rectangle, then send DOWN/UP through the WebView.
+            // Only the target phrase differs: "Фото" instead of "Загрузить фото".
             String js = "(function(){var roots=[document],seen=new Set(),hits=[];"
                     + "while(roots.length){var root=roots.shift();if(!root||seen.has(root))continue;seen.add(root);"
                     + "var all=root.querySelectorAll('*');for(var i=0;i<all.length;i++){var e=all[i];if(e.shadowRoot)roots.push(e.shadowRoot);"
                     + "var label=(e.innerText||e.getAttribute('aria-label')||e.textContent||'').replace(/\\s+/g,' ').trim().toLowerCase();"
-                    + "if(label!=='фото'&&label!=='photo')continue;var t=e,score=0;"
+                    + "if(!/(^|\\\\s)(фото|photo)(\\\\s|$)/.test(label))continue;var t=e,score=0;"
                     + "for(var k=0;k<6&&t;k++,t=t.parentElement){var role=(t.getAttribute('role')||'').toLowerCase();"
                     + "var w=t.ownerDocument.defaultView,st=w?w.getComputedStyle(t):null;"
                     + "if(t.tagName==='BUTTON'||role==='button'||role==='menuitem'||t.hasAttribute('onclick')||t.hasAttribute('tabindex')||(st&&st.cursor==='pointer')){score=100-k;break;}}"
                     + "t=t||e;var r=t.getBoundingClientRect();if(r.width<=0||r.height<=0||r.bottom<=0||r.right<=0||r.top>=innerHeight||r.left>=innerWidth)continue;"
                     + "hits.push({score:score,area:r.width*r.height,x:r.left+r.width/2,y:r.top+r.height/2,tag:t.tagName,role:t.getAttribute('role'),text:(t.innerText||t.textContent||'').trim().slice(0,80)});}}"
-                    + "if(!hits.length)return JSON.stringify({ok:false});hits.sort((a,b)=>b.score-a.score||a.area-b.area);var h=hits[0];"
-                    + "return JSON.stringify({ok:true,x:h.x,y:h.y,vw:innerWidth,vh:innerHeight,text:h.text,hits:hits.length});})()";
+                    + "if(!hits.length)return JSON.stringify({ok:false,reason:'photo_dom_target_not_found',roots:seen.size,w:innerWidth,h:innerHeight});"
+                    + "hits.sort((a,b)=>b.score-a.score||a.area-b.area);var h=hits[0];"
+                    + "return JSON.stringify({ok:true,x:h.x,y:h.y,vw:innerWidth,vh:innerHeight,tag:h.tag,role:h.role,text:h.text,score:h.score,hits:hits.length});})()";
+
             webView.evaluateJavascript(js, raw -> {
-                JSONObject found=null;
+                JSONObject found = null;
                 try {
-                    Object parsed=new org.json.JSONTokener(raw).nextValue();
-                    found=parsed instanceof String?new JSONObject((String)parsed):parsed instanceof JSONObject?(JSONObject)parsed:null;
-                } catch(Exception e){Log.w(TAG,"Alice Photo menu target parse failed: "+raw,e);}
-                if(found==null||!found.optBoolean("ok",false)){
-                    // Alice's Camera / Photo / Files chooser is outside the inspectable DOM
-                    // on some Android builds. Fall back to the center tile in its 3-column sheet.
-                    if (attempts[0] >= 4) {
-                        int width=webView.getWidth(), height=webView.getHeight();
-                        if (width>0 && height>0) {
-                            // The chooser sheet can be a native child overlay above the WebView.
-                            // Dispatch through the Activity decor view in screen coordinates so
-                            // Android routes the gesture to the topmost view, not directly to WebView.
-                            int[] webOnScreen = new int[2];
-                            webView.getLocationOnScreen(webOnScreen);
-                            float screenX = webOnScreen[0] + width * 0.50f;
-                            float screenY = webOnScreen[1] + height * 0.84f;
-                            View decor = host.getWindow() != null ? host.getWindow().getDecorView() : null;
-                            if (decor == null) {
-                                Log.e(TAG, "Alice Photo fallback: Activity decor view unavailable");
-                                progress("Не удалось получить окно Android для выбора «Фото».");
-                                return;
-                            }
-                            int[] decorOnScreen = new int[2];
-                            decor.getLocationOnScreen(decorOnScreen);
-                            final float x = screenX - decorOnScreen[0];
-                            final float y = screenY - decorOnScreen[1];
-                            Log.w(TAG,"Alice Photo label absent from DOM; dispatching center tile through Activity decor: screen="
-                                    +screenX+","+screenY+" decor="+x+","+y+" web="+width+"x"+height);
-                            progress("Меню Alice открыто. Передаю касание пункту «Фото» через окно приложения…");
-                            long downTime=SystemClock.uptimeMillis();
-                            MotionEvent down=MotionEvent.obtain(downTime,downTime,MotionEvent.ACTION_DOWN,x,y,0);
-                            down.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-                            boolean downHandled;
-                            try { downHandled=decor.dispatchTouchEvent(down); } finally { down.recycle(); }
-                            main.postDelayed(() -> {
-                                if(destroyed||!automationUploadStarted)return;
-                                MotionEvent up=MotionEvent.obtain(downTime,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,x,y,0);
-                                up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-                                boolean upHandled;
-                                try { upHandled=decor.dispatchTouchEvent(up); } finally { up.recycle(); }
-                                Log.i(TAG,"Alice Photo Activity-decor tap dispatched: down="+downHandled+" up="+upHandled);
-                                progress("Касание пункта «Фото» передано окну Android. Проверяю открытие выбора изображения…");
-                                main.postDelayed(() -> {
-                                    if(destroyed||!automationUploadStarted)return;
-                                    if (pendingFileCallback != null) {
-                                        Log.i(TAG,"Alice Photo selection opened file chooser callback");
-                                        progress("Alice запросила файл. Передаю выбранное в чате фото…");
-                                    } else {
-                                        Log.w(TAG,"Alice Photo tap sent but file chooser callback not observed yet");
-                                        progress("Касание отправлено; ожидаю запрос Alice на прикрепление фото…");
-                                    }
-                                },700L);
-                            },75L);
-                            return;
-                        }
-                    }
-                    main.postDelayed(poll[0],250L);return;
+                    Object parsed = new org.json.JSONTokener(raw).nextValue();
+                    found = parsed instanceof String ? new JSONObject((String) parsed)
+                            : parsed instanceof JSONObject ? (JSONObject) parsed : null;
+                } catch (Exception e) { Log.w(TAG, "Alice Photo target parse failed: " + raw, e); }
+
+                if (found == null || !found.optBoolean("ok", false)) {
+                    Log.i(TAG, "Alice Photo target not visible yet; retry " + attempts[0] + ": " + raw);
+                    main.postDelayed(poll[0], 250L);
+                    return;
                 }
-                int width=webView.getWidth(),height=webView.getHeight();
-                double vw=found.optDouble("vw",0),vh=found.optDouble("vh",0);
-                if(width<=0||height<=0||vw<=0||vh<=0){Log.w(TAG,"Invalid Alice Photo menu geometry: "+found);return;}
-                final float x=Math.max(1f,Math.min((float)(found.optDouble("x")*width/vw),width-1f));
-                final float y=Math.max(1f,Math.min((float)(found.optDouble("y")*height/vh),height-1f));
-                final int count=found.optInt("hits");
-                long downTime=SystemClock.uptimeMillis();
-                MotionEvent down=MotionEvent.obtain(downTime,downTime,MotionEvent.ACTION_DOWN,x,y,0);
+
+                int width = webView.getWidth(), height = webView.getHeight();
+                double vw = found.optDouble("vw", 0), vh = found.optDouble("vh", 0);
+                if (width <= 0 || height <= 0 || vw <= 0 || vh <= 0) {
+                    Log.w(TAG, "Invalid Alice Photo WebView geometry: " + found);
+                    return;
+                }
+                float x = (float) (found.optDouble("x") * width / vw);
+                float y = (float) (found.optDouble("y") * height / vh);
+                x = Math.max(1f, Math.min(x, width - 1f));
+                y = Math.max(1f, Math.min(y, height - 1f));
+                Log.i(TAG, "Alice Photo menu target=" + found + " view=" + width + "x" + height
+                        + " touch=" + x + "," + y);
+                progress("Найден пункт «Фото». Нажимаю его тем же способом, что и «Загрузить фото»…");
+
+                long downTime = SystemClock.uptimeMillis();
+                MotionEvent down = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, x, y, 0);
                 down.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-                try{webView.dispatchTouchEvent(down);}finally{down.recycle();}
-                main.postDelayed(()->{
-                    if(destroyed||webView==null||!automationUploadStarted)return;
-                    MotionEvent up=MotionEvent.obtain(downTime,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,x,y,0);
+                boolean downHandled;
+                try { downHandled = webView.dispatchTouchEvent(down); } finally { down.recycle(); }
+                final float tx = x, ty = y;
+                main.postDelayed(() -> {
+                    if (destroyed || webView == null || !automationUploadStarted) return;
+                    MotionEvent up = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(),
+                            MotionEvent.ACTION_UP, tx, ty, 0);
                     up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-                    try{webView.dispatchTouchEvent(up);}finally{up.recycle();}
-                    Log.i(TAG,"Alice Photo menu item tapped with native touchscreen coordinates x="+x+" y="+y+" candidates="+count);
-                    progress("Второй клик «Фото» выполнен. Жду запрос изображения Alice…");
-                },75L);
+                    boolean upHandled;
+                    try { upHandled = webView.dispatchTouchEvent(up); } finally { up.recycle(); }
+                    Log.i(TAG, "Alice Photo touchscreen tap sent: down=" + downHandled
+                            + " up=" + upHandled + " target=" + found);
+                    progress("Второй клик «Фото» отправлен. Жду запрос изображения Alice…");
+                }, 75L);
             });
         };
-        main.postDelayed(poll[0],250L);
+        main.postDelayed(poll[0], 250L);
     }
 
     /**
