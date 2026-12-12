@@ -52,7 +52,13 @@ class NativeTestActivity : ComponentActivity() {
         window.statusBarColor = Color.rgb(9, 17, 24)
         window.navigationBarColor = Color.rgb(9, 17, 24)
         setContentView(buildScreen())
-        status.text = NativeRife.backendInfo() + "\nВыбери два файла модели RIFE v4.6 и два изображения."
+        val savedParam = File(modelDir, "flownet.param")
+        val savedBin = File(modelDir, "flownet.bin")
+        paramReady = savedParam.isFile && savedParam.length() > 0L
+        binReady = savedBin.isFile && savedBin.length() > 0L
+        paramState.text = if (paramReady) "flownet.param: сохранён во внутренней памяти · ${savedParam.length() / 1024} KB" else "PARAM: ещё не импортирован"
+        binState.text = if (binReady) "flownet.bin: сохранён во внутренней памяти · ${savedBin.length() / (1024 * 1024)} MB" else "BIN: ещё не импортирован"
+        status.text = NativeRife.backendInfo() + "\nМодели проверяются автоматически при каждом запуске."
         refresh()
     }
 
