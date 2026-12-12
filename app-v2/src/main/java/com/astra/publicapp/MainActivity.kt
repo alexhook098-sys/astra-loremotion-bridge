@@ -276,51 +276,57 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         control.addView(iconButton("⚙") { showSettings() })
         outer.addView(control, LinearLayout.LayoutParams(-1, dp(58)))
 
-        val scroll = ScrollView(this).apply {
-            isFillViewport = true
-            clipToPadding = false
-            descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
-            isFocusableInTouchMode = true
-            setPadding(dp(2), dp(12), dp(2), dp(12))
-        }
-        chatScrollView = scroll
-        transcript = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        if (history.isEmpty()) { history.add(JSONObject().put("role", "assistant").put("content", "Привет! Я АСТРА. 💜 Давай создавать вместе. Можешь просто рассказать, что задумала, или попросить открыть инструмент — я покажу его прямо здесь.")); saveHistory() }
-        history.forEach { msg ->
-            val role = msg.optString("role")
-            val content = msg.optString("content")
-            if (role == "user") addUserBubble(content)
-            else if (role == "assistant" && msg.optString("mediaUri").isNotBlank()) {
-                addMediaCard(transcript, Uri.parse(msg.optString("mediaUri")), msg.optString("mediaType", "video"), msg.optLong("created"), true, msg.optString("prompt"))
-            } else if (role == "assistant") addAssistantBubble(content)
-        }
-        if (activeTool == "flow") addFlowPanel(transcript)
-        // Flow-only V2: ZSky and LoreMotion panels are intentionally not exposed.
-        if (activeTool == "perchance") addPerchancePanel(transcript)
-        if (activeTool == "alice") addAlicePanel(transcript)
-        if (activeTool == "browser") addBrowserWorkspace(transcript)
-        if (activeTool == "pillow") addPillowPanel(transcript)
-        if (activeTool == "video") addVideoStudioPanel(transcript)
-        scroll.addView(transcript)
-        outer.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        // Preserve the reader's position when a tool control rebuilds the chat.
-        scroll.setOnScrollChangeListener { _, _, y, _, _ -> chatScrollY = y }
-        scroll.post {
-            scroll.requestFocus()
-            val shouldScrollToBottom = scrollChatToBottom
-            if (shouldScrollToBottom) scroll.fullScroll(View.FOCUS_DOWN)
-            else scroll.scrollTo(0, chatScrollY.coerceAtLeast(0))
-            scroll.postDelayed({
+        if (activeTool == "browser") {
+            // Give the browser its own full-height surface outside the chat ScrollView.
+            addBrowserWorkspace(outer)
+        } else {
+            val scroll = ScrollView(this).apply {
+                isFillViewport = true
+                clipToPadding = false
+                descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
+                isFocusableInTouchMode = true
+                setPadding(dp(2), dp(12), dp(2), dp(12))
+            }
+            chatScrollView = scroll
+            transcript = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            if (history.isEmpty()) { history.add(JSONObject().put("role", "assistant").put("content", "Привет! Я АСТРА. 💜 Давай создавать вместе. Можешь просто рассказать, что задумала, или попросить открыть инструмент — я покажу его прямо здесь.")); saveHistory() }
+            history.forEach { msg ->
+                val role = msg.optString("role")
+                val content = msg.optString("content")
+                if (role == "user") addUserBubble(content)
+                else if (role == "assistant" && msg.optString("mediaUri").isNotBlank()) {
+                    addMediaCard(transcript, Uri.parse(msg.optString("mediaUri")), msg.optString("mediaType", "video"), msg.optLong("created"), true, msg.optString("prompt"))
+                } else if (role == "assistant") addAssistantBubble(content)
+            }
+            if (activeTool == "flow") addFlowPanel(transcript)
+            // Flow-only V2: ZSky and LoreMotion panels are intentionally not exposed.
+            if (activeTool == "perchance") addPerchancePanel(transcript)
+            if (activeTool == "alice") addAlicePanel(transcript)
+            if (activeTool == "pillow") addPillowPanel(transcript)
+            if (activeTool == "video") addVideoStudioPanel(transcript)
+            scroll.addView(transcript)
+            outer.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+            // Preserve the reader's position when a tool control rebuilds the chat.
+            scroll.setOnScrollChangeListener { _, _, y, _, _ -> chatScrollY = y }
+            scroll.post {
+                scroll.requestFocus()
+                val shouldScrollToBottom = scrollChatToBottom
                 if (shouldScrollToBottom) scroll.fullScroll(View.FOCUS_DOWN)
                 else scroll.scrollTo(0, chatScrollY.coerceAtLeast(0))
-                chatScrollY = scroll.scrollY.coerceAtLeast(0)
-                scrollChatToBottom = false
-            }, 120)
-            // Media previews can finish measuring/loading after the first layout pass.
-            if (shouldScrollToBottom) {
-                scroll.postDelayed({ scroll.fullScroll(View.FOCUS_DOWN) }, 420)
-                scroll.postDelayed({ scroll.fullScroll(View.FOCUS_DOWN) }, 850)
+                scroll.postDelayed({
+                    if (shouldScrollToBottom) scroll.fullScroll(View.FOCUS_DOWN)
+                    else scroll.scrollTo(0, chatScrollY.coerceAtLeast(0))
+                    chatScrollY = scroll.scrollY.coerceAtLeast(0)
+                    scrollChatToBottom = false
+                }, 120)
+                // Media previews can finish measuring/loading after the first layout pass.
+                if (shouldScrollToBottom) {
+                    scroll.postDelayed({ scroll.fullScroll(View.FOCUS_DOWN) }, 420)
+                    scroll.postDelayed({ scroll.fullScroll(View.FOCUS_DOWN) }, 850)
+                }
             }
+    
+    
         }
 
         val composerRow = LinearLayout(this).apply {
@@ -1189,9 +1195,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun addBrowserWorkspace(parent: LinearLayout) {
         val panel = browserWorkspacePanel ?: return
         (panel.parent as? ViewGroup)?.removeView(panel)
-        parent.addView(panel, LinearLayout.LayoutParams(-1, -2).apply {
-            topMargin = dp(12)
-            bottomMargin = dp(12)
+        parent.addView(panel, LinearLayout.LayoutParams(-1, 0, 1f).apply {
+            topMargin = dp(6)
+            bottomMargin = dp(6)
         })
     }
 
