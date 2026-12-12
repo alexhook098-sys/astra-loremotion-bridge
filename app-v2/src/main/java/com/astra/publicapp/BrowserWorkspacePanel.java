@@ -1,6 +1,10 @@
 package com.astra.publicapp;
 
 import android.app.Activity;
+import android.app.DownloadManager;
+import android.content.Intent;
+import android.os.Environment;
+import android.webkit.ValueCallback;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -32,6 +36,8 @@ public final class BrowserWorkspacePanel extends LinearLayout {
     private final EditText address;
     private final TextView pageTitle;
     private final TextView status;
+    public static final int FILE_CHOOSER_REQUEST = 8417;
+    private ValueCallback<Uri[]> pendingFileCallback;
     private String currentUrl = "";
 
     public BrowserWorkspacePanel(Activity host, String url, String title, Listener listener) {
@@ -101,7 +107,18 @@ public final class BrowserWorkspacePanel extends LinearLayout {
         settings.setAllowFileAccess(false); settings.setAllowContentAccess(true);
         CookieManager cookies = CookieManager.getInstance(); cookies.setAcceptCookie(true);
         cookies.setAcceptThirdPartyCookies(web, true);
-        web.setWebChromeClient(new WebChromeClient());
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if (pendingFileCallback != null) pendingFileCallback.onReceiveValue(null);
+                pendingFileCallback = callback;
+                Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                pick.addCategory(Intent.CATEGORY_OPENABLE);
+                pick.setType("*/*");
+                try { host.startActivityForResult(pick, FILE_CHOOSER_REQUEST); }
+                catch (Exception e) { pendingFileCallback = null; callback.onReceiveValue(null); }
+                return true;
+            }
+        });
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
                 currentUrl = url; address.setText(url); status.setText("ЖИВАЯ СЕССИЯ · загружаю…");
@@ -115,7 +132,19 @@ public final class BrowserWorkspacePanel extends LinearLayout {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) { return false; }
         });
         web.setDownloadListener((url, ua, disposition, mime, length) -> {
-            Toast.makeText(host, "Скачивание доступно через сайт или системный загрузчик", Toast.LENGTH_SHORT).show();
+            try {
+                DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
+                request.setTitle("ASTRA — загрузка файла");
+                request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                if (mime != null) request.setMimeType(mime);
+                if (ua != null) request.addRequestHeader("User-Agent", ua);
+                String cookie = CookieManager.getInstance().getCookie(url);
+                if (cookie != null) request.addRequestHeader("Cookie", cookie);
+                request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "ASTRA-" + System.currentTimeMillis());
+                DownloadManager manager = (DownloadManager) host.getSystemService(Context.DOWNLOAD_SERVICE);
+                if (manager != null) manager.enqueue(request);
+                Toast.makeText(host, "Загрузка началась", Toast.LENGTH_SHORT).show();
+            } catch (Exception e) { Toast.makeText(host, "Не удалось начать загрузку: " + e.getMessage(), Toast.LENGTH_LONG).show(); }
         });
         addView(web, new LayoutParams(-1, dp(510)));
         navigate(url);
@@ -134,7 +163,15 @@ public final class BrowserWorkspacePanel extends LinearLayout {
         if (title != null) pageTitle.setText(title);
         if (url != null && !url.equals(currentUrl)) navigate(url);
     }
+    public void handleActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode != FILE_CHOOSER_REQUEST || pendingFileCallback == null) return;
+        Uri[] result = resultCode == Activity.RESULT_OK && data != null && data.getData() != null
+                ? new Uri[]{data.getData()} : null;
+        pendingFileCallback.onReceiveValue(result);
+        pendingFileCallback = null;
+    }
     public void dispose() {
+        if (pendingFileCallback != null) { pendingFileCallback.onReceiveValue(null); pendingFileCallback = null; }
         web.stopLoading(); web.setWebChromeClient(null); web.setWebViewClient(null);
         if (web.getParent() instanceof ViewGroup) ((ViewGroup)web.getParent()).removeView(web);
         web.destroy();
