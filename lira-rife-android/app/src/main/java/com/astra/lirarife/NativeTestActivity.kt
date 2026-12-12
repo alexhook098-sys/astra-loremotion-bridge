@@ -139,21 +139,31 @@ class NativeTestActivity : ComponentActivity() {
         resultPreview.setImageDrawable(null)
         worker.execute {
             try {
-                val start = decodePortrait(s)
-                val end = decodePortrait(e)
-                val output = Bitmap.createBitmap(360, 640, Bitmap.Config.ARGB_8888)
-                runOnUiThread { status.text = "RIFE выполняет интерполяцию на Adreno… Это может занять время." }
-                val started = System.currentTimeMillis()
-                val code = NativeRife.interpolateMidpoint(start, end, output, modelDir.absolutePath)
-                val elapsed = System.currentTimeMillis() - started
-                runOnUiThread {
-                    runButton.isEnabled = true
-                    if (code == 0) {
-                        resultPreview.setImageBitmap(output)
-                        status.text = "УСПЕХ: нативный RIFE рассчитал кадр t=0.5 за ${elapsed} мс."
-                    } else {
-                        status.text = "Нативный тест завершился с кодом $code. ${errorText(code)}"
+                var start: Bitmap? = null
+                var end: Bitmap? = null
+                var output: Bitmap? = null
+                try {
+                    start = decodePortrait(s)
+                    end = decodePortrait(e)
+                    output = Bitmap.createBitmap(360, 640, Bitmap.Config.ARGB_8888)
+                    runOnUiThread { status.text = "RIFE выполняет интерполяцию на Adreno… Это может занять время." }
+                    val started = System.currentTimeMillis()
+                    val code = NativeRife.interpolateMidpoint(start, end, output, modelDir.absolutePath)
+                    val elapsed = System.currentTimeMillis() - started
+                    val result = output
+                    runOnUiThread {
+                        runButton.isEnabled = true
+                        if (code == 0) {
+                            resultPreview.setImageBitmap(result)
+                            status.text = "УСПЕХ: нативный RIFE рассчитал кадр t=0.5 за ${elapsed} мс."
+                        } else {
+                            result?.recycle()
+                            status.text = "Нативный тест завершился с кодом $code. ${errorText(code)}"
+                        }
                     }
+                } finally {
+                    start?.recycle()
+                    end?.recycle()
                 }
             } catch (t: Throwable) {
                 runOnUiThread {
@@ -164,29 +174,51 @@ class NativeTestActivity : ComponentActivity() {
         }
     }
 
+    // Decode with subsampling first: never allocate the full-resolution source on low-RAM phones.
     private fun decodePortrait(uri: Uri): Bitmap {
-        val source = contentResolver.openInputStream(uri).use { input ->
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        contentResolver.openInputStream(uri).use { input ->
             requireNotNull(input) { "Не удалось открыть изображение" }
-            BitmapFactory.decodeStream(input) ?: error("Android не смог декодировать изображение")
+            BitmapFactory.decodeStream(input, null, bounds)
         }
-        val targetRatio = 360f / 640f
-        val sourceRatio = source.width.toFloat() / source.height.toFloat()
-        val cropWidth: Int
-        val cropHeight: Int
-        if (sourceRatio > targetRatio) {
-            cropHeight = source.height
-            cropWidth = (cropHeight * targetRatio).toInt()
-        } else {
-            cropWidth = source.width
-            cropHeight = (cropWidth / targetRatio).toInt()
+        require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Не удалось определить размер изображения" }
+
+        val targetRatio = 360.0 / 640.0
+        val sourceRatio = bounds.outWidth.toDouble() / bounds.outHeight.toDouble()
+        val cropWidth = if (sourceRatio > targetRatio) (bounds.outHeight * targetRatio).toInt() else bounds.outWidth
+        val cropHeight = if (sourceRatio > targetRatio) bounds.outHeight else (bounds.outWidth / targetRatio).toInt()
+
+        // Decode at most about 2x working resolution; this keeps peak bitmap RAM predictable.
+        var sample = 1
+        while (cropWidth / (sample * 2) >= 720 && cropHeight / (sample * 2) >= 1280) {
+            sample *= 2
         }
-        val left = ((source.width - cropWidth) / 2).coerceAtLeast(0)
-        val top = ((source.height - cropHeight) / 2).coerceAtLeast(0)
-        val cropped = Bitmap.createBitmap(source, left, top, cropWidth, cropHeight)
-        val scaled = Bitmap.createScaledBitmap(cropped, 360, 640, true)
-        if (source !== cropped && source !== scaled) source.recycle()
-        if (cropped !== scaled) cropped.recycle()
-        return scaled.copy(Bitmap.Config.ARGB_8888, false)
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.RGB_565
+        }
+        val decoded = contentResolver.openInputStream(uri).use { input ->
+            requireNotNull(input) { "Не удалось повторно открыть изображение" }
+            BitmapFactory.decodeStream(input, null, options)
+                ?: error("Android не смог декодировать изображение")
+        }
+
+        try {
+            val ratio = decoded.width.toDouble() / decoded.height.toDouble()
+            val cw = if (ratio > targetRatio) (decoded.height * targetRatio).toInt() else decoded.width
+            val ch = if (ratio > targetRatio) decoded.height else (decoded.width / targetRatio).toInt()
+            val left = ((decoded.width - cw) / 2).coerceAtLeast(0)
+            val top = ((decoded.height - ch) / 2).coerceAtLeast(0)
+            val cropped = Bitmap.createBitmap(decoded, left, top, cw.coerceAtLeast(1), ch.coerceAtLeast(1))
+            try {
+                return Bitmap.createScaledBitmap(cropped, 360, 640, true)
+                    .copy(Bitmap.Config.ARGB_8888, false)
+            } finally {
+                if (cropped !== decoded) cropped.recycle()
+            }
+        } finally {
+            decoded.recycle()
+        }
     }
 
     private fun errorText(code: Int): String = when (code) {
