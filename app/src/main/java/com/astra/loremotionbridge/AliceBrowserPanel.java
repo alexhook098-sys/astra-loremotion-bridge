@@ -301,6 +301,36 @@ public final class AliceBrowserPanel extends LinearLayout {
         });
     }
 
+    /** Reuse the retained V1 panel for a new photo+prompt task. */
+    public void submitTask(String newImagePath, String newPrompt) {
+        if (destroyed || newImagePath == null || newPrompt == null || newPrompt.trim().isEmpty()) {
+            progress("Не удалось начать: отсутствует фотография или промпт.");
+            return;
+        }
+        if (automationUploadStarted || generationSubmitted) {
+            progress("Предыдущее задание Alice ещё выполняется; повторный запуск не отправлен.");
+            return;
+        }
+        try {
+            File imageFile = new File(newImagePath);
+            if (!imageFile.isFile() || imageFile.length() < 1) throw new java.io.IOException("image_file_missing");
+            queuedAutomationImage = FileProvider.getUriForFile(host, host.getPackageName() + ".fileprovider", imageFile);
+        } catch (Exception e) {
+            progress("Не удалось подготовить фотографию для Alice: " + e.getClass().getSimpleName());
+            return;
+        }
+        queuedAutomationPrompt = newPrompt.trim();
+        automationUploadStarted = true;
+        uploadControlRequested = false;
+        photoMenuTapStarted = false;
+        promptContinuationStarted = false;
+        generationSubmitted = false;
+        revealedForPhotoTap = false;
+        armSetupTimeout();
+        progress("Готовлю новое задание Alice…");
+        if (pageLoaded && webView != null) clickUploadControl();
+    }
+
     public void startAutomaticAnimation(String prompt) {
         if (destroyed || prompt == null || prompt.trim().isEmpty() || automationUploadStarted || generationSubmitted) {
             progress("Не удалось начать: промпт отсутствует или задание уже выполняется."); return;
