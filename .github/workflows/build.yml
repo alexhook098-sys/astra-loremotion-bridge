@@ -51,6 +51,7 @@ on:
       - lab/background-generation-handoff
       - feature/astra-visual-redesign-838
       - feature/astra-emerald-brand-839
+      - feature/alice-v2-autochain-current-v1
 
 jobs:
   build:
