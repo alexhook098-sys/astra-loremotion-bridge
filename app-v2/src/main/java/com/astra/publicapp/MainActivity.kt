@@ -158,7 +158,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         window.decorView.systemUiVisibility = 0
         selectedModel = prefs.getString("model", selectedModel) ?: selectedModel
         loadHistory()
-        workerHost = FrameLayout(this).apply { alpha = 0f; isClickable = false; isFocusable = false }
+        workerHost = FrameLayout(this).apply { alpha = 1f; isClickable = false; isFocusable = false }
         if (!Python.isStarted()) Python.start(AndroidPlatform(this))
         tts = TextToSpeech(this, this)
         render()
@@ -1163,8 +1163,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             browserWorkspacePanel = BrowserWorkspacePanel(this, url, title, object : BrowserWorkspacePanel.Listener {
                 override fun onMinimize() {
                     activeTool = ""
+                    // Keep the same WebView attached behind chat instead of detaching it.
+                    browserWorkspacePanel?.let { panel ->
+                        (panel.parent as? ViewGroup)?.removeView(panel)
+                        workerHost.addView(panel, FrameLayout.LayoutParams(-1, -1))
+                    }
                     render()
-                    toast("Сайт свёрнут. Сессия остаётся открытой.")
+                    toast("Сайт свёрнут. Браузерная сессия остаётся подключённой.")
                 }
                 override fun onClose() {
                     browserWorkspacePanel?.dispose()
