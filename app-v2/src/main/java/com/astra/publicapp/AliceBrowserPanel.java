@@ -497,7 +497,7 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
                     + "while(roots.length){var root=roots.shift();if(!root||seen.has(root))continue;seen.add(root);"
                     + "var all=root.querySelectorAll('*');for(var i=0;i<all.length;i++){var e=all[i];if(e.shadowRoot)roots.push(e.shadowRoot);"
                     + "var label=(e.innerText||e.getAttribute('aria-label')||e.textContent||'').replace(/\\s+/g,' ').trim().toLowerCase();"
-                    + "if(!/(^|\\\\s)(фото|photo)(\\\\s|$)/.test(label))continue;var t=e,score=0;"
+                    + "if(!/(^|\\s)(фото|photo)(\\s|$)/.test(label))continue;var t=e,score=0;"
                     + "for(var k=0;k<6&&t;k++,t=t.parentElement){var role=(t.getAttribute('role')||'').toLowerCase();"
                     + "var w=t.ownerDocument.defaultView,st=w?w.getComputedStyle(t):null;"
                     + "if(t.tagName==='BUTTON'||role==='button'||role==='menuitem'||t.hasAttribute('onclick')||t.hasAttribute('tabindex')||(st&&st.cursor==='pointer')){score=100-k;break;}}"
@@ -535,6 +535,7 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
                         + " touch=" + x + "," + y);
                 progress("Найден пункт «Фото». Нажимаю его тем же способом, что и «Загрузить фото»…");
 
+                final JSONObject target = found;
                 long downTime = SystemClock.uptimeMillis();
                 MotionEvent down = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, x, y, 0);
                 down.setSource(InputDevice.SOURCE_TOUCHSCREEN);
@@ -549,7 +550,7 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
                     boolean upHandled;
                     try { upHandled = webView.dispatchTouchEvent(up); } finally { up.recycle(); }
                     Log.i(TAG, "Alice Photo touchscreen tap sent: down=" + downHandled
-                            + " up=" + upHandled + " target=" + found);
+                            + " up=" + upHandled + " target=" + target);
                     progress("Второй клик «Фото» отправлен. Жду запрос изображения Alice…");
                 }, 75L);
             });
