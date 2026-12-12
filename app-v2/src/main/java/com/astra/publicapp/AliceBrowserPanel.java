@@ -484,78 +484,53 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
         poll[0] = () -> {
             if (destroyed || webView == null || !automationUploadStarted) return;
             if (++attempts[0] > 20) {
-                Log.w(TAG, "Alice Photo menu item not found after Upload Photo tap");
-                progress("Меню Alice открылось, но пункт «Фото» не найден.");
+                Log.w(TAG, "Alice Photo menu item did not appear after Upload Photo tap");
+                progress("Меню Alice открылось, но пункт «Фото» не найден. Остальной сценарий не меняю.");
                 return;
             }
-
-            // Deliberately mirror the proven #268 Upload Photo target search:
-            // inspect visible text, climb to its clickable ancestor, obtain its
-            // bounding rectangle, then send DOWN/UP through the WebView.
-            // Only the target phrase differs: "Фото" instead of "Загрузить фото".
+            // Exact #268 implementation: exact visible label, clickable-ancestor
+            // search, bounding-rectangle coordinates, then touchscreen DOWN/UP.
+            // Do not replace this with regex matching, JS click, or coordinate guesses.
             String js = "(function(){var roots=[document],seen=new Set(),hits=[];"
                     + "while(roots.length){var root=roots.shift();if(!root||seen.has(root))continue;seen.add(root);"
                     + "var all=root.querySelectorAll('*');for(var i=0;i<all.length;i++){var e=all[i];if(e.shadowRoot)roots.push(e.shadowRoot);"
                     + "var label=(e.innerText||e.getAttribute('aria-label')||e.textContent||'').replace(/\\s+/g,' ').trim().toLowerCase();"
-                    + "if(!/(^|\\s)(фото|photo)(\\s|$)/.test(label))continue;var t=e,score=0;"
+                    + "if(label!=='фото'&&label!=='photo')continue;var t=e,score=0;"
                     + "for(var k=0;k<6&&t;k++,t=t.parentElement){var role=(t.getAttribute('role')||'').toLowerCase();"
                     + "var w=t.ownerDocument.defaultView,st=w?w.getComputedStyle(t):null;"
                     + "if(t.tagName==='BUTTON'||role==='button'||role==='menuitem'||t.hasAttribute('onclick')||t.hasAttribute('tabindex')||(st&&st.cursor==='pointer')){score=100-k;break;}}"
                     + "t=t||e;var r=t.getBoundingClientRect();if(r.width<=0||r.height<=0||r.bottom<=0||r.right<=0||r.top>=innerHeight||r.left>=innerWidth)continue;"
                     + "hits.push({score:score,area:r.width*r.height,x:r.left+r.width/2,y:r.top+r.height/2,tag:t.tagName,role:t.getAttribute('role'),text:(t.innerText||t.textContent||'').trim().slice(0,80)});}}"
-                    + "if(!hits.length)return JSON.stringify({ok:false,reason:'photo_dom_target_not_found',roots:seen.size,w:innerWidth,h:innerHeight});"
-                    + "hits.sort((a,b)=>b.score-a.score||a.area-b.area);var h=hits[0];"
-                    + "return JSON.stringify({ok:true,x:h.x,y:h.y,vw:innerWidth,vh:innerHeight,tag:h.tag,role:h.role,text:h.text,score:h.score,hits:hits.length});})()";
-
+                    + "if(!hits.length)return JSON.stringify({ok:false});hits.sort((a,b)=>b.score-a.score||a.area-b.area);var h=hits[0];"
+                    + "return JSON.stringify({ok:true,x:h.x,y:h.y,vw:innerWidth,vh:innerHeight,text:h.text,hits:hits.length});})()";
             webView.evaluateJavascript(js, raw -> {
-                JSONObject found = null;
+                JSONObject found=null;
                 try {
-                    Object parsed = new org.json.JSONTokener(raw).nextValue();
-                    found = parsed instanceof String ? new JSONObject((String) parsed)
-                            : parsed instanceof JSONObject ? (JSONObject) parsed : null;
-                } catch (Exception e) { Log.w(TAG, "Alice Photo target parse failed: " + raw, e); }
-
-                if (found == null || !found.optBoolean("ok", false)) {
-                    Log.i(TAG, "Alice Photo target not visible yet; retry " + attempts[0] + ": " + raw);
-                    main.postDelayed(poll[0], 250L);
-                    return;
-                }
-
-                int width = webView.getWidth(), height = webView.getHeight();
-                double vw = found.optDouble("vw", 0), vh = found.optDouble("vh", 0);
-                if (width <= 0 || height <= 0 || vw <= 0 || vh <= 0) {
-                    Log.w(TAG, "Invalid Alice Photo WebView geometry: " + found);
-                    return;
-                }
-                float x = (float) (found.optDouble("x") * width / vw);
-                float y = (float) (found.optDouble("y") * height / vh);
-                x = Math.max(1f, Math.min(x, width - 1f));
-                y = Math.max(1f, Math.min(y, height - 1f));
-                Log.i(TAG, "Alice Photo menu target=" + found + " view=" + width + "x" + height
-                        + " touch=" + x + "," + y);
-                progress("Найден пункт «Фото». Нажимаю его тем же способом, что и «Загрузить фото»…");
-
-                final JSONObject target = found;
-                long downTime = SystemClock.uptimeMillis();
-                MotionEvent down = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, x, y, 0);
+                    Object parsed=new org.json.JSONTokener(raw).nextValue();
+                    found=parsed instanceof String?new JSONObject((String)parsed):parsed instanceof JSONObject?(JSONObject)parsed:null;
+                } catch(Exception e){Log.w(TAG,"Alice Photo menu target parse failed: "+raw,e);}
+                if(found==null||!found.optBoolean("ok",false)){main.postDelayed(poll[0],250L);return;}
+                int width=webView.getWidth(),height=webView.getHeight();
+                double vw=found.optDouble("vw",0),vh=found.optDouble("vh",0);
+                if(width<=0||height<=0||vw<=0||vh<=0){Log.w(TAG,"Invalid Alice Photo menu geometry: "+found);return;}
+                final float x=Math.max(1f,Math.min((float)(found.optDouble("x")*width/vw),width-1f));
+                final float y=Math.max(1f,Math.min((float)(found.optDouble("y")*height/vh),height-1f));
+                final int count=found.optInt("hits");
+                long downTime=SystemClock.uptimeMillis();
+                MotionEvent down=MotionEvent.obtain(downTime,downTime,MotionEvent.ACTION_DOWN,x,y,0);
                 down.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-                boolean downHandled;
-                try { downHandled = webView.dispatchTouchEvent(down); } finally { down.recycle(); }
-                final float tx = x, ty = y;
-                main.postDelayed(() -> {
-                    if (destroyed || webView == null || !automationUploadStarted) return;
-                    MotionEvent up = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(),
-                            MotionEvent.ACTION_UP, tx, ty, 0);
+                try{webView.dispatchTouchEvent(down);}finally{down.recycle();}
+                main.postDelayed(()->{
+                    if(destroyed||webView==null||!automationUploadStarted)return;
+                    MotionEvent up=MotionEvent.obtain(downTime,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,x,y,0);
                     up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-                    boolean upHandled;
-                    try { upHandled = webView.dispatchTouchEvent(up); } finally { up.recycle(); }
-                    Log.i(TAG, "Alice Photo touchscreen tap sent: down=" + downHandled
-                            + " up=" + upHandled + " target=" + target);
-                    progress("Второй клик «Фото» отправлен. Жду запрос изображения Alice…");
-                }, 75L);
+                    try{webView.dispatchTouchEvent(up);}finally{up.recycle();}
+                    Log.i(TAG,"Alice Photo menu item tapped with native touchscreen coordinates x="+x+" y="+y+" candidates="+count);
+                    progress("Второй клик «Фото» выполнен. Жду запрос изображения Alice…");
+                },75L);
             });
         };
-        main.postDelayed(poll[0], 250L);
+        main.postDelayed(poll[0],250L);
     }
 
     /**
