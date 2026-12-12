@@ -3,4 +3,5 @@
     <cache-path
         name="upload_cache"
         path="uploads/" />
+    <cache-path name="alice_uploads" path="alice_uploads/" />
 </paths>
