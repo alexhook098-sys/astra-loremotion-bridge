@@ -389,6 +389,12 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
                 || uploadControlRequested) return;
         uploadControlRequested = true;
         progress("Нажимаю загрузку фотографии Alice…");
+        if (backgroundChatTask && queuedAutomationImage != null) {
+            // In chat mode use the original #268 native touch for the upload tile.
+            // Do not JS-click it first: that opens the menu before the touch sequence starts.
+            clickAliceUploadPhotoControl();
+            return;
+        }
         // Bypass Alice's Camera / Photo / Files sheet. Trigger the page's file input
         // directly so WebChromeClient.onShowFileChooser can supply ASTRA's existing URI.
         String js = "(function(){"
