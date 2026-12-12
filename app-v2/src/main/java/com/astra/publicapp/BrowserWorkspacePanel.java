@@ -217,7 +217,7 @@ public final class BrowserWorkspacePanel extends LinearLayout {
         Uri uri = Uri.parse(value);
         if (uri.getHost() == null) { Toast.makeText(host, "Проверь адрес сайта", Toast.LENGTH_SHORT).show(); return; }
         currentUrl = value; web.loadUrl(value);
-        try { ((InputMethodManager)host.getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(address.getWindowToken(),0); } catch (Exception ignored) {}
+        try { ((InputMethodManager)host.getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(web.getWindowToken(),0); } catch (Exception ignored) {}
     }
     public void setPage(String url, String title) {
         if (title != null) pageTitle.setText(title);
