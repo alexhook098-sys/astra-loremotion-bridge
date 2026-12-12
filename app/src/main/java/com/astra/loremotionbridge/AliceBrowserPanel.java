@@ -929,7 +929,7 @@ public final class AliceBrowserPanel extends LinearLayout {
             }
             final Uri result = shareUri;
             main.post(() -> {
-                if (destroyed) { callback.onReceiveValue(null); return; }
+                if (destroyed) { if (callback != null) callback.onReceiveValue(null); return; }
                 if (result != null) {
                     if (menuPicker) {
                         queuedAutomationImage = result;
