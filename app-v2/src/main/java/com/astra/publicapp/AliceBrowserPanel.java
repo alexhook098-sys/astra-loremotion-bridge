@@ -263,7 +263,8 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
                         && !uploadControlRequested) {
                     Log.i(TAG, "Queued Alice task resumed once after page load; imageQueued="
                             + (queuedAutomationImage != null) + " pendingChooser=" + (pendingFileCallback != null));
-                    main.postDelayed(() -> clickUploadControl(), 700L);
+                    if (backgroundChatTask) main.postDelayed(() -> startBackgroundUploadWhenReady(0), 700L);
+                    else main.postDelayed(() -> clickUploadControl(), 700L);
                 }
             }
         });
@@ -344,11 +345,43 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
         generationSubmitted = false;
         armSetupTimeout();
         progress("Подготавливаю загрузку изображения…");
+        prepareHiddenBackgroundSurface();
         if (!pageLoaded || webView == null) {
             progress("Жду загрузки Alice…");
             return;
         }
-        clickUploadControl();
+        startBackgroundUploadWhenReady(0);
+    }
+
+    /**
+     * Keep the WebView laid out and script/touch-capable without displaying its host layer.
+     * GONE collapses the WebView to 0x0, so coordinate-based native touches cannot work.
+     */
+    private void prepareHiddenBackgroundSurface() {
+        View layer = getParent() instanceof View ? (View) getParent() : null;
+        setVisibility(View.VISIBLE);
+        if (layer != null) {
+            layer.setAlpha(0f);
+            layer.setClickable(false);
+            layer.setFocusable(false);
+        }
+        if (webView != null) {
+            webView.setVisibility(View.VISIBLE);
+            webView.setFocusable(true);
+            webView.setFocusableInTouchMode(true);
+        }
+    }
+
+    private void startBackgroundUploadWhenReady(int attempts) {
+        if (destroyed || !automationUploadStarted || !backgroundChatTask || webView == null) return;
+        if (webView.getWidth() > 0 && webView.getHeight() > 0) {
+            Log.i(TAG, "Hidden Alice WebView laid out: " + webView.getWidth() + "x" + webView.getHeight());
+            clickUploadControl();
+        } else if (attempts < 20) {
+            main.postDelayed(() -> startBackgroundUploadWhenReady(attempts + 1), 100L);
+        } else {
+            failAutomation("Скрытая вкладка Alice не получила размеры для фонового касания. Задание остановлено без показа окна.");
+        }
     }
 
     private void clickUploadControl() {
@@ -375,11 +408,10 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
                 // onShowFileChooser below will consume it without opening Android's picker.
                 if (queuedAutomationImage != null) {
                     if (backgroundChatTask) {
-                        // Chat workflow: keep the Alice WebView hidden. The upload tile has
-                        // opened its Camera / Photo / Files sheet; choose Photo in the DOM,
-                        // then WebChromeClient.onShowFileChooser supplies the already-picked URI.
-                        progress("Alice открыла меню загрузки. Выбираю «Фото» в скрытой вкладке…");
-                        main.postDelayed(() -> clickAlicePhotoMenuItem(), 350L);
+                        // Use the proven #268 native-touch sequence for BOTH menu steps.
+                        // The WebView remains laid out under an alpha-zero host layer.
+                        progress("Alice открыла меню загрузки. Продолжаю скрытыми касаниями…");
+                        clickAliceUploadPhotoControl();
                     } else {
                         progress("Фото уже выбрано в ASTRA. Продолжаю через меню Alice без второго выбора…");
                         clickAliceUploadPhotoControl();
