@@ -1,8 +1,0 @@
-// Copy this file to build.gradle only if you want to use this folder as a standalone Gradle root.
-plugins { id 'com.android.application' }
-android {
-    namespace 'com.astra.flowengine'
-    compileSdk 35
-    defaultConfig { applicationId 'com.astra.flowengine'; minSdk 26; targetSdk 35; versionCode 1; versionName '0.1.0' }
-    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
-}
