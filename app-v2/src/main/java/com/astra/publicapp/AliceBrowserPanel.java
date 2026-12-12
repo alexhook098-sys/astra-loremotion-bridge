@@ -702,21 +702,29 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
             float x=(float)(target.optDouble("x")*width/vw);
             float y=(float)(target.optDouble("y")*height/vh);
             x=Math.max(1f,Math.min(x,width-1f)); y=Math.max(1f,Math.min(y,height-1f));
-            progress("Нашла именно стрелку справа внизу. Нажимаю её…");
-            long downTime=SystemClock.uptimeMillis();
-            MotionEvent down=MotionEvent.obtain(downTime,downTime,MotionEvent.ACTION_DOWN,x,y,0);
-            down.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-            try { webView.dispatchTouchEvent(down); } finally { down.recycle(); }
+            progress("Промпт введён. Жду 4 секунды перед нажатием кнопки генерации…");
             final float tx=x,ty=y;
             main.postDelayed(() -> {
-                if(destroyed||webView==null)return;
-                MotionEvent up=MotionEvent.obtain(downTime,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,tx,ty,0);
-                up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-                try { webView.dispatchTouchEvent(up); } finally { up.recycle(); }
-                Log.i(TAG,"Alice bottom-right send arrow native touch delivered");
-                progress("Нажала нижнюю правую стрелку. Проверяю запуск генерации…");
-                main.postDelayed(() -> verifyAliceGenerationStarted(), 1400L);
-            },75L);
+                if(destroyed||webView==null||!automationUploadStarted)return;
+                int currentWidth=webView.getWidth(), currentHeight=webView.getHeight();
+                if(currentWidth<=0||currentHeight<=0)return;
+                float tapX=Math.max(1f,Math.min(tx,currentWidth-1f));
+                float tapY=Math.max(1f,Math.min(ty,currentHeight-1f));
+                progress("Пауза 4 секунды завершена. Нажимаю стрелку генерации…");
+                long downTime=SystemClock.uptimeMillis();
+                MotionEvent down=MotionEvent.obtain(downTime,downTime,MotionEvent.ACTION_DOWN,tapX,tapY,0);
+                down.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+                try { webView.dispatchTouchEvent(down); } finally { down.recycle(); }
+                main.postDelayed(() -> {
+                    if(destroyed||webView==null||!automationUploadStarted)return;
+                    MotionEvent up=MotionEvent.obtain(downTime,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,tapX,tapY,0);
+                    up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+                    try { webView.dispatchTouchEvent(up); } finally { up.recycle(); }
+                    Log.i(TAG,"Alice bottom-right send arrow native touch delivered after 4s prompt delay");
+                    progress("Нажала нижнюю правую стрелку. Проверяю запуск генерации…");
+                    main.postDelayed(() -> verifyAliceGenerationStarted(), 1400L);
+                },75L);
+            },4000L);
         });
     }
 
