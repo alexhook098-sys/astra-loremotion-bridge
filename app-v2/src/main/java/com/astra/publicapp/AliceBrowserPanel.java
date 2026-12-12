@@ -69,6 +69,7 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
     // Serialize upload startup and prompt continuation across asynchronous picker callbacks.
     private boolean uploadControlRequested;
     private boolean photoMenuTapStarted;
+    private int photoMenuOpenRetries;
     private boolean promptContinuationStarted;
     private boolean backgroundChatTask;
     private boolean generationSubmitted;
@@ -305,6 +306,7 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
         automationUploadStarted = true;
         uploadControlRequested = false;
         photoMenuTapStarted = false;
+        photoMenuOpenRetries = 0;
         promptContinuationStarted = false;
         generationSubmitted = false;
         armSetupTimeout();
@@ -341,6 +343,7 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
         automationUploadStarted = true;
         uploadControlRequested = false;
         photoMenuTapStarted = false;
+        photoMenuOpenRetries = 0;
         promptContinuationStarted = false;
         generationSubmitted = false;
         armSetupTimeout();
@@ -521,9 +524,16 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
         final Runnable[] poll = new Runnable[1];
         poll[0] = () -> {
             if (destroyed || webView == null || !automationUploadStarted) return;
-            if (++attempts[0] > 20) {
-                Log.w(TAG, "Alice Photo menu item did not appear after Upload Photo tap");
-                progress("Меню Alice открылось, но пункт «Фото» не найден. Остальной сценарий не меняю.");
+            if (++attempts[0] > 40) {
+                Log.w(TAG, "Alice Photo menu item did not appear after 12s polling; retry=" + photoMenuOpenRetries);
+                if (photoMenuOpenRetries < 1 && queuedAutomationImage != null) {
+                    photoMenuOpenRetries++;
+                    photoMenuTapStarted = false;
+                    progress("Alice ещё подготавливает меню. Повторно открываю выбор фото…");
+                    main.postDelayed(() -> clickAliceUploadPhotoControl(), 500L);
+                } else {
+                    failAutomation("Alice не показала пункт «Фото» после повторного открытия меню. Попробуй ещё раз — состояние страницы сохранено.");
+                }
                 return;
             }
             // Exact #268 implementation: exact visible label, clickable-ancestor
@@ -547,7 +557,7 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
                     Object parsed=new org.json.JSONTokener(raw).nextValue();
                     found=parsed instanceof String?new JSONObject((String)parsed):parsed instanceof JSONObject?(JSONObject)parsed:null;
                 } catch(Exception e){Log.w(TAG,"Alice Photo menu target parse failed: "+raw,e);}
-                if(found==null||!found.optBoolean("ok",false)){main.postDelayed(poll[0],250L);return;}
+                if(found==null||!found.optBoolean("ok",false)){main.postDelayed(poll[0],300L);return;}
                 int width=webView.getWidth(),height=webView.getHeight();
                 double vw=found.optDouble("vw",0),vh=found.optDouble("vh",0);
                 if(width<=0||height<=0||vw<=0||vh<=0){Log.w(TAG,"Invalid Alice Photo menu geometry: "+found);return;}
@@ -564,6 +574,7 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
                     up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
                     try{webView.dispatchTouchEvent(up);}finally{up.recycle();}
                     Log.i(TAG,"Alice Photo menu item tapped with native touchscreen coordinates x="+x+" y="+y+" candidates="+count);
+                    photoMenuOpenRetries = 0;
                     progress("Второй клик «Фото» выполнен. Жду запрос изображения Alice…");
                 },75L);
             });
@@ -800,6 +811,7 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
         generationSubmitted = false;
         uploadControlRequested = false;
         photoMenuTapStarted = false;
+        photoMenuOpenRetries = 0;
         promptContinuationStarted = false;
         backgroundChatTask = false;
     }
