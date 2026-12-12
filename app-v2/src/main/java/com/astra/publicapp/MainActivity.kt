@@ -276,6 +276,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         control.addView(iconButton("⚙") { showSettings() })
         outer.addView(control, LinearLayout.LayoutParams(-1, dp(58)))
 
+        if (activeTool != "browser" && browserWorkspacePanel != null) {
+            val resume = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(13), dp(8), dp(9), dp(8))
+                background = round(Color.rgb(24, 38, 55), 16)
+            }
+            val glyph = label("◈", 19, Color.rgb(105, 210, 255), true)
+            resume.addView(glyph, LinearLayout.LayoutParams(dp(30), -2))
+            val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            info.addView(label("Браузер ASTRA · сессия сохранена", 12, white, true))
+            info.addView(label("Вернуться на открытую страницу", 10, green, false))
+            resume.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+            resume.addView(actionButton("ОТКРЫТЬ", true, 42) {
+                activeTool = "browser"
+                render()
+            }, LinearLayout.LayoutParams(dp(94), dp(38)))
+            outer.addView(resume, LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = dp(7); bottomMargin = dp(5)
+            })
+        }
+
         if (activeTool == "browser") {
             // Give the browser its own full-height surface outside the chat ScrollView.
             addBrowserWorkspace(outer)
