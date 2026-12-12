@@ -2528,6 +2528,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             alicePanel?.handleActivityResult(requestCode, resultCode, data)
             return
         }
+        if (requestCode == BrowserWorkspacePanel.FILE_CHOOSER_REQUEST) {
+            browserWorkspacePanel?.handleActivityResult(requestCode, resultCode, data)
+            return
+        }
         if (requestCode == REQUEST_PICK_VIDEO_STUDIO && resultCode == RESULT_OK) {
             data?.data?.let { uri ->
                 try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
