@@ -79,6 +79,7 @@ target_compile_features(lirarife_native PRIVATE cxx_std_17)
 target_compile_options(lirarife_native PRIVATE -Wall -Wextra -Wno-unused-parameter)
 
 find_library(android-lib android REQUIRED)
+find_library(jnigraphics-lib jnigraphics REQUIRED)
 find_library(log-lib log REQUIRED)
 find_library(vulkan-lib vulkan REQUIRED)
-target_link_libraries(lirarife_native PRIVATE ncnn ${android-lib} ${log-lib} ${vulkan-lib})
+target_link_libraries(lirarife_native PRIVATE ncnn ${android-lib} ${jnigraphics-lib} ${log-lib} ${vulkan-lib})
