@@ -18,6 +18,7 @@ on:
       - fix/zsky-embedded-worker-462
       - feature/alice-media-service-472
       - feature/alice-agent-v1
+      - feature/alice-v2-autochain-v1
 
 jobs:
   build:
