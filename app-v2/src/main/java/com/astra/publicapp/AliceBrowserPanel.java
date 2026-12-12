@@ -493,6 +493,8 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
                 progress("Найдена кнопка «Загрузить фото». Нажимаю её…");
                 // Diagnostic-only probe: record whether the webpage itself receives the
                 // native gesture. Android dispatch return values alone do not prove a DOM click.
+                final android.webkit.WebView diagnosticWebView = webView;
+                final float diagnosticX = x, diagnosticY = y;
                 final String armProbe = "(function(){"
                         + "window.__astraUploadTouchProbe=[];"
                         + "['pointerdown','pointerup','touchstart','touchend','click'].forEach(function(t){"
@@ -500,27 +502,28 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
                         + "tag:n&&n.tagName||'',text:(n&&(n.innerText||n.textContent)||'').replace(/\\s+/g,' ').trim().slice(0,70),"
                         + "x:Math.round(e.clientX||0),y:Math.round(e.clientY||0)});},true);});"
                         + "return 'armed';})()";
-                webView.evaluateJavascript(armProbe, armed -> {
+                diagnosticWebView.evaluateJavascript(armProbe, armed -> {
                     Log.i(TAG, "Alice first-touch probe armed=" + armed + " attached="
-                            + webView.isAttachedToWindow() + " focused=" + webView.hasFocus()
-                            + " windowFocus=" + webView.hasWindowFocus());
+                            + diagnosticWebView.isAttachedToWindow() + " focused=" + diagnosticWebView.hasFocus()
+                            + " windowFocus=" + diagnosticWebView.hasWindowFocus());
                     long downTime=SystemClock.uptimeMillis();
-                    MotionEvent down=MotionEvent.obtain(downTime,downTime,MotionEvent.ACTION_DOWN,x,y,0);
+                    MotionEvent down=MotionEvent.obtain(downTime,downTime,MotionEvent.ACTION_DOWN,diagnosticX,diagnosticY,0);
                     down.setSource(InputDevice.SOURCE_TOUCHSCREEN);
                     boolean downHandled;
                     try { downHandled=webView.dispatchTouchEvent(down); } finally { down.recycle(); }
-                    final float tx=x, ty=y;
+                    final float tx=diagnosticX, ty=diagnosticY;
+                    final boolean downResult = downHandled;
                     main.postDelayed(() -> {
-                        if(destroyed||webView==null)return;
+                        if(destroyed||diagnosticWebView==null)return;
                         MotionEvent up=MotionEvent.obtain(downTime,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,tx,ty,0);
                         up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
                         boolean upHandled;
-                        try { upHandled=webView.dispatchTouchEvent(up); } finally { up.recycle(); }
-                        Log.i(TAG,"Alice Upload Photo Android dispatch: down="+downHandled+" up="+upHandled
+                        try { upHandled=diagnosticWebView.dispatchTouchEvent(up); } finally { up.recycle(); }
+                        Log.i(TAG,"Alice Upload Photo Android dispatch: down="+downResult+" up="+upHandled
                                 + " attached="+webView.isAttachedToWindow()+" focused="+webView.hasFocus()
                                 + " windowFocus="+webView.hasWindowFocus());
                         main.postDelayed(() -> {
-                            if(destroyed||webView==null)return;
+                            if(destroyed||diagnosticWebView==null)return;
                             String resultJs = "(function(){var b=document.body&&document.body.innerText||'';"
                                     + "var overlays=[...document.querySelectorAll('[role=dialog],[role=menu],[aria-modal=true],[data-state=open]')]"
                                     + ".filter(e=>e.getClientRects().length).map(e=>(e.innerText||e.textContent||'').replace(/\\s+/g,' ').trim().slice(0,140)).slice(0,8);"
@@ -528,7 +531,7 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
                                     + "uploadVisible:/загрузить\\s+фото|upload\\s+photo/i.test(b),"
                                     + "bodyTail:b.slice(-500),overlays:overlays,ready:document.readyState,"
                                     + "url:location.href,scrollX:scrollX,scrollY:scrollY});})()";
-                            webView.evaluateJavascript(resultJs, snapshot -> {
+                            diagnosticWebView.evaluateJavascript(resultJs, snapshot -> {
                                 Log.i(TAG, "ALICE_FIRST_TOUCH_RESULT=" + snapshot);
                                 progress("Проверяю результат первого касания Alice…");
                                 main.postDelayed(() -> clickAlicePhotoMenuItem(), 350L);
