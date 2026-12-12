@@ -22,8 +22,13 @@ jobs:
           packages: platform-tools
       - name: Install Android NDK and CMake
         run: sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"
+      - name: Fetch pinned RIFE v4 engine and ncnn submodule
+        run: |
+          git clone https://github.com/zyhector/fork-rife-ncnn-vulkan.git lira-rife-android/app/src/main/cpp/third_party/rife-ncnn-vulkan
+          git -C lira-rife-android/app/src/main/cpp/third_party/rife-ncnn-vulkan checkout 639d9607e9fb6ea9c352b5832c146249cbb71dca
+          git -C lira-rife-android/app/src/main/cpp/third_party/rife-ncnn-vulkan submodule update --init --recursive
       - uses: gradle/actions/setup-gradle@v4
-      - name: Build debug APK with JNI/Vulkan bridge
+      - name: Build debug APK with RIFE core JNI library
         working-directory: lira-rife-android
         run: gradle assembleDebug
       - name: Upload APK
