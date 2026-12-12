@@ -131,14 +131,14 @@ public final class BrowserWorkspacePanel extends LinearLayout {
             }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) { return false; }
         });
-        web.setDownloadListener((url, ua, disposition, mime, length) -> {
+        web.setDownloadListener((downloadUrl, ua, disposition, mime, length) -> {
             try {
-                DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
+                DownloadManager.Request request = new DownloadManager.Request(Uri.parse(downloadUrl));
                 request.setTitle("ASTRA — загрузка файла");
                 request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
                 if (mime != null) request.setMimeType(mime);
                 if (ua != null) request.addRequestHeader("User-Agent", ua);
-                String cookie = CookieManager.getInstance().getCookie(url);
+                String cookie = CookieManager.getInstance().getCookie(downloadUrl);
                 if (cookie != null) request.addRequestHeader("Cookie", cookie);
                 request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "ASTRA-" + System.currentTimeMillis());
                 DownloadManager manager = (DownloadManager) host.getSystemService(Context.DOWNLOAD_SERVICE);
