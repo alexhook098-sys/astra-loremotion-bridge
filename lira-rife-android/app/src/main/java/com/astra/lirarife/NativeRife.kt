@@ -1,9 +1,8 @@
 package com.astra.lirarife
 
-/**
- * JNI/Vulkan diagnostic bridge.
- * This is deliberately a capability probe, not a frame interpolator yet.
- */
+import android.graphics.Bitmap
+
+/** JNI bridge to the native RIFE v4.6 engine. */
 object NativeRife {
     private var loaded = false
 
@@ -18,7 +17,25 @@ object NativeRife {
 
     external fun nativeBackendInfo(): String
 
+    /** Writes the midpoint frame into outputBitmap. Returns 0 on success. */
+    external fun nativeInterpolateMidpoint(
+        startBitmap: Bitmap,
+        endBitmap: Bitmap,
+        outputBitmap: Bitmap,
+        modelDirectory: String
+    ): Int
+
     fun backendInfo(): String =
         if (loaded) nativeBackendInfo()
         else "Нативная библиотека не загрузилась. Проверь ABI arm64-v8a."
+
+    fun interpolateMidpoint(
+        startBitmap: Bitmap,
+        endBitmap: Bitmap,
+        outputBitmap: Bitmap,
+        modelDirectory: String
+    ): Int {
+        if (!loaded) return -109
+        return nativeInterpolateMidpoint(startBitmap, endBitmap, outputBitmap, modelDirectory)
+    }
 }
