@@ -1,6 +1,8 @@
 package com.astra.lirarife
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -28,6 +30,15 @@ class MainActivity : ComponentActivity() {
     }
     private val pickEnd = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) { endUri = uri; endStatus.text = "Изображение выбрано"; refresh() }
+    }
+
+    private val storagePermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        if (grants[Manifest.permission.WRITE_EXTERNAL_STORAGE] == true) {
+            launchGeneration()
+        } else {
+            status.text = "Нужно разрешение на запись в Download, чтобы передать кадры Termux."
+            toast("Разреши доступ к файлам и повтори запуск")
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -170,13 +181,31 @@ class MainActivity : ComponentActivity() {
         generate.alpha=if(ready) 1f else 0.82f
     }
     private fun startGeneration() {
+        if (android.os.Build.VERSION.SDK_INT <= 29 &&
+            checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+            storagePermission.launch(arrayOf(
+                Manifest.permission.READ_EXTERNAL_STORAGE,
+                Manifest.permission.WRITE_EXTERNAL_STORAGE
+            ))
+            return
+        }
+        launchGeneration()
+    }
+
+    private fun launchGeneration() {
         val s=startUri ?: run { toast("Сначала выбери START"); return }
         val e=endUri ?: run { toast("Теперь выбери END"); return }
         try {
             val base=File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),"LiraRife")
-            val input=File(base,"input").apply { mkdirs() }
+            val input=File(base,"input")
+            if (!input.exists() && !input.mkdirs()) error("Не удалось создать папку: " + input.absolutePath)
+            check(input.isDirectory && input.canWrite()) { "Нет доступа на запись: " + input.absolutePath }
+            val startFile=File(input,"start.png")
+            val endFile=File(input,"target.png")
+            copyUri(s,startFile); copyUri(e,endFile)
+            check(startFile.isFile && startFile.length() > 0L) { "START не записан: " + startFile.absolutePath }
+            check(endFile.isFile && endFile.length() > 0L) { "END не записан: " + endFile.absolutePath }
             val output=File(base,"output_balanced_20")
-            copyUri(s,File(input,"start.png")); copyUri(e,File(input,"target.png"))
             val script="cd ~/lira-rife-generator && RIFE_BIN=\"\$HOME/rife-v4.6-adreno-no-precision/rife-v4.6/rife-ncnn-vulkan\" RIFE_MODEL=\"\$HOME/rife-v4.6-adreno-no-precision/rife-v4.6/model\" GPU_ID=0 ./generate.sh \""+input.absolutePath+"/start.png\" \""+input.absolutePath+"/target.png\" \""+output.absolutePath+"\" 20 balanced && ./make_video.sh \""+output.absolutePath+"\" \""+base.absolutePath+"/lira_output.mp4\" 24"
             val intent=Intent("com.termux.RUN_COMMAND").apply {
                 setClassName("com.termux","com.termux.app.RunCommandService")
