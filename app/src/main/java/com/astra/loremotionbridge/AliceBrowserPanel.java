@@ -43,6 +43,9 @@ import java.util.concurrent.Executors;
  * the panel only changes its visibility; its WebView remains attached and alive.
  */
 public final class AliceBrowserPanel extends LinearLayout {
+    @FunctionalInterface
+    public interface ProgressListener { void onProgress(String message); }
+
     // Persistent in-chat browser: minimized means GONE, never detached or destroyed.
     private static final String TAG = "ASTRA-ALICE";
     private static final String HOME = "https://alice.yandex.ru/media";
