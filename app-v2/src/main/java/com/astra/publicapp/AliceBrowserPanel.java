@@ -512,21 +512,49 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
                     if (attempts[0] >= 4) {
                         int width=webView.getWidth(), height=webView.getHeight();
                         if (width>0 && height>0) {
-                            float x=width*0.50f;
-                            float y=height*0.84f;
-                            Log.w(TAG,"Alice Photo label absent from DOM; using center tile x="+x+" y="+y+" view="+width+"x"+height);
-                            progress("Меню Alice открыто. Нажимаю центральный пункт «Фото»…");
+                            // The chooser sheet can be a native child overlay above the WebView.
+                            // Dispatch through the Activity decor view in screen coordinates so
+                            // Android routes the gesture to the topmost view, not directly to WebView.
+                            int[] webOnScreen = new int[2];
+                            webView.getLocationOnScreen(webOnScreen);
+                            float screenX = webOnScreen[0] + width * 0.50f;
+                            float screenY = webOnScreen[1] + height * 0.84f;
+                            View decor = host.getWindow() != null ? host.getWindow().getDecorView() : null;
+                            if (decor == null) {
+                                Log.e(TAG, "Alice Photo fallback: Activity decor view unavailable");
+                                progress("Не удалось получить окно Android для выбора «Фото».");
+                                return;
+                            }
+                            int[] decorOnScreen = new int[2];
+                            decor.getLocationOnScreen(decorOnScreen);
+                            final float x = screenX - decorOnScreen[0];
+                            final float y = screenY - decorOnScreen[1];
+                            Log.w(TAG,"Alice Photo label absent from DOM; dispatching center tile through Activity decor: screen="
+                                    +screenX+","+screenY+" decor="+x+","+y+" web="+width+"x"+height);
+                            progress("Меню Alice открыто. Передаю касание пункту «Фото» через окно приложения…");
                             long downTime=SystemClock.uptimeMillis();
                             MotionEvent down=MotionEvent.obtain(downTime,downTime,MotionEvent.ACTION_DOWN,x,y,0);
                             down.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-                            try { webView.dispatchTouchEvent(down); } finally { down.recycle(); }
+                            boolean downHandled;
+                            try { downHandled=decor.dispatchTouchEvent(down); } finally { down.recycle(); }
                             main.postDelayed(() -> {
-                                if(destroyed||webView==null||!automationUploadStarted)return;
+                                if(destroyed||!automationUploadStarted)return;
                                 MotionEvent up=MotionEvent.obtain(downTime,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,x,y,0);
                                 up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-                                try { webView.dispatchTouchEvent(up); } finally { up.recycle(); }
-                                Log.i(TAG,"Alice Photo fallback center-tile touchscreen tap dispatched");
-                                progress("Касание центрального пункта «Фото» отправлено. Жду выбор изображения…");
+                                boolean upHandled;
+                                try { upHandled=decor.dispatchTouchEvent(up); } finally { up.recycle(); }
+                                Log.i(TAG,"Alice Photo Activity-decor tap dispatched: down="+downHandled+" up="+upHandled);
+                                progress("Касание пункта «Фото» передано окну Android. Проверяю открытие выбора изображения…");
+                                main.postDelayed(() -> {
+                                    if(destroyed||!automationUploadStarted)return;
+                                    if (pendingFileCallback != null) {
+                                        Log.i(TAG,"Alice Photo selection opened file chooser callback");
+                                        progress("Alice запросила файл. Передаю выбранное в чате фото…");
+                                    } else {
+                                        Log.w(TAG,"Alice Photo tap sent but file chooser callback not observed yet");
+                                        progress("Касание отправлено; ожидаю запрос Alice на прикрепление фото…");
+                                    }
+                                },700L);
                             },75L);
                             return;
                         }
