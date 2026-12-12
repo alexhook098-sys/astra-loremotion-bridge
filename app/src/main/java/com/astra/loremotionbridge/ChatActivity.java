@@ -357,6 +357,10 @@ public class ChatActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == AliceBrowserPanel.FILE_CHOOSER_REQUEST) {
+            if (aliceBrowserPanel != null) aliceBrowserPanel.handleActivityResult(requestCode, resultCode, data);
+            return;
+        }
         if (requestCode == PICK_MOTION_REFERENCE && resultCode == RESULT_OK && data != null && data.getData() != null) {
             processMotionReference(data.getData());
             return;
