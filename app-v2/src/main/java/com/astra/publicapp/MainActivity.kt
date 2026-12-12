@@ -147,6 +147,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var chatScrollView: ScrollView? = null
     private var perchancePanel: PerchanceBrowserPanel? = null
     private var alicePanel: AliceBrowserPanel? = null
+    private var browserWorkspacePanel: BrowserWorkspacePanel? = null
     private var appShell: FrameLayout? = null
     private var contentRoot: View? = null
 
@@ -198,6 +199,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         loreMotionPanel?.dispose(); loreMotionPanel = null
         perchancePanel?.dispose(); perchancePanel = null
         alicePanel?.dispose(); alicePanel = null
+        browserWorkspacePanel?.dispose(); browserWorkspacePanel = null
         worker.shutdownNow()
         super.onDestroy()
     }
@@ -296,6 +298,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // Flow-only V2: ZSky and LoreMotion panels are intentionally not exposed.
         if (activeTool == "perchance") addPerchancePanel(transcript)
         if (activeTool == "alice") addAlicePanel(transcript)
+        if (activeTool == "browser") addBrowserWorkspace(transcript)
         if (activeTool == "pillow") addPillowPanel(transcript)
         if (activeTool == "video") addVideoStudioPanel(transcript)
         scroll.addView(transcript)
@@ -1154,13 +1157,37 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun openGeneratorWebsite(url: String, title: String, prompt: String) {
-        val intent = Intent(this, BrowserEngineActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-            putExtra("url", url)
-            putExtra("title", title)
-            putExtra("prompt", prompt)
+        currentTab = "chat"
+        activeTool = "browser"
+        if (browserWorkspacePanel == null) {
+            browserWorkspacePanel = BrowserWorkspacePanel(this, url, title, object : BrowserWorkspacePanel.Listener {
+                override fun onMinimize() {
+                    activeTool = ""
+                    render()
+                    toast("Сайт свёрнут. Сессия остаётся открытой.")
+                }
+                override fun onClose() {
+                    browserWorkspacePanel?.dispose()
+                    browserWorkspacePanel = null
+                    activeTool = ""
+                    render()
+                    toast("Сессия браузера закрыта.")
+                }
+            })
+        } else {
+            browserWorkspacePanel?.setPage(url, title)
         }
-        startActivity(intent)
+        scrollChatToBottom = true
+        render()
+    }
+
+    private fun addBrowserWorkspace(parent: LinearLayout) {
+        val panel = browserWorkspacePanel ?: return
+        (panel.parent as? ViewGroup)?.removeView(panel)
+        parent.addView(panel, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(12)
+            bottomMargin = dp(12)
+        })
     }
 
     private fun buildGallery(): View {
