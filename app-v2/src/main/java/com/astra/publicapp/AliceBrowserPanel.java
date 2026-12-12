@@ -507,29 +507,6 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
                     found=parsed instanceof String?new JSONObject((String)parsed):parsed instanceof JSONObject?(JSONObject)parsed:null;
                 } catch(Exception e){Log.w(TAG,"Alice Photo menu target parse failed: "+raw,e);}
                 if(found==null||!found.optBoolean("ok",false)){main.postDelayed(poll[0],250L);return;}
-                if (backgroundChatTask) {
-                    // No Android touch dispatch and no panel reveal in chat/background mode.
-                    // A DOM click on the Photo item invokes the page's real file chooser;
-                    // onShowFileChooser then receives queuedAutomationImage directly.
-                    String clickJs = "(function(){var roots=[document],seen=new Set(),hits=[];"
-                            + "while(roots.length){var root=roots.shift();if(!root||seen.has(root))continue;seen.add(root);"
-                            + "var all=root.querySelectorAll('*');for(var i=0;i<all.length;i++){var e=all[i];if(e.shadowRoot)roots.push(e.shadowRoot);"
-                            + "var label=(e.innerText||e.getAttribute('aria-label')||e.textContent||'').replace(/\\s+/g,' ').trim().toLowerCase();"
-                            + "if(label!=='фото'&&label!=='photo')continue;var r=e.getBoundingClientRect();"
-                            + "if(r.width<=0||r.height<=0||r.bottom<=0||r.right<=0||r.top>=innerHeight||r.left>=innerWidth)continue;"
-                            + "var t=e;for(var k=0;k<5&&t;k++,t=t.parentElement){if(t.tagName==='BUTTON'||t.getAttribute('role')==='button'||t.getAttribute('role')==='menuitem')break;}"
-                            + "hits.push(t||e);}}"
-                            + "if(!hits.length)return 'photo-item-not-found';var t=hits[0];t.click();return 'photo-item-clicked:'+((t.innerText||t.textContent||'').trim());})()";
-                    webView.evaluateJavascript(clickJs, clickResult -> {
-                        Log.i(TAG, "Alice hidden Photo menu click: " + clickResult);
-                        if (clickResult != null && clickResult.contains("photo-item-clicked")) {
-                            progress("Пункт «Фото» выбран в скрытой вкладке. Передаю ранее выбранное изображение…");
-                        } else {
-                            Log.w(TAG, "Alice hidden Photo menu item not clickable: " + clickResult);
-                        }
-                    });
-                    return;
-                }
                 int width=webView.getWidth(),height=webView.getHeight();
                 double vw=found.optDouble("vw",0),vh=found.optDouble("vh",0);
                 if(width<=0||height<=0||vw<=0||vh<=0){Log.w(TAG,"Invalid Alice Photo menu geometry: "+found);return;}
