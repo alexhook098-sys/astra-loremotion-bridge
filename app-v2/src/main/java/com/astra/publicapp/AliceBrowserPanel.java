@@ -649,12 +649,13 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
                 + "var field=fields.find(e=>/например|что сделать|описание/i.test((e.getAttribute('placeholder')||'')+' '+(e.getAttribute('aria-label')||'')))"
                 + "||fields.find(e=>e.matches('[contenteditable=true],[role=textbox]'))||fields.find(e=>e.tagName==='TEXTAREA')||fields[0];"
                 + "if(!field)return JSON.stringify({ok:false,stage:'prompt-field-not-found',fields:fields.length});"
-                + "field.focus();"
+                + "/* Do not focus the editable: Android WebView would open the system IME over the chat and move the send arrow. */"
                 + "if(field.isContentEditable||field.getAttribute('role')==='textbox'){field.textContent=" + quoted + ";}"
                 + "else{var proto=field.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;"
                 + "var setter=Object.getOwnPropertyDescriptor(proto,'value');if(setter&&setter.set)setter.set.call(field," + quoted + ");else field.value=" + quoted + ";}"
                 + "field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:" + quoted + "}));"
                 + "field.dispatchEvent(new Event('change',{bubbles:true}));"
+                + "try{field.blur();}catch(e){}"
                 + "var actual=(field.value||field.textContent||'').trim();if(actual!=="+quoted+" .trim())return JSON.stringify({ok:false,stage:'prompt-value-mismatch',length:actual.length});"
                 + "var panel=null,node=field;"
                 + "for(var i=0;i<12&&node;i++,node=node.parentElement){var t=(node.innerText||'').toLowerCase(),r=node.getBoundingClientRect();"
@@ -972,7 +973,10 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
                 Uri video = Uri.parse(result.getString("uri"));
                 if (resultListener != null) resultListener.onAliceVideoReady(video);
                 Log.i(TAG, "MP4 downloaded and delivered: " + id);
-                main.post(() -> completeGeneration("Видео Alice скачано. Можно начинать новую задачу."));
+                main.post(() -> {
+                    completeGeneration("Видео Alice скачано. Готовлю студию для следующей задачи.");
+                    returnToAliceStudio();
+                });
             } else {
                 downloadedIds.remove(id);
                 Log.w(TAG, "MP4 download failed id=" + id + " error=" + result.optString("error"));
@@ -983,6 +987,26 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
             Log.e(TAG, "MP4 download/delivery failed", e);
             main.post(() -> completeGeneration("Ошибка скачивания Alice. Блокировка снята — можно повторить."));
         }
+    }
+
+    /** Return the existing Alice page to its studio without recreating the WebView. */
+    private void returnToAliceStudio() {
+        if (destroyed || webView == null) return;
+        String js = "(function(){var visible=e=>e&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&getComputedStyle(e).display!=='none';"
+                + "var all=[...document.querySelectorAll('button,[role=button],a')].filter(visible);"
+                + "var b=all.find(e=>/^(создать\\s+новое|create\\s+new)$/i.test((e.innerText||e.getAttribute('aria-label')||'').replace(/\\s+/g,' ').trim()));"
+                + "if(b){b.click();return 'create-new-clicked';}return 'create-new-not-found';})()";
+        main.postDelayed(() -> {
+            if (destroyed || webView == null) return;
+            webView.evaluateJavascript(js, raw -> {
+                Log.i(TAG, "Alice studio reset action: " + raw);
+                if (raw != null && raw.contains("create-new-clicked")) {
+                    main.postDelayed(() -> webView.evaluateJavascript(
+                            "(function(){return /оживить фото|изменить фото|загрузить фото/i.test(document.body.innerText||'')?'studio-ready':'studio-not-confirmed'})()",
+                            check -> Log.i(TAG, "Alice studio readiness: " + check)), 1800L);
+                } else Log.w(TAG, "Alice Create New control not found; session left intact");
+            });
+        }, 700L);
     }
 
     private static String safeUrl(String raw) {
