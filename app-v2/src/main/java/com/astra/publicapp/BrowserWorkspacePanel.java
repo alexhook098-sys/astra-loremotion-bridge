@@ -104,12 +104,12 @@ public final class BrowserWorkspacePanel extends LinearLayout {
                 int action = event.getActionMasked();
                 if (action == android.view.MotionEvent.ACTION_DOWN ||
                     action == android.view.MotionEvent.ACTION_MOVE) {
-                    getParent().requestDisallowInterceptTouchEvent(true);
+                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
                 }
                 boolean handled = super.onTouchEvent(event);
                 if (action == android.view.MotionEvent.ACTION_UP ||
                     action == android.view.MotionEvent.ACTION_CANCEL) {
-                    getParent().requestDisallowInterceptTouchEvent(false);
+                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
                 }
                 return handled;
             }
@@ -173,17 +173,16 @@ public final class BrowserWorkspacePanel extends LinearLayout {
                 Toast.makeText(host, "Загрузка началась", Toast.LENGTH_SHORT).show();
             } catch (Exception e) { Toast.makeText(host, "Не удалось начать загрузку: " + e.getMessage(), Toast.LENGTH_LONG).show(); }
         });
-        addView(web, new LayoutParams(-1, dp(normalWebHeightDp)));
+        addView(web, new LayoutParams(-1, 0, 1f));
         navigate(url);
     }
 
     private void toggleExpanded(TextView button) {
         expanded = !expanded;
         button.setText(expanded ? "⛶" : "⛶");
-        ViewGroup.LayoutParams params = web.getLayoutParams();
-        params.height = dp(expanded ? 720 : normalWebHeightDp);
-        web.setLayoutParams(params);
-        status.setText(expanded ? "РАСШИРЕННЫЙ РЕЖИМ" : "СЕССИЯ АКТИВНА · страница готова");
+        // The WebView already fills the available workspace; expansion is a
+        // presentation state and must not replace its weighted full-height layout.
+        status.setText(expanded ? "РАСШИРЕННАЯ РАБОЧАЯ ОБЛАСТЬ" : "СЕССИЯ АКТИВНА · страница готова");
     }
 
     private void showBrowserMenu() {
