@@ -1,21 +1,32 @@
-# Google Flow standalone engine (extraction baseline)
+# Google Flow standalone Android engine
 
-This folder contains an isolated Android Java extraction of ASTRA's Google Flow WebView panel.
+This directory is an isolated Android application project extracted from ASTRA's Google Flow implementation.
 
-## Included
-- `FlowBrowserPanel.java`: source-derived generation automation, page observation, result-card opening, native MP4 request capture, page-owned blob capture bridge, MediaStore persistence, duplicate URL guards, and composer restoration.
-- `FlowWebViewFactory.java` / `FlowProfile.java`: Flow-specific WebView and cookie configuration.
-- `FlowListener.java`: only the two callbacks required by Flow.
-- `FlowHost.java`: host-neutral visibility callbacks; no dependency on ASTRA's MainActivity or SitePanelVisibility.
+## Project layout
+- `build.gradle`, `settings.gradle`: standalone Android Gradle project (AGP 8.7.3, SDK 35, Java 17).
+- `src/main/AndroidManifest.xml`: minimal INTERNET and WAKE_LOCK permissions plus launcher Activity.
+- `src/main/java/com/astra/flowengine/FlowBrowserPanel.java`: extracted Flow automation and media pipeline.
+- `FlowActivity.java`: minimal Activity host demonstrating retained WebView session and visibility callbacks.
+- `FlowWebViewFactory.java`, `FlowProfile.java`: Flow WebView and cookie configuration.
+- `FlowListener.java`: progress and MP4 callbacks.
+- `FlowHost.java`: host-neutral visibility contract; no ASTRA MainActivity dependency.
 
-## Integration requirements
-- Android minSdk 26, Java 17, INTERNET and WAKE_LOCK permissions.
-- Host Activity must attach the panel to a visible container, implement `FlowHost`, and forward `onHostPause()`, `onHostResume()`, and `dispose()` from its lifecycle.
-- The listener receives a content `Uri` after the MP4 is published to MediaStore. The host is responsible for its own history/chat integration.
-- Set `FlowBrowserPanel.FLOW_PROJECT_URL` before constructing the panel if a specific Flow project URL is desired. Default is the Flow landing page; authentication and project selection remain user-controlled.
+## What was preserved
+- Google Flow WebView automation and prompt submission.
+- Page diagnostics and generation observer.
+- Result-card detection and automatic opening.
+- Native signed MP4 request capture and page-owned blob capture bridge.
+- MediaStore persistence, bounded downloads, duplicate guards, and project-composer restoration.
+- Cookie session and Activity lifecycle callbacks.
 
-## Important Android limitation
-This extraction retains the original Activity-owned WebView model. A partial WakeLock and renderer priority do not guarantee execution after process death or under every Android vendor's background restrictions. A foreground-service/lifecycle redesign is a separate, test-required phase.
+## Configuration
+The default URL is `https://flow.google.com/`. To open a specific project, pass an HTTPS URL in the Activity extra `FlowActivity.EXTRA_PROJECT_URL`. A prompt can be passed with `FlowActivity.EXTRA_PROMPT`. Authentication and project selection remain under the user's control.
 
-## Status
-Source extraction baseline only. It has not yet been compiled or runtime-tested as a standalone application. The upstream ASTRA branch is unchanged.
+## Build
+Open this folder as an Android Gradle project in Android Studio, or build it with a local Gradle installation and Android SDK 35. This repository environment has not run Gradle, so compilation and device runtime are **not yet verified**.
+
+## Android background limitation
+This first extraction retains the original Activity-owned WebView design. The WakeLock and renderer priority do not guarantee execution after process death or under every vendor's battery restrictions. A foreground-service architecture and process-recovery tests are a separate engineering phase.
+
+## Provenance
+The Flow panel was copied from `app-v2/src/main/java/com/astra/publicapp/FlowBrowserPanel.java` on branch `feature/alice-chat-first-background`. ASTRA-specific adapter, profile, listener, and visibility dependencies were replaced with small Flow-only interfaces. The source branch was not modified.
