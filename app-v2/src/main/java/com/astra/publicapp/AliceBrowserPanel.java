@@ -506,7 +506,33 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
                     Object parsed=new org.json.JSONTokener(raw).nextValue();
                     found=parsed instanceof String?new JSONObject((String)parsed):parsed instanceof JSONObject?(JSONObject)parsed:null;
                 } catch(Exception e){Log.w(TAG,"Alice Photo menu target parse failed: "+raw,e);}
-                if(found==null||!found.optBoolean("ok",false)){main.postDelayed(poll[0],250L);return;}
+                if(found==null||!found.optBoolean("ok",false)){
+                    // Alice's Camera / Photo / Files chooser is outside the inspectable DOM
+                    // on some Android builds. Fall back to the center tile in its 3-column sheet.
+                    if (attempts[0] >= 4) {
+                        int width=webView.getWidth(), height=webView.getHeight();
+                        if (width>0 && height>0) {
+                            float x=width*0.50f;
+                            float y=height*0.84f;
+                            Log.w(TAG,"Alice Photo label absent from DOM; using center tile x="+x+" y="+y+" view="+width+"x"+height);
+                            progress("Меню Alice открыто. Нажимаю центральный пункт «Фото»…");
+                            long downTime=SystemClock.uptimeMillis();
+                            MotionEvent down=MotionEvent.obtain(downTime,downTime,MotionEvent.ACTION_DOWN,x,y,0);
+                            down.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+                            try { webView.dispatchTouchEvent(down); } finally { down.recycle(); }
+                            main.postDelayed(() -> {
+                                if(destroyed||webView==null||!automationUploadStarted)return;
+                                MotionEvent up=MotionEvent.obtain(downTime,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,x,y,0);
+                                up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+                                try { webView.dispatchTouchEvent(up); } finally { up.recycle(); }
+                                Log.i(TAG,"Alice Photo fallback center-tile touchscreen tap dispatched");
+                                progress("Касание центрального пункта «Фото» отправлено. Жду выбор изображения…");
+                            },75L);
+                            return;
+                        }
+                    }
+                    main.postDelayed(poll[0],250L);return;
+                }
                 int width=webView.getWidth(),height=webView.getHeight();
                 double vw=found.optDouble("vw",0),vh=found.optDouble("vh",0);
                 if(width<=0||height<=0||vw<=0||vh<=0){Log.w(TAG,"Invalid Alice Photo menu geometry: "+found);return;}
