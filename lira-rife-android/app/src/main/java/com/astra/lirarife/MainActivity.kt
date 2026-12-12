@@ -124,6 +124,14 @@ class MainActivity : ComponentActivity() {
         settings.addView(setting("Частота кадров", "24 FPS"))
         page.addView(settings)
 
+        val nativeTest = Button(this).apply {
+            text = "ПРОВЕРИТЬ НАТИВНЫЙ RIFE  →"; isAllCaps = false; textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD; setTextColor(MINT)
+            background = round(0xFF1D4146.toInt(), 15)
+            setOnClickListener { startActivity(Intent(this@MainActivity, NativeTestActivity::class.java)) }
+        }
+        page.addView(nativeTest, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(18) })
+
         generate = Button(this).apply {
             text = "ТЕСТОВАЯ ГЕНЕРАЦИЯ     →"; isAllCaps = false; textSize = 15f
             typeface = Typeface.DEFAULT_BOLD; setTextColor(0xFF071A1D.toInt())
