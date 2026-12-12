@@ -6,6 +6,7 @@
 #include <sstream>
 #include <vector>
 #include <cstring>
+#include <unistd.h>
 
 #include "net.h"
 #include "gpu.h"
@@ -37,7 +38,7 @@ Java_com_astra_lirarife_NativeRife_nativeBackendInfo(JNIEnv* env, jobject /* thi
         info << properties.deviceName;
     }
     vkDestroyInstance(instance, nullptr);
-    info << ". RIFE JNI inference подключён.";
+    info << ". RIFE JNI загружен; inference ещё не проверен.";
     return env->NewStringUTF(info.str().c_str());
 }
 
@@ -122,6 +123,13 @@ Java_com_astra_lirarife_NativeRife_nativeInterpolateMidpoint(
     if (!modelChars) return -104;
     const std::string modelDir(modelChars);
     env->ReleaseStringUTFChars(modelDirectory, modelChars);
+
+    const std::string paramPath = modelDir + "/flownet.param";
+    const std::string binPath = modelDir + "/flownet.bin";
+    if (access(paramPath.c_str(), R_OK) != 0 || access(binPath.c_str(), R_OK) != 0) {
+        LOGE("RIFE model files missing/unreadable: %s and %s", paramPath.c_str(), binPath.c_str());
+        return -110;
+    }
 
     ncnn::create_gpu_instance();
     const int gpuCount = ncnn::get_gpu_count();
