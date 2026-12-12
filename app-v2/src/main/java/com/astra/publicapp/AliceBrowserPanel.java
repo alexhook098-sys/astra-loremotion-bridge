@@ -20,6 +20,7 @@ import android.view.MotionEvent;
 import android.view.InputDevice;
 import android.os.SystemClock;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -70,6 +71,12 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
     private boolean uploadControlRequested;
     private boolean photoMenuTapStarted;
     private int photoMenuOpenRetries;
+    private boolean aliceUiReady;
+    private boolean aliceReadyCheckRunning;
+    private int aliceReadyStableSamples;
+    private String lastAliceReadySignature = "";
+    private boolean photoChooserRequested;
+    private String lastPhotoMenuDiagnostic = "";
     private boolean promptContinuationStarted;
     private boolean backgroundChatTask;
     private boolean generationSubmitted;
@@ -188,6 +195,11 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
                 if (pendingFileCallback != null) {
                     try { pendingFileCallback.onReceiveValue(null); } catch (Exception ignored) {}
                 }
+                if (automationUploadStarted) {
+                    photoChooserRequested = true;
+                    Log.i(TAG, "FILE_CHOOSER: Alice requested native image chooser; queuedImage="
+                            + (queuedAutomationImage != null) + " background=" + backgroundChatTask);
+                }
                 if (queuedAutomationImage != null && automationUploadStarted
                         && queuedAutomationPrompt != null) {
                     Uri image = queuedAutomationImage;
@@ -235,6 +247,10 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
         webView.setWebViewClient(new WebViewClient() {
             @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
                 pageLoaded = false;
+                aliceUiReady = false;
+                aliceReadyCheckRunning = false;
+                aliceReadyStableSamples = 0;
+                lastAliceReadySignature = "";
                 Log.i(TAG, "Navigation started: " + safeUrl(url));
                 super.onPageStarted(view, url, favicon);
             }
@@ -261,11 +277,11 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
                 Log.i(TAG, "Page finished: " + safeUrl(url));
                 if (!monitorStarted) captureBaselineAndStartMonitor(view);
                 if (queuedAutomationPrompt != null && automationUploadStarted
-                        && !uploadControlRequested) {
-                    Log.i(TAG, "Queued Alice task resumed once after page load; imageQueued="
+                        && !uploadControlRequested && !photoChooserRequested) {
+                    Log.i(TAG, "Queued Alice task resumed after main-frame load; imageQueued="
                             + (queuedAutomationImage != null) + " pendingChooser=" + (pendingFileCallback != null));
-                    if (backgroundChatTask) main.postDelayed(() -> startBackgroundUploadWhenReady(0), 700L);
-                    else main.postDelayed(() -> clickUploadControl(), 700L);
+                    if (backgroundChatTask) prepareHiddenBackgroundSurface();
+                    main.postDelayed(() -> beginAliceReadinessCheck(), 350L);
                 }
             }
         });
@@ -307,12 +323,17 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
         uploadControlRequested = false;
         photoMenuTapStarted = false;
         photoMenuOpenRetries = 0;
+        photoChooserRequested = false;
+        aliceUiReady = false;
+        aliceReadyCheckRunning = false;
+        aliceReadyStableSamples = 0;
+        lastAliceReadySignature = "";
         promptContinuationStarted = false;
         generationSubmitted = false;
         armSetupTimeout();
         progress("Готовлю Alice: сначала загружаю фотографию…");
         if (!pageLoaded || webView == null) { progress("Жду загрузки Alice…"); return; }
-        clickUploadControl();
+        beginAliceReadinessCheck();
     }
 
     private void enterPromptBeforeImage() {
@@ -344,6 +365,11 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
         uploadControlRequested = false;
         photoMenuTapStarted = false;
         photoMenuOpenRetries = 0;
+        photoChooserRequested = false;
+        aliceUiReady = false;
+        aliceReadyCheckRunning = false;
+        aliceReadyStableSamples = 0;
+        lastAliceReadySignature = "";
         promptContinuationStarted = false;
         generationSubmitted = false;
         armSetupTimeout();
@@ -353,7 +379,7 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
             progress("Жду загрузки Alice…");
             return;
         }
-        startBackgroundUploadWhenReady(0);
+        beginAliceReadinessCheck();
     }
 
     /**
@@ -364,15 +390,120 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
         View layer = getParent() instanceof View ? (View) getParent() : null;
         setVisibility(View.VISIBLE);
         if (layer != null) {
-            layer.setAlpha(0f);
+            // Keep Chromium's compositor alive. The chat root remains above this host.
+            layer.setVisibility(View.VISIBLE);
+            layer.setAlpha(1f);
             layer.setClickable(false);
             layer.setFocusable(false);
+            if (layer.getParent() instanceof ViewGroup && host instanceof MainActivity) {
+                View chat = ((MainActivity) host).visibleRootView();
+                if (chat != null) ((ViewGroup) layer.getParent()).bringChildToFront(chat);
+            }
         }
         if (webView != null) {
             webView.setVisibility(View.VISIBLE);
             webView.setFocusable(true);
             webView.setFocusableInTouchMode(true);
+            webView.onResume();
+            webView.resumeTimers();
+            webView.postInvalidateOnAnimation();
         }
+        Log.i(TAG, "BACKGROUND_SURFACE: " + surfaceDiagnostics());
+    }
+
+    private String surfaceDiagnostics() {
+        if (webView == null) return "webView=null";
+        View layer = getParent() instanceof View ? (View) getParent() : null;
+        return "attached=" + webView.isAttachedToWindow()
+                + " shown=" + webView.isShown()
+                + " window=" + webView.getWindowVisibility()
+                + " size=" + webView.getWidth() + "x" + webView.getHeight()
+                + " viewVisibility=" + webView.getVisibility()
+                + " panelVisibility=" + getVisibility()
+                + " hostAlpha=" + (layer == null ? -1f : layer.getAlpha())
+                + " pageLoaded=" + pageLoaded + " uiReady=" + aliceUiReady;
+    }
+
+    private void beginAliceReadinessCheck() {
+        if (destroyed || webView == null || !automationUploadStarted || photoChooserRequested
+                || aliceReadyCheckRunning || aliceUiReady) return;
+        aliceReadyCheckRunning = true;
+        aliceReadyStableSamples = 0;
+        lastAliceReadySignature = "";
+        Log.i(TAG, "READINESS: starting cold-start DOM and surface checks; " + surfaceDiagnostics());
+        probeAliceReadiness(0);
+    }
+
+    private void probeAliceReadiness(int attempt) {
+        if (destroyed || webView == null || !automationUploadStarted || photoChooserRequested) {
+            aliceReadyCheckRunning = false;
+            return;
+        }
+        boolean surfaceReady = webView.isAttachedToWindow()
+                && webView.getWindowVisibility() == View.VISIBLE
+                && webView.getWidth() > 0 && webView.getHeight() > 0
+                && !host.isFinishing() && !host.isDestroyed();
+        if (!surfaceReady) {
+            if (attempt % 10 == 0) Log.i(TAG, "READINESS: Android surface not ready attempt="
+                    + attempt + " " + surfaceDiagnostics());
+            if (attempt < 100) main.postDelayed(() -> probeAliceReadiness(attempt + 1), 200L);
+            else {
+                aliceReadyCheckRunning = false;
+                failAutomation("Alice не подготовила фоновую WebView-поверхность. " + surfaceDiagnostics());
+            }
+            return;
+        }
+        final String js = "(function(){"
+                + "var vis=e=>!!(e&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&getComputedStyle(e).display!=='none');"
+                + "var body=(document.body&&document.body.innerText||'').toLowerCase();"
+                + "var upload=/загрузить\\s+фото|upload\\s+photo/.test(body);"
+                + "var fields=[...document.querySelectorAll('textarea,input:not([type=file]),[contenteditable=true],[role=textbox]')].filter(vis);"
+                + "var composer=fields.some(e=>/например|что сделать|описание|prompt/i.test((e.getAttribute('placeholder')||'')+' '+(e.getAttribute('aria-label')||'')))||fields.length>0;"
+                + "return JSON.stringify({ready:document.readyState==='complete'&&upload&&composer,state:document.readyState,"
+                + "upload:upload,fields:fields.length,composer:composer,w:innerWidth,h:innerHeight,url:location.pathname,"
+                + "frames:document.querySelectorAll('iframe').length,bodyLength:body.length});})()";
+        webView.evaluateJavascript(js, raw -> {
+            if (destroyed || webView == null || !automationUploadStarted || photoChooserRequested) {
+                aliceReadyCheckRunning = false;
+                return;
+            }
+            JSONObject state = null;
+            try {
+                Object parsed = new org.json.JSONTokener(raw).nextValue();
+                state = parsed instanceof String ? new JSONObject((String) parsed)
+                        : parsed instanceof JSONObject ? (JSONObject) parsed : null;
+            } catch (Exception e) { Log.w(TAG, "READINESS parse failed raw=" + raw, e); }
+            boolean ready = state != null && state.optBoolean("ready");
+            String signature = state == null ? String.valueOf(raw)
+                    : state.optString("url") + ":" + state.optInt("w") + "x" + state.optInt("h")
+                    + ":" + state.optBoolean("upload") + ":" + state.optInt("fields");
+            Log.i(TAG, "READINESS attempt=" + attempt + " ready=" + ready + " stable="
+                    + aliceReadyStableSamples + " state=" + state + " " + surfaceDiagnostics());
+            if (ready) {
+                if (signature.equals(lastAliceReadySignature)) aliceReadyStableSamples++;
+                else {
+                    lastAliceReadySignature = signature;
+                    aliceReadyStableSamples = 1;
+                }
+                if (aliceReadyStableSamples >= 2) {
+                    aliceReadyCheckRunning = false;
+                    aliceUiReady = true;
+                    progress("Alice готова. Запускаю загрузку фото…");
+                    if (backgroundChatTask) startBackgroundUploadWhenReady(0);
+                    else clickUploadControl();
+                    return;
+                }
+            } else {
+                aliceReadyStableSamples = 0;
+                lastAliceReadySignature = signature;
+            }
+            if (attempt < 100) main.postDelayed(() -> probeAliceReadiness(attempt + 1), 250L);
+            else {
+                aliceReadyCheckRunning = false;
+                failAutomation("Интерфейс Alice не завершил подготовку. Диагностика: " + state
+                        + "; " + surfaceDiagnostics());
+            }
+        });
     }
 
     private void startBackgroundUploadWhenReady(int attempts) {
@@ -524,46 +655,74 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
         final Runnable[] poll = new Runnable[1];
         poll[0] = () -> {
             if (destroyed || webView == null || !automationUploadStarted) return;
-            if (++attempts[0] > 40) {
-                Log.w(TAG, "Alice Photo menu item did not appear after 12s polling; retry=" + photoMenuOpenRetries);
-                if (photoMenuOpenRetries < 1 && queuedAutomationImage != null) {
+            if (photoChooserRequested || pendingFileCallback != null || queuedAutomationImage == null) {
+                Log.i(TAG, "PHOTO_MENU: stopped because native chooser/image handoff already started");
+                return;
+            }
+            if (++attempts[0] > 60) {
+                Log.w(TAG, "PHOTO_MENU: item not found after 15s; retries=" + photoMenuOpenRetries
+                        + " last=" + lastPhotoMenuDiagnostic + " " + surfaceDiagnostics());
+                if (photoMenuOpenRetries < 2) {
                     photoMenuOpenRetries++;
                     photoMenuTapStarted = false;
-                    progress("Alice ещё подготавливает меню. Повторно открываю выбор фото…");
+                    progress("Первое касание Alice не открыло меню. Повторяю касание загрузки фото…");
                     main.postDelayed(() -> clickAliceUploadPhotoControl(), 500L);
                 } else {
-                    failAutomation("Alice не показала пункт «Фото» после повторного открытия меню. Попробуй ещё раз — состояние страницы сохранено.");
+                    failAutomation("Alice не показала пункт «Фото» после трёх попыток. Диагностика: "
+                            + lastPhotoMenuDiagnostic + "; " + surfaceDiagnostics());
                 }
                 return;
             }
-            // Exact #268 implementation: exact visible label, clickable-ancestor
-            // search, bounding-rectangle coordinates, then touchscreen DOWN/UP.
-            // Do not replace this with regex matching, JS click, or coordinate guesses.
-            String js = "(function(){var roots=[document],seen=new Set(),hits=[];"
-                    + "while(roots.length){var root=roots.shift();if(!root||seen.has(root))continue;seen.add(root);"
-                    + "var all=root.querySelectorAll('*');for(var i=0;i<all.length;i++){var e=all[i];if(e.shadowRoot)roots.push(e.shadowRoot);"
-                    + "var label=(e.innerText||e.getAttribute('aria-label')||e.textContent||'').replace(/\\s+/g,' ').trim().toLowerCase();"
-                    + "if(label!=='фото'&&label!=='photo')continue;var t=e,score=0;"
-                    + "for(var k=0;k<6&&t;k++,t=t.parentElement){var role=(t.getAttribute('role')||'').toLowerCase();"
-                    + "var w=t.ownerDocument.defaultView,st=w?w.getComputedStyle(t):null;"
-                    + "if(t.tagName==='BUTTON'||role==='button'||role==='menuitem'||t.hasAttribute('onclick')||t.hasAttribute('tabindex')||(st&&st.cursor==='pointer')){score=100-k;break;}}"
-                    + "t=t||e;var r=t.getBoundingClientRect();if(r.width<=0||r.height<=0||r.bottom<=0||r.right<=0||r.top>=innerHeight||r.left>=innerWidth)continue;"
-                    + "hits.push({score:score,area:r.width*r.height,x:r.left+r.width/2,y:r.top+r.height/2,tag:t.tagName,role:t.getAttribute('role'),text:(t.innerText||t.textContent||'').trim().slice(0,80)});}}"
-                    + "if(!hits.length)return JSON.stringify({ok:false});hits.sort((a,b)=>b.score-a.score||a.area-b.area);var h=hits[0];"
-                    + "return JSON.stringify({ok:true,x:h.x,y:h.y,vw:innerWidth,vh:innerHeight,text:h.text,hits:hits.length});})()";
+            String js = "(function(){"
+                    + "var roots=[{doc:document,ox:0,oy:0,sx:1,sy:1}],seen=new Set(),hits=[],frames=0,accessible=0,blocked=0,shadows=0;"
+                    + "while(roots.length){var q=roots.shift(),d=q.doc;if(!d||seen.has(d))continue;seen.add(d);var all;"
+                    + "try{all=d.querySelectorAll('*')}catch(_){continue;}"
+                    + "for(var i=0;i<all.length;i++){var e=all[i];"
+                    + "if(e.shadowRoot){shadows++;roots.push({doc:e.shadowRoot,ox:q.ox,oy:q.oy,sx:q.sx,sy:q.sy});}"
+                    + "if(e.tagName==='IFRAME'){frames++;try{var fd=e.contentDocument,fr=e.getBoundingClientRect();if(fd){accessible++;"
+                    + "var sx=fr.width/Math.max(1,e.clientWidth),sy=fr.height/Math.max(1,e.clientHeight);"
+                    + "roots.push({doc:fd,ox:q.ox+fr.left*q.sx,oy:q.oy+fr.top*q.sy,sx:q.sx*sx,sy:q.sy*sy});}}catch(_){blocked++;}}"
+                    + "var label=(e.innerText||e.getAttribute('aria-label')||e.getAttribute('title')||e.textContent||'').replace(/\\s+/g,' ').trim().toLowerCase();"
+                    + "if(label!=='фото'&&label!=='photo')continue;var w=e.ownerDocument.defaultView,st=w?w.getComputedStyle(e):null;"
+                    + "if(!e.getClientRects().length||(st&&(st.visibility==='hidden'||st.display==='none')))continue;"
+                    + "var t=e,score=0,k=0;for(;k<8&&t;k++){var role=(t.getAttribute('role')||'').toLowerCase(),tw=t.ownerDocument.defaultView,ts=tw?tw.getComputedStyle(t):null;"
+                    + "if(t.tagName==='BUTTON'||role==='button'||role==='menuitem'||t.hasAttribute('onclick')||t.hasAttribute('tabindex')||(ts&&ts.cursor==='pointer')){score=100-k;break;}"
+                    + "if(t.parentElement)t=t.parentElement;else{var rt=t.getRootNode();t=rt&&rt.host?rt.host:null;}}"
+                    + "t=t||e;var r=t.getBoundingClientRect();if(r.width<=0||r.height<=0)continue;"
+                    + "var x=q.ox+(r.left+r.width/2)*q.sx,y=q.oy+(r.top+r.height/2)*q.sy;"
+                    + "if(x<0||y<0||x>=innerWidth||y>=innerHeight)continue;"
+                    + "hits.push({score:score,area:r.width*r.height,x:x,y:y,text:label,tag:t.tagName,role:t.getAttribute('role')});}}"
+                    + "if(!hits.length){var overlays=[...document.querySelectorAll('[role=dialog],[role=menu],[aria-modal=true],[data-state=open]')].filter(e=>e.getClientRects().length).map(e=>(e.innerText||e.textContent||'').replace(/\\s+/g,' ').trim().slice(0,100)).slice(0,6);"
+                    + "return JSON.stringify({ok:false,frames:frames,accessibleFrames:accessible,blockedFrames:blocked,shadowRoots:shadows,overlays:overlays,ready:document.readyState,bodyLength:(document.body&&document.body.innerText||'').length});}"
+                    + "hits.sort((a,b)=>b.score-a.score||a.area-b.area);var h=hits[0];"
+                    + "return JSON.stringify({ok:true,x:h.x,y:h.y,vw:innerWidth,vh:innerHeight,text:h.text,hits:hits.length,frames:frames,accessibleFrames:accessible,shadowRoots:shadows});})()";
             webView.evaluateJavascript(js, raw -> {
                 JSONObject found=null;
                 try {
                     Object parsed=new org.json.JSONTokener(raw).nextValue();
                     found=parsed instanceof String?new JSONObject((String)parsed):parsed instanceof JSONObject?(JSONObject)parsed:null;
-                } catch(Exception e){Log.w(TAG,"Alice Photo menu target parse failed: "+raw,e);}
-                if(found==null||!found.optBoolean("ok",false)){main.postDelayed(poll[0],300L);return;}
+                } catch(Exception e){Log.w(TAG,"PHOTO_MENU parse failed raw="+raw,e);}
+                if(found==null){
+                    lastPhotoMenuDiagnostic=String.valueOf(raw);
+                    if(attempts[0]%8==0)Log.w(TAG,"PHOTO_MENU no JSON: "+raw);
+                    main.postDelayed(poll[0],250L);return;
+                }
+                lastPhotoMenuDiagnostic=found.toString();
+                if(!found.optBoolean("ok",false)){
+                    if(attempts[0]==1||attempts[0]%8==0)
+                        Log.i(TAG,"PHOTO_MENU waiting attempt="+attempts[0]+" state="+found+" "+surfaceDiagnostics());
+                    main.postDelayed(poll[0],250L);return;
+                }
                 int width=webView.getWidth(),height=webView.getHeight();
                 double vw=found.optDouble("vw",0),vh=found.optDouble("vh",0);
-                if(width<=0||height<=0||vw<=0||vh<=0){Log.w(TAG,"Invalid Alice Photo menu geometry: "+found);return;}
+                if(width<=0||height<=0||vw<=0||vh<=0){
+                    lastPhotoMenuDiagnostic="invalid_geometry "+found+" "+surfaceDiagnostics();
+                    Log.w(TAG,"PHOTO_MENU invalid geometry: "+lastPhotoMenuDiagnostic);
+                    main.postDelayed(poll[0],250L);return;
+                }
                 final float x=Math.max(1f,Math.min((float)(found.optDouble("x")*width/vw),width-1f));
                 final float y=Math.max(1f,Math.min((float)(found.optDouble("y")*height/vh),height-1f));
-                final int count=found.optInt("hits");
+                Log.i(TAG,"PHOTO_MENU target="+found+" native="+x+","+y+" "+surfaceDiagnostics());
                 long downTime=SystemClock.uptimeMillis();
                 MotionEvent down=MotionEvent.obtain(downTime,downTime,MotionEvent.ACTION_DOWN,x,y,0);
                 down.setSource(InputDevice.SOURCE_TOUCHSCREEN);
@@ -573,9 +732,8 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
                     MotionEvent up=MotionEvent.obtain(downTime,SystemClock.uptimeMillis(),MotionEvent.ACTION_UP,x,y,0);
                     up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
                     try{webView.dispatchTouchEvent(up);}finally{up.recycle();}
-                    Log.i(TAG,"Alice Photo menu item tapped with native touchscreen coordinates x="+x+" y="+y+" candidates="+count);
-                    photoMenuOpenRetries = 0;
-                    progress("Второй клик «Фото» выполнен. Жду запрос изображения Alice…");
+                    Log.i(TAG,"PHOTO_MENU native touch delivered x="+x+" y="+y);
+                    progress("Пункт «Фото» нажат. Жду запрос изображения Alice…");
                 },75L);
             });
         };
@@ -812,6 +970,12 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
         uploadControlRequested = false;
         photoMenuTapStarted = false;
         photoMenuOpenRetries = 0;
+        photoChooserRequested = false;
+        aliceUiReady = false;
+        aliceReadyCheckRunning = false;
+        aliceReadyStableSamples = 0;
+        lastAliceReadySignature = "";
+        lastPhotoMenuDiagnostic = "";
         promptContinuationStarted = false;
         backgroundChatTask = false;
     }
@@ -1082,6 +1246,10 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
         if (webView != null) {
             webView.onResume();
             webView.resumeTimers();
+            webView.postInvalidateOnAnimation();
+            Log.i(TAG, "HOST_RESUME: " + surfaceDiagnostics());
+            if (automationUploadStarted && pageLoaded && !uploadControlRequested
+                    && !photoChooserRequested) beginAliceReadinessCheck();
         }
     }
 
