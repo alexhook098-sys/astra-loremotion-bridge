@@ -24,6 +24,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var startStatus: TextView
     private lateinit var endStatus: TextView
     private lateinit var generate: Button
+    private var pendingScript: String? = null
 
     private val pickStart = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) { startUri = uri; startStatus.text = "Изображение выбрано"; refresh() }
@@ -38,6 +39,15 @@ class MainActivity : ComponentActivity() {
         } else {
             status.text = "Нужно разрешение на запись в Download, чтобы передать кадры Termux."
             toast("Разреши доступ к файлам и повтори запуск")
+        }
+    }
+
+    private val termuxPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            launchTermux()
+        } else {
+            status.text = "Android не разрешил запуск Termux. Разреши LIRA RIFE доступ RUN_COMMAND в настройках приложений."
+            toast("Не выдано разрешение Termux RUN_COMMAND")
         }
     }
 
@@ -207,6 +217,17 @@ class MainActivity : ComponentActivity() {
             check(endFile.isFile && endFile.length() > 0L) { "END не записан: " + endFile.absolutePath }
             val output=File(base,"output_balanced_20")
             val script="cd ~/lira-rife-generator && RIFE_BIN=\"\$HOME/rife-v4.6-adreno-no-precision/rife-v4.6/rife-ncnn-vulkan\" RIFE_MODEL=\"\$HOME/rife-v4.6-adreno-no-precision/rife-v4.6/model\" GPU_ID=0 ./generate.sh \""+input.absolutePath+"/start.png\" \""+input.absolutePath+"/target.png\" \""+output.absolutePath+"\" 20 balanced && ./make_video.sh \""+output.absolutePath+"\" \""+base.absolutePath+"/lira_output.mp4\" 24"
+            pendingScript = script
+            if (checkSelfPermission("com.termux.permission.RUN_COMMAND") != PackageManager.PERMISSION_GRANTED) {
+                termuxPermission.launch("com.termux.permission.RUN_COMMAND")
+                return
+            }
+            launchTermux()
+        } catch(t:Throwable) { status.text="Ошибка: "+t.message; toast("Не удалось запустить обработку") }
+    }
+    private fun launchTermux() {
+        val script = pendingScript ?: run { status.text = "Команда генерации не подготовлена."; return }
+        try {
             val intent=Intent("com.termux.RUN_COMMAND").apply {
                 setClassName("com.termux","com.termux.app.RunCommandService")
                 putExtra("com.termux.RUN_COMMAND_PATH","/data/data/com.termux/files/usr/bin/bash")
@@ -215,10 +236,15 @@ class MainActivity : ComponentActivity() {
                 putExtra("com.termux.RUN_COMMAND_BACKGROUND",true)
             }
             startService(intent)
+            pendingScript = null
             status.text="Тестовая генерация передана старому Termux-движку. Нативный RIFE пока проверяется отдельно."
             toast("Запущен контрольный Termux-прототип")
-        } catch(t:Throwable) { status.text="Ошибка: "+t.message; toast("Не удалось запустить обработку") }
+        } catch(t:Throwable) {
+            status.text="Ошибка запуска Termux: "+t.message
+            toast("Не удалось запустить обработку")
+        }
     }
+
     private fun copyUri(uri:Uri,dest:File) {
         contentResolver.openInputStream(uri).use { input ->
             requireNotNull(input) { "Не удалось открыть изображение" }
