@@ -32,7 +32,7 @@ public final class BrowserWorkspacePanel extends LinearLayout {
     public interface Listener { void onMinimize(); void onClose(); }
     private final Activity host;
     private final Listener listener;
-    private final WebView web;
+    private WebView web;
     private final EditText address;
     private final TextView pageTitle;
     private final TextView status;
