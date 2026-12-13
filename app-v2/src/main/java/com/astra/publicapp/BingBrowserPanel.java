@@ -45,6 +45,7 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService downloads = Executors.newSingleThreadExecutor();
     private final Set<String> seen = ConcurrentHashMap.newKeySet();
+    private final Set<String> seenContent = ConcurrentHashMap.newKeySet();
     private WebView webView;
     private TextView status;
     private String pendingPrompt;
@@ -298,6 +299,7 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
         String js = "(function(){const body=(document.body&&document.body.innerText||'').toLowerCase();if(/something went wrong|произошла ошибка|не удалось создать|try again later|content moderated|нарушает правила/.test(body))return 'BING_ERROR';const out=[];for(const i of [...document.images]){const u=i.currentSrc||i.src||'';const r=i.getBoundingClientRect();"
                 + "if(r.width<180||r.height<180||!i.complete||i.naturalWidth<180||i.naturalHeight<180)continue;"
                 + "if(!/^https:\\/\\/th\\.bing\\.com\\/th\\/id\\//i.test(u))continue;"
+                + "if(!/(OIG|image)/i.test(u))continue;"
                 + "if(window.__astraBingBaseline&&window.__astraBingBaseline.has(u))continue;out.push(u);}return JSON.stringify([...new Set(out)]);})()";
         webView.evaluateJavascript(js, raw -> {
             try {
@@ -380,6 +382,13 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
     }
 
     private void store(byte[] data, String mime) throws Exception {
+        byte[] digest = java.security.MessageDigest.getInstance("SHA-256").digest(data);
+        StringBuilder fingerprint = new StringBuilder();
+        for (byte value : digest) fingerprint.append(String.format(java.util.Locale.US, "%02x", value & 0xff));
+        if (!seenContent.add(fingerprint.toString())) {
+            Log.i(TAG, "Skipping duplicate Bing image payload");
+            return;
+        }
         String ext = mime.contains("png") ? ".png" : mime.contains("webp") ? ".webp" : ".jpg";
         ContentValues values = new ContentValues();
         values.put(MediaStore.Images.Media.DISPLAY_NAME, "ASTRA_BING_" + System.currentTimeMillis() + ext);
