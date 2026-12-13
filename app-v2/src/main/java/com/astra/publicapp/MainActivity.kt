@@ -209,11 +209,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun render() {
         if (!scrollChatToBottom) chatScrollView?.let { currentScroll -> chatScrollY = currentScroll.scrollY.coerceAtLeast(0) }
+        // For chat-to-chat updates, keep the Activity root, navigation and composer
+        // window stable. Replace only the chat content subtree to avoid a full-screen flash.
+        val existingRoot = contentRoot as? LinearLayout
+        if (currentTab == "chat" && existingRoot?.tag == "chat" && existingRoot.childCount >= 2) {
+            val updatedChat = buildChat()
+            existingRoot.addView(updatedChat, 0, LinearLayout.LayoutParams(-1, 0, 1f))
+            existingRoot.removeViewAt(1)
+            scrollChatToBottom = false
+            return
+        }
         videoStudioPlayer?.let { oldPlayer ->
             videoStudioPositionMs = oldPlayer.currentPosition.coerceAtLeast(0)
             try { oldPlayer.pause() } catch (_: Exception) { }
         }
         val root = LinearLayout(this).apply {
+            tag = currentTab
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(ink)
             setPadding(dp(14), dp(8), dp(14), dp(8))
