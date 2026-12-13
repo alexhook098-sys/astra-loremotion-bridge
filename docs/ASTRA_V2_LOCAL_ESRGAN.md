@@ -47,7 +47,7 @@ The executable's embedded build path (`RealSR-NCNN-Android`) matches the upstrea
 
 ## Important integration limitation
 The received executable is a command-line Android binary, not a JNI library. A successful Termux run does not prove that it can be launched from ASTRA's app sandbox. Before app integration, verify:
-1. Dynamic dependencies and runtime linkage.
+1. Collect and verify `libncnn.so` and its own dynamic dependencies; inspect exact SONAME/build compatibility.
 2. Whether Android permits execution from the app-private directory on supported devices.
 3. Whether the executable can access Vulkan from the app process and initialize Mali-G52 reliably.
 4. Cancellation, process cleanup, output handling, and memory behavior under Android app lifecycle constraints.
