@@ -1402,6 +1402,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         actions.addView(chip("Сохранить копию") { saveMediaCopy(uri, type) }, LinearLayout.LayoutParams(0, dp(34), 1f).apply { rightMargin = dp(5) })
         actions.addView(chip("Убрать") { removeMediaFromLibrary(uri) }, LinearLayout.LayoutParams(0, dp(34), 1f))
         card.addView(actions)
+        if (type == "image") {
+            card.addView(chip("✨  Улучшить фото · RealSR x2 / x4") {
+                try {
+                    val intent = Intent(this, RealSrPhotoActivity::class.java).apply {
+                        putExtra("source_uri", uri.toString())
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(intent)
+                } catch (_: Exception) {
+                    toast("Не удалось открыть RealSR для этой фотографии.")
+                }
+            }, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(7) })
+        }
         parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(9) })
     }
 
