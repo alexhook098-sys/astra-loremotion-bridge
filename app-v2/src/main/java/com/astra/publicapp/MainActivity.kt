@@ -691,6 +691,38 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(13) })
     }
 
+    private fun addBingPanel(parent: LinearLayout) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(13), dp(14), dp(13), dp(14))
+            background = round(Color.rgb(21, 22, 37), 20)
+        }
+        card.addView(label("✧  BING IMAGE CREATOR", 15, white, true))
+        card.addView(label("Используется прежний Bing Image Creator: тот же сайт, та же последовательность автоматизации, ожидание результата и сохранение в Pictures/ASTRA/Bing. Войди в Microsoft один раз.", 12, muted, false, 8))
+        card.addView(actionButton("Открыть Bing Image Creator и войти", false, 44) {
+            ensureBingPanel()
+            bingPanel?.showForLogin()
+        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(10) })
+        val prompt = EditText(this).apply {
+            setTextColor(white); setHintTextColor(muted)
+            hint = "Опиши изображение для Bing…"; minLines = 3; maxLines = 6
+            setPadding(dp(12), dp(12), dp(12), dp(12)); background = round(surface2, 14)
+        }
+        card.addView(prompt, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        card.addView(actionButton("Создать изображение", true, 46) {
+            val value = prompt.text.toString().trim()
+            if (value.isBlank()) toast("Сначала введи описание изображения.")
+            else {
+                prefs.edit().putString("bing_prompt", value).putString("bing_active_prompt", value).commit()
+                ensureBingPanel(value)
+                toast("Bing Image Creator: передаю промпт в фоновую вкладку…")
+            }
+        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(9) })
+        card.addView(chip("Свернуть инструмент") { activeTool = ""; render() },
+            LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(10) })
+        parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(13) })
+    }
+
     private fun addFlowPanel(parent: LinearLayout) {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
