@@ -2310,6 +2310,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         page.addView(toolTile("RealSR Photo Enhancer", "Увеличение фотографий x2/x4 · локальный GPU") {
             startActivity(Intent(this, RealSrPhotoActivity::class.java))
         })
+        page.addView(toolTile("ASTRA Video Enhance", "Локальный апскейл видео x2 · RealSR + FFmpeg") {
+            startActivity(Intent(this, RealSrVideoActivity::class.java))
+        })
         page.addView(toolTile("Video Studio", "Просмотр · кадры · подготовка видео") { currentTab = "chat"; activeTool = "video"; scrollChatToBottom = true; render() })
         page.addView(toolTile("LIRA Motion Studio", "GIF · VIDEO · MOTION") { toast("Откроем LIRA Motion Studio отдельной встроенной панелью.") })
 
