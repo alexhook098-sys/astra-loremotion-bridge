@@ -51,6 +51,8 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
     private String pendingPrompt;
     private boolean pageLoaded;
     private long warmupUntilMs;
+    private int warmupChecks;
+    private boolean warmupFinished;
     // Bing's landing composer is only an entry point. It must be clicked to open
     // the dedicated Create editor before the prompt is entered.
     private boolean editorOpened;
@@ -118,12 +120,17 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
                 boolean microsoftAuth = isMicrosoftAuthUrl(url);
                 pageLoaded = !microsoftAuth;
                 warmupUntilMs = pageLoaded ? SystemClock.elapsedRealtime() + 30_000L : 0L;
+                warmupChecks = 0;
+                warmupFinished = !pageLoaded;
                 setStatus(microsoftAuth
                         ? "BING · заверши вход в Microsoft в этом окне"
-                        : "BING · страница загружена, проверяю интерфейс");
+                        : "BING · страница загружена, прогреваю интерфейс · проверка 1/3 через 30 секунд");
                 baselineImages = -1;
                 main.removeCallbacks(observer);
-                if (pageLoaded) main.post(observer);
+                if (pageLoaded) {
+                    main.post(observer);
+                    main.postDelayed(this::probeWarmup, 30_000L);
+                }
                 inspectLoginState();
                 Log.i(TAG, "Bing page loaded: " + url + " microsoftAuth=" + microsoftAuth);
             }
@@ -164,8 +171,39 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
                 setStatus("BING · требуется вход в Microsoft. Заверши авторизацию, не закрывая это окно.");
             } else {
                 pageLoaded = true;
-                setStatus("BING · страница доступна · прогреваю интерфейс 30 секунд");
-                if (pendingPrompt != null) main.postDelayed(BingBrowserPanel.this::attemptPrompt, Math.max(0L, warmupUntilMs - SystemClock.elapsedRealtime()));
+                setStatus("BING · страница доступна · проверяю готовность интерфейса");
+                if (warmupChecks == 0 && !warmupFinished) {
+                    main.removeCallbacks(BingBrowserPanel.this::attemptPrompt);
+                }
+            }
+        });
+    }
+
+    private void probeWarmup() {
+        if (disposed || webView == null || !pageLoaded || loginRequired || warmupFinished) return;
+        warmupChecks++;
+        final int check = warmupChecks;
+        String js = "(function(){const vis=x=>{const r=x.getBoundingClientRect(),s=getComputedStyle(x);return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden';};"
+                + "const field=[...document.querySelectorAll('textarea,input,[contenteditable=true],[role=textbox]')].some(vis);"
+                + "const create=[...document.querySelectorAll('button,[role=button]')].some(x=>vis(x)&&/create|создать|generate/i.test((x.innerText||x.textContent||'').trim()));"
+                + "const ratio=/2:3|3:2|1:1|16:9|9:16/.test(document.body&&document.body.innerText||'');"
+                + "return document.readyState==='complete'&&(field||create||ratio)?'READY':'WAIT';})()";
+        webView.evaluateJavascript(js, raw -> {
+            if (disposed || webView == null) return;
+            String state = decode(raw);
+            if (state.contains("READY")) {
+                warmupFinished = true;
+                warmupUntilMs = 0L;
+                setStatus("BING · интерфейс готов · запускаю цепочку");
+                if (pendingPrompt != null) main.post(this::attemptPrompt);
+            } else if (check < 3) {
+                setStatus("BING · интерфейс ещё загружается · проверка " + (check + 1) + "/3 через 30 секунд");
+                main.postDelayed(this::probeWarmup, 30_000L);
+            } else {
+                warmupFinished = true;
+                warmupUntilMs = 0L;
+                setStatus("BING · прогрев 90 секунд завершён · проверяю элементы генератора");
+                if (pendingPrompt != null) main.post(this::attemptPrompt);
             }
         });
     }
@@ -184,11 +222,8 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
     private void attemptPrompt() {
         if (disposed || webView == null || !pageLoaded || pendingPrompt == null
                 || host.isFinishing() || host.isDestroyed()) return;
-        long warmupRemaining = warmupUntilMs - SystemClock.elapsedRealtime();
-        if (warmupRemaining > 0L) {
-            setStatus("BING · жду загрузку интерфейса " + ((warmupRemaining + 999L) / 1000L) + " сек.");
-            main.removeCallbacks(this::attemptPrompt);
-            main.postDelayed(this::attemptPrompt, warmupRemaining);
+        if (!warmupFinished) {
+            setStatus("BING · ожидаю подтверждения готовности интерфейса");
             return;
         }
         if (loginRequired) {
@@ -297,7 +332,7 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
     private void scanResults() {
         if (webView == null || !generationActive) return;
         String js = "(function(){const body=(document.body&&document.body.innerText||'').toLowerCase();if(/something went wrong|произошла ошибка|не удалось создать|try again later|content moderated|нарушает правила/.test(body))return 'BING_ERROR';const out=[];for(const i of [...document.images]){const u=i.currentSrc||i.src||'';const r=i.getBoundingClientRect();"
-                + "if(r.width<180||r.height<180||!i.complete||i.naturalWidth<180||i.naturalHeight<180)continue;"
+                + "if(r.width<70||r.height<70||!i.complete||i.naturalWidth<180||i.naturalHeight<180)continue;"
                 + "if(!/^https:\\/\\/th\\.bing\\.com\\/th\\/id\\//i.test(u))continue;"
                 + "if(!/(OIG|image)/i.test(u))continue;"
                 + "if(window.__astraBingBaseline&&window.__astraBingBaseline.has(u))continue;out.push(u);}return JSON.stringify([...new Set(out)]);})()";
