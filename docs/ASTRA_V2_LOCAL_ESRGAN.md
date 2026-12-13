@@ -58,6 +58,18 @@ The received executable is a command-line Android binary, not a JNI library. A s
 
 Do not simply copy the executable into the APK and declare the feature integrated. Prefer a supported native/JNI integration or a carefully isolated app-private process adapter only after the sandbox launch test succeeds. Do not silently fall back to CPU: the tested CPU path currently crashes.
 
+## V2 source audit (current branch)
+
+Inspected the actual `app-v2` source on this branch:
+- The app already has a dedicated `Pillow Studio` panel in `MainActivity.kt` and a background single-thread `worker` executor. Pillow processing copies the selected `ContentResolver` URI into cache and writes a separate output under `filesDir/pillow-studio`.
+- `addMediaCard(...)` currently creates a generic action row with Share / Save copy / Remove. The card supports both image and video types; a future upscale action must be added only when `type != "video"`.
+- The current app module is `app-v2`, package `com.astra.publicapp`, minSdk 26, arm64-v8a only, Kotlin/Java 17, Chaquopy Python 3.11. It already uses `jniLibs` packaging configuration, but no NCNN/JNI integration exists.
+- `realsr-ncnn` is a CLI executable rather than a JNI library. The supplied executable and NCNN library have not yet been launched from the app process. No APK or on-device app-sandbox test has been completed.
+
+## Next implementation gate
+
+Before adding the visible upscale action, add a small isolated diagnostic flow that imports the user-supplied ZIP into app-private storage, validates the expected files, and attempts a harmless `realsr-ncnn -h` launch with the bundled `libncnn.so` available in the same private runtime directory. Record exit code/stdout/stderr and whether Vulkan is enumerated. If Android blocks execution or the CLI cannot initialize Vulkan in the app process, stop this approach and port the upstream processing engine into a properly built JNI shared library instead. Do not add the full model payload to the APK or repository until source and model licensing/provenance are verified.
+
 ## Intended ASTRA architecture
 1. Kotlin UI adds an explicit upscale action only for image cards.
 2. The action copies the selected ContentResolver URI into app-private working storage; it never modifies the source URI or original media.
