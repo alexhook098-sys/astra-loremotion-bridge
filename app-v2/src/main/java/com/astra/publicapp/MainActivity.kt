@@ -150,6 +150,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var chatWasAtBottom = true;
     private var chatScrollView: ScrollView? = null
     private var perchancePanel: PerchanceBrowserPanel? = null
+    private var bingPanel: BingBrowserPanel? = null
     private var alicePanel: AliceBrowserPanel? = null
     private var appShell: FrameLayout? = null
     private var contentRoot: View? = null
@@ -185,12 +186,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             try { player.pause() } catch (_: Exception) { }
         }
         alicePanel?.onHostPause()
+        bingPanel?.onHostPause()
         super.onPause()
     }
 
     override fun onResume() {
         super.onResume()
         alicePanel?.onHostResume()
+        bingPanel?.onHostResume()
     }
 
     override fun onDestroy() {
@@ -201,6 +204,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         zskyPanel?.dispose(); zskyPanel = null
         loreMotionPanel?.dispose(); loreMotionPanel = null
         perchancePanel?.dispose(); perchancePanel = null
+        bingPanel?.dispose(); bingPanel = null
         alicePanel?.dispose(); alicePanel = null
         worker.shutdownNow()
         super.onDestroy()
@@ -318,6 +322,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (activeTool == "flow") addFlowPanel(transcript)
         // Flow-only V2: ZSky and LoreMotion panels are intentionally not exposed.
         if (activeTool == "perchance") addPerchancePanel(transcript)
+        if (activeTool == "bing") addBingPanel(transcript)
         if (activeTool == "alice") addAlicePanel(transcript)
         if (activeTool == "pillow") addPillowPanel(transcript)
         if (activeTool == "video") addVideoStudioPanel(transcript)
@@ -467,6 +472,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         flowPanel?.onHostResume()
     }
 
+    private fun ensureBingPanel(prompt: String = "") {
+        if (bingPanel == null) {
+            bingPanel = SiteAdapterRegistry.create("bing", this, prompt, generatorListener) as BingBrowserPanel
+            workerHost.addView(bingPanel, FrameLayout.LayoutParams(-1, -1))
+            SitePanelVisibility.hideForChat(this, bingPanel)
+        } else if (prompt.isNotBlank()) bingPanel?.submitPrompt(prompt)
+        bingPanel?.onHostResume()
+    }
+
     private fun ensureAlicePanel() {
         if (alicePanel == null) {
             alicePanel = SiteAdapterRegistry.create("alice", this, "", generatorListener) as AliceBrowserPanel
@@ -590,6 +604,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     completeSiteTask("loremotion", uri)
                     toast("LoreMotion: видео сохранено и добавлено в чат")
                 }
+                if (currentTab == "chat" || currentTab == "gallery") {
+                    if (currentTab == "chat") scrollChatToBottom = true
+                    render()
+                }
+            }
+        }
+        override fun onBingImageReady(uri: Uri) {
+            val completedPrompt = prefs.getString("bing_active_prompt", prefs.getString("bing_prompt", "")).orEmpty()
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                if (saveGeneratedMedia(uri, "image", completedPrompt, "bing")) {
+                    history.add(JSONObject().put("role", "assistant").put("content", "Изображение Bing Image Creator готово")
+                        .put("mediaUri", uri.toString()).put("mediaType", "image").put("mediaSource", "bing")
+                        .put("prompt", completedPrompt).put("created", System.currentTimeMillis()))
+                    saveHistory()
+                    toast("Bing Image Creator: изображение сохранено и добавлено в чат")
+                }
+                prefs.edit().remove("bing_active_prompt").apply()
                 if (currentTab == "chat" || currentTab == "gallery") {
                     if (currentTab == "chat") scrollChatToBottom = true
                     render()
@@ -2206,6 +2238,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             currentTab = "chat"; activeTool = "flow"; scrollChatToBottom = true; flowSection = "prompt"; render()
         })
         page.addView(toolTile("Perchance", "Генерация изображений") { currentTab = "chat"; activeTool = "perchance"; scrollChatToBottom = true; render() })
+        page.addView(toolTile("Bing Image Creator", "Генерация изображений Microsoft · фоновый режим") { currentTab = "chat"; activeTool = "bing"; scrollChatToBottom = true; render() })
         page.addView(toolTile("Alice · оживление картин", "Фото → анимация → видео") { currentTab = "chat"; activeTool = "alice"; scrollChatToBottom = true; render() })
         page.addView(toolTile("Pillow Studio", "Изображения · размер · миниатюры") { currentTab = "chat"; activeTool = "pillow"; scrollChatToBottom = true; render() })
         page.addView(toolTile("Video Studio", "Просмотр · кадры · подготовка видео") { currentTab = "chat"; activeTool = "video"; scrollChatToBottom = true; render() })
