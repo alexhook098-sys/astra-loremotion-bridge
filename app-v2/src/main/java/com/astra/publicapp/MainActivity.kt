@@ -2297,6 +2297,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun buildLab(): View {
         val page = pageColumn()
+        // Keep navigation fixed while allowing the full tool list to scroll.
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            isVerticalScrollBarEnabled = true
+            setPadding(0, 0, 0, dp(8))
+        }
         page.addView(label("ТВОРЧЕСКИЙ ЦЕХ", 10, violet, true))
         page.addView(label("Лаборатория", 27, white, true, 5))
         page.addView(label("Инструменты, которые можно вызвать прямо из диалога.", 13, muted, false, 4))
@@ -2316,7 +2324,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         page.addView(toolTile("Video Studio", "Просмотр · кадры · подготовка видео") { currentTab = "chat"; activeTool = "video"; scrollChatToBottom = true; render() })
         page.addView(toolTile("LIRA Motion Studio", "GIF · VIDEO · MOTION") { toast("Откроем LIRA Motion Studio отдельной встроенной панелью.") })
 
-        return page
+        scroll.addView(page, ScrollView.LayoutParams(-1, -2))
+        return scroll
     }
 
     private fun buildNavigation(): View {
