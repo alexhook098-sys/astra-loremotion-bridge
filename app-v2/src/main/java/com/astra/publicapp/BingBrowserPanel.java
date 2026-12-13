@@ -262,7 +262,7 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
         }
         Log.i(TAG, "Bing image saved: " + target + " bytes=" + data.length);
         generationActive = false;
-        if (resultListener != null) resultListener.onPerchanceImageReady(target);
+        if (resultListener != null) resultListener.onBingImageReady(target);
         main.post(() -> setStatus("BING · готово! Изображение сохранено и передано в чат"));
     }
 
