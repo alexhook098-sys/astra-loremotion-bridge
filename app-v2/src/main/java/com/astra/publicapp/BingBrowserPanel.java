@@ -46,6 +46,9 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
     private TextView status;
     private String pendingPrompt;
     private boolean pageLoaded;
+    // Bing's landing composer is only an entry point. It must be clicked to open
+    // the dedicated Create editor before the prompt is entered.
+    private boolean editorOpened;
     private boolean promptInjected;
     private boolean disposed;
     private int attempts;
@@ -158,6 +161,7 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
     public void submitPrompt(String prompt) {
         if (disposed || prompt == null || prompt.trim().isEmpty()) return;
         pendingPrompt = prompt.trim();
+        editorOpened = false;
         promptInjected = false;
         attempts = 0;
         if (pageLoaded) main.postDelayed(this::attemptPrompt, 300L);
@@ -177,11 +181,22 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
             return;
         }
         String script;
-        if (!promptInjected) {
+        if (!editorOpened) {
+            // First perform a real user-like click on the landing composer. Bing
+            // navigates to its dedicated "Create" editor only after this action.
+            script = "(function(){try{const visible=x=>{const r=x.getBoundingClientRect(),s=getComputedStyle(x);return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden';};"
+                    + "const candidates=[...document.querySelectorAll('textarea,input,[contenteditable=true],[role=textbox],button,[role=button]')].filter(visible);"
+                    + "const e=candidates.find(x=>{const t=((x.getAttribute('placeholder')||'')+' '+(x.getAttribute('aria-label')||'')+' '+(x.innerText||x.textContent||'')).toLowerCase();"
+                    + "return /describe|prompt|what.*create|опишите|что.*созд|создать изображ|image/i.test(t);});"
+                    + "if(!e)return 'LANDING_COMPOSER_NOT_FOUND';"
+                    + "const r=e.getBoundingClientRect();const target=e.closest('button,[role=button]')||e;"
+                    + "target.click();return 'LANDING_COMPOSER_CLICKED';"
+                    + "}catch(x){return 'ERROR:'+x.message;}})()";
+        } else if (!promptInjected) {
             script = "(function(p){try{const es=[...document.querySelectorAll('textarea,input,[contenteditable=true],[role=textbox]')];"
                     + "const e=es.find(x=>{const r=x.getBoundingClientRect(),s=getComputedStyle(x);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&!x.disabled"
                     + "&&(/prompt|describe|созда|изображ|image/i.test((x.getAttribute('placeholder')||'')+' '+(x.getAttribute('aria-label')||'')+' '+(x.id||''))||x.tagName==='TEXTAREA');});"
-                    + "if(!e)return 'FIELD_NOT_FOUND';e.focus();if(e.isContentEditable)e.textContent=p;else{const proto=e.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;const d=Object.getOwnPropertyDescriptor(proto,'value');if(d&&d.set)d.set.call(e,p);else e.value=p;}"
+                    + "if(!e)return 'EDITOR_FIELD_NOT_FOUND';e.focus();if(e.isContentEditable)e.textContent=p;else{const proto=e.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;const d=Object.getOwnPropertyDescriptor(proto,'value');if(d&&d.set)d.set.call(e,p);else e.value=p;}"
                     + "e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:p}));e.dispatchEvent(new Event('change',{bubbles:true}));return 'FIELD_SET';"
                     + "}catch(x){return 'ERROR:'+x.message;}})(" + org.json.JSONObject.quote(pendingPrompt) + ")";
         } else {
@@ -194,9 +209,25 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
         webView.evaluateJavascript(script, result -> {
             String value = decode(result);
             Log.i(TAG, "automation attempt=" + attempts + " result=" + value);
-            if (value.contains("FIELD_SET")) {
+            if (value.contains("LANDING_COMPOSER_CLICKED")) {
+                setStatus("BING · открываю редактор создания");
+                main.postDelayed(() -> {
+                    if (webView == null || disposed) return;
+                    webView.evaluateJavascript("(function(){const t=(document.body&&document.body.innerText||'').toLowerCase();"
+                            + "return (/создать/.test(t)&&/3:2|2:3|1:1|16:9|9:16/.test(t))?'CREATE_EDITOR_READY':'WAIT';})()", ready -> {
+                        String state = decode(ready);
+                        if (state.contains("CREATE_EDITOR_READY")) {
+                            editorOpened = true;
+                            attempts = 0;
+                            main.post(this::attemptPrompt);
+                        } else {
+                            main.postDelayed(this::attemptPrompt, 900L);
+                        }
+                    });
+                }, 900L);
+            } else if (value.contains("FIELD_SET")) {
                 promptInjected = true;
-                setStatus("BING · запрос введён, запускаю генерацию");
+                setStatus("BING · запрос введён в редактор");
                 main.postDelayed(this::attemptPrompt, 650L);
             } else if (value.contains("GENERATE_CLICKED")) {
                 pendingPrompt = null;
