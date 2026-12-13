@@ -20,7 +20,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
-      - run: gradle :app-v2:assembleDebug
+      - name: Build ASTRA V2 after chat and media fixes
+        run: gradle :app-v2:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: astra-v2-alice-photo-picker-arm64
