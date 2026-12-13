@@ -460,7 +460,7 @@ public final class AliceBrowserPanel extends LinearLayout {
                     try { upHandled=webView.dispatchTouchEvent(up); } finally { up.recycle(); }
                     Log.i(TAG,"Alice Upload Photo touch sent: down="+downHandled+" up="+upHandled);
                     progress("Первый клик «Загрузить фото» выполнен. Ищу пункт «Фото» в открывшемся меню…");
-                    main.postDelayed(() -> clickAlicePhotoMenuItem(), 350L);
+                    main.postDelayed(() -> clickAlicePhotoMenuItem(), 2000L);
                 },75L);
             });
         },180L);
