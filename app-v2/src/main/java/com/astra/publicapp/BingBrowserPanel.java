@@ -129,7 +129,7 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
                 main.removeCallbacks(observer);
                 if (pageLoaded) {
                     main.post(observer);
-                    main.postDelayed(this::probeWarmup, 30_000L);
+                    main.postDelayed(BingBrowserPanel.this::probeWarmup, 30_000L);
                 }
                 inspectLoginState();
                 Log.i(TAG, "Bing page loaded: " + url + " microsoftAuth=" + microsoftAuth);
