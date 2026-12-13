@@ -38,6 +38,8 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
     private static final String TAG = "ASTRA-BING-WORKER";
     private static final String HOME = "https://www.bing.com/images/create";
     private static final long MAX_IMAGE_BYTES = 25L * 1024L * 1024L;
+    private static final long RESULT_QUIET_MS = 12_000L;
+    private static final long GENERATION_TIMEOUT_MS = 180_000L;
     private final Activity host;
     private final GeneratorResultListener resultListener;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -51,6 +53,12 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
     // Bing's landing composer is only an entry point. It must be clicked to open
     // the dedicated Create editor before the prompt is entered.
     private boolean editorOpened;
+    private boolean ratioMenuOpened;
+    private boolean ratioConfigured;
+    private long lastResultSeenAt;
+    private long generationStartedAt;
+    private int savedResultCount;
+    private int pendingDownloads;
     private boolean promptInjected;
     private boolean disposed;
     private int attempts;
@@ -165,6 +173,8 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
         if (disposed || prompt == null || prompt.trim().isEmpty()) return;
         pendingPrompt = prompt.trim();
         editorOpened = false;
+        ratioMenuOpened = false;
+        ratioConfigured = false;
         promptInjected = false;
         attempts = 0;
         if (pageLoaded) main.postDelayed(this::attemptPrompt, 300L);
@@ -182,10 +192,12 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
         }
         if (loginRequired) {
             setStatus("BING · вход не выполнен. Открой СЕРВИСЫ → Bing Image Creator · вход в аккаунт");
+            reportError("Требуется войти в аккаунт Microsoft. Открой Bing и заверши вход.");
             return;
         }
         if (++attempts > 50) {
             setStatus("BING · не удалось подтвердить поле или кнопку генерации");
+            reportError("Не удалось открыть редактор, выбрать формат 2:3 или запустить генерацию. Проверь соединение и вход в Microsoft.");
             Log.w(TAG, "Automation timeout; url=" + webView.getUrl());
             pendingPrompt = null;
             return;
@@ -202,6 +214,10 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
                     + "const r=e.getBoundingClientRect();const target=e.closest('button,[role=button]')||e;"
                     + "target.click();return 'LANDING_COMPOSER_CLICKED';"
                     + "}catch(x){return 'ERROR:'+x.message;}})()";
+        } else if (!ratioConfigured) {
+            script = ratioMenuOpened
+                    ? "(function(){const vis=x=>{const r=x.getBoundingClientRect(),s=getComputedStyle(x);return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden';};const xs=[...document.querySelectorAll('button,[role=option],[role=menuitem],li,div,span')].filter(vis);const e=xs.find(x=>(x.innerText||x.textContent||'').trim()==='2:3');if(e){e.click();return 'RATIO_SET';}return 'RATIO_OPTION_NOT_FOUND';})()"
+                    : "(function(){const vis=x=>{const r=x.getBoundingClientRect(),s=getComputedStyle(x);return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden';};const xs=[...document.querySelectorAll('button,[role=button],div,span')].filter(vis);const e=xs.find(x=>/^(1:1|3:2|2:3|16:9|9:16)$/.test((x.innerText||x.textContent||'').trim()));if(!e)return 'RATIO_CONTROL_NOT_FOUND';if((e.innerText||e.textContent||'').trim()==='2:3')return 'RATIO_ALREADY_SET';e.click();return 'RATIO_MENU_OPENED';})()";
         } else if (!promptInjected) {
             script = "(function(p){try{const es=[...document.querySelectorAll('textarea,input,[contenteditable=true],[role=textbox]')];"
                     + "const e=es.find(x=>{const r=x.getBoundingClientRect(),s=getComputedStyle(x);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&!x.disabled"
@@ -235,6 +251,14 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
                         }
                     });
                 }, 900L);
+            } else if (value.contains("RATIO_MENU_OPENED")) {
+                ratioMenuOpened = true;
+                setStatus("BING · выбираю формат 2:3");
+                main.postDelayed(this::attemptPrompt, 500L);
+            } else if (value.contains("RATIO_SET") || value.contains("RATIO_ALREADY_SET")) {
+                ratioConfigured = true;
+                setStatus("BING · формат 2:3 установлен");
+                main.postDelayed(this::attemptPrompt, 350L);
             } else if (value.contains("FIELD_SET")) {
                 promptInjected = true;
                 setStatus("BING · запрос введён в редактор");
@@ -243,13 +267,22 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
                 pendingPrompt = null;
                 baselineImages = -1;
                 generationActive = true;
-                setStatus("BING · генерация отправлена, ожидаю результат");
+                generationStartedAt = SystemClock.elapsedRealtime();
+                lastResultSeenAt = 0L;
+                savedResultCount = 0;
+                pendingDownloads = 0;
+                setStatus("BING · генерация отправлена, ожидаю все варианты");
                 main.postDelayed(observer, 1500L);
             } else {
                 setStatus("BING · ожидаю интерфейс генератора");
                 main.postDelayed(this::attemptPrompt, 1000L);
             }
         });
+    }
+
+    private void reportError(String message) {
+        setStatus("BING · ошибка: " + message);
+        if (resultListener != null) resultListener.onBingError(message);
     }
 
     private String decode(String raw) {
@@ -265,16 +298,31 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
         String js = "(function(){const out=[];for(const i of [...document.images]){const u=i.currentSrc||i.src||'';const r=i.getBoundingClientRect();"
                 + "if(r.width<180||r.height<180||!i.complete||i.naturalWidth<180||i.naturalHeight<180)continue;"
                 + "if(!/^https:\\/\\/th\\.bing\\.com\\/th\\/id\\//i.test(u))continue;"
-                + "if(!/(OIG|image)/i.test(u))continue;if(window.__astraBingBaseline&&window.__astraBingBaseline.has(u))continue;out.push(u);}return JSON.stringify([...new Set(out)]);})()";
+                + "if(window.__astraBingBaseline&&window.__astraBingBaseline.has(u))continue;out.push(u);}return JSON.stringify([...new Set(out)]);})()";
         webView.evaluateJavascript(js, raw -> {
             try {
                 Object parsed = new org.json.JSONTokener(raw == null ? "[]" : raw).nextValue();
                 org.json.JSONArray array = new org.json.JSONArray(parsed instanceof String ? (String) parsed : "[]");
-                if (array.length() == 0) return;
-                setStatus("BING · обнаружены изображения: " + array.length() + " · сохраняю");
+                if (array.length() == 0) {
+                    long now = SystemClock.elapsedRealtime();
+                    if (generationActive && generationStartedAt > 0L && now - generationStartedAt > GENERATION_TIMEOUT_MS && savedResultCount == 0) {
+                        generationActive = false;
+                        reportError("Bing не показал изображения за 3 минуты. Попробуй повторить запрос.");
+                    } else if (generationActive && savedResultCount > 0 && pendingDownloads == 0 && now - lastResultSeenAt >= RESULT_QUIET_MS) {
+                        generationActive = false;
+                        setStatus("BING · готово · получено изображений: " + savedResultCount);
+                        if (resultListener != null) resultListener.onBingProgress("Получено изображений Bing: " + savedResultCount);
+                    }
+                    return;
+                }
+                lastResultSeenAt = SystemClock.elapsedRealtime();
+                setStatus("BING · обнаружены варианты: " + array.length() + " · сохраняю все");
                 for (int i = 0; i < array.length(); i++) {
                     String url = array.optString(i, "");
-                    if (!url.isEmpty() && seen.add(url)) downloads.execute(() -> saveImage(url));
+                    if (!url.isEmpty() && seen.add(url)) {
+                        synchronized (this) { pendingDownloads++; }
+                        downloads.execute(() -> saveImage(url));
+                    }
                 }
             } catch (Exception e) { Log.w(TAG, "Result scan parse failed", e); }
         });
@@ -311,7 +359,10 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
             seen.remove(imageUrl);
             Log.w(TAG, "Bing image save failed: " + e.getMessage(), e);
             main.post(() -> setStatus("BING · ошибка сохранения результата: " + e.getClass().getSimpleName()));
-        } finally { if (connection != null) connection.disconnect(); }
+        } finally {
+            if (connection != null) connection.disconnect();
+            synchronized (this) { pendingDownloads = Math.max(0, pendingDownloads - 1); }
+        }
     }
 
     private void store(byte[] data, String mime) throws Exception {
@@ -334,9 +385,13 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
             host.getContentResolver().update(target, ready, null, null);
         }
         Log.i(TAG, "Bing image saved: " + target + " bytes=" + data.length);
-        generationActive = false;
-        if (resultListener != null) resultListener.onBingImageReady(target);
-        main.post(() -> setStatus("BING · готово! Изображение сохранено и передано в чат"));
+        savedResultCount++;
+        lastResultSeenAt = SystemClock.elapsedRealtime();
+        if (resultListener != null) main.post(() -> resultListener.onBingImageReady(target));
+        main.post(() -> {
+            setStatus("BING · сохранён вариант " + savedResultCount + " · проверяю остальные");
+            if (resultListener != null) resultListener.onBingProgress("Сохранён вариант Bing №" + savedResultCount);
+        });
     }
 
     @Override public SiteProfile profile() { return SiteProfile.bing(); }
