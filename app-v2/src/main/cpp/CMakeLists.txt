@@ -5,7 +5,7 @@ if(NOT ANDROID OR NOT ANDROID_ABI STREQUAL "arm64-v8a")
     message(FATAL_ERROR "ASTRA RealSR currently supports Android arm64-v8a only")
 endif()
 
-set(NCNN_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../../../build/realsr/ncnn" CACHE PATH "Normalized pinned NCNN package")
+set(NCNN_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../../build/realsr/ncnn" CACHE PATH "Normalized pinned NCNN package")
 set(NCNN_INCLUDE_DIR "${NCNN_ROOT}/include")
 set(NCNN_LIBRARY "${NCNN_ROOT}/lib/arm64-v8a/libncnn.so")
 
