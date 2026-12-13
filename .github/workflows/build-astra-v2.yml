@@ -15,6 +15,7 @@ on:
     branches:
       - feature/astra-v2-public
       - feature/v2-local-esrgan-upscaler
+      - feature/v2-realsr-jni
       - fix/astra-v2-pillow-esrgan-97
       - fix/astra-v2-video-export-stability
       - feature/astra-v2-zsky-embedded
@@ -63,7 +64,27 @@ jobs:
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
           test -x "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses || true
-          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
+          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0" "cmake;3.22.1" "ndk;29.0.14206865"
+
+      - name: Fetch and verify pinned NCNN Vulkan runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          URL="https://github.com/Tencent/ncnn/releases/download/20260113/ncnn-20260113-android-vulkan-shared.zip"
+          SHA="b9ec10f8ad5952a5b808abeb60b2580736ea3b937817749df5e66118d67c6848"
+          mkdir -p /tmp/ncnn-package app-v2/build/realsr/ncnn/include app-v2/build/realsr/ncnn/lib/arm64-v8a
+          curl -fL --retry 3 "$URL" -o /tmp/ncnn-android-vulkan.zip
+          echo "$SHA  /tmp/ncnn-android-vulkan.zip" | sha256sum -c -
+          unzip -q /tmp/ncnn-android-vulkan.zip -d /tmp/ncnn-package
+          HEADER="$(find /tmp/ncnn-package -type f -path '*/include/ncnn/net.h' -o -type f -path '*/include/net.h' | head -n 1)"
+          LIB="$(find /tmp/ncnn-package -type f -name libncnn.so -path '*arm64-v8a*' | head -n 1)"
+          test -n "$HEADER"
+          test -n "$LIB"
+          cp -a "$(dirname "$HEADER")/." app-v2/build/realsr/ncnn/include/
+          cp "$LIB" app-v2/build/realsr/ncnn/lib/arm64-v8a/libncnn.so
+          test -s app-v2/build/realsr/ncnn/include/net.h
+          test -s app-v2/build/realsr/ncnn/lib/arm64-v8a/libncnn.so
+          echo "Pinned NCNN headers and arm64 Vulkan shared library staged."
 
       - uses: gradle/actions/setup-gradle@v4
         with:
