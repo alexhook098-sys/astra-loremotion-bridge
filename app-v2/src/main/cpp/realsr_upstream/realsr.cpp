@@ -92,8 +92,19 @@ int RealSR::load(const std::string& parampath, const std::string& modelpath)
         fclose(fp);
     }
 #else
-    net.load_param(parampath.c_str());
-    net.load_model(modelpath.c_str());
+    const int param_status = net.load_param(parampath.c_str());
+    if (param_status != 0)
+    {
+        fprintf(stderr, "load_param failed: %s (status=%d)\\n", parampath.c_str(), param_status);
+        return param_status;
+    }
+
+    const int model_status = net.load_model(modelpath.c_str());
+    if (model_status != 0)
+    {
+        fprintf(stderr, "load_model failed: %s (status=%d)\\n", modelpath.c_str(), model_status);
+        return model_status;
+    }
 #endif
 
     // 获取输入和输出名称
