@@ -37,6 +37,12 @@ public final class SiteProfile {
                 true, false, false, android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
     }
 
+    public static SiteProfile bing() {
+        return new SiteProfile("bing", "Bing Image Creator",
+                "https://www.bing.com/images/create",
+                true, false, false, android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+    }
+
     public static SiteProfile alice() {
         return new SiteProfile("alice", "Alice", "https://alice.yandex.ru/media",
                 true, false, false, android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
