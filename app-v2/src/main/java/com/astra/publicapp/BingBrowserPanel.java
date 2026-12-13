@@ -360,7 +360,12 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
                 int newlyFound = 0;
                 for (int i = 0; i < array.length(); i++) {
                     String url = array.optString(i, "");
-                    if (!url.isEmpty() && seen.add(url)) {
+                    String imageKey = url;
+                    int queryStart = imageKey.indexOf('?');
+                    if (queryStart >= 0) imageKey = imageKey.substring(0, queryStart);
+                    int fragmentStart = imageKey.indexOf('#');
+                    if (fragmentStart >= 0) imageKey = imageKey.substring(0, fragmentStart);
+                    if (!url.isEmpty() && seen.add(imageKey)) {
                         newlyFound++;
                         lastResultSeenAt = SystemClock.elapsedRealtime();
                         synchronized (this) { pendingDownloads++; }
