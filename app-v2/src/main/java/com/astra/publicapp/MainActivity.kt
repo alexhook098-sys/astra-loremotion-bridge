@@ -292,7 +292,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val content = msg.optString("content")
             if (role == "user") addUserBubble(content)
             else if (role == "assistant" && msg.optString("mediaUri").isNotBlank()) {
-                addMediaCard(transcript, Uri.parse(msg.optString("mediaUri")), msg.optString("mediaType", "video"), msg.optLong("created"), true, msg.optString("prompt"))
+                addMediaCard(transcript, Uri.parse(msg.optString("mediaUri")), msg.optString("mediaType", "video"), msg.optLong("created"), true, msg.optString("prompt"), msg.optString("mediaSource", "flow"))
             } else if (role == "assistant") addAssistantBubble(content)
         }
         if (activeTool == "flow") addFlowPanel(transcript)
@@ -317,10 +317,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 scrollChatToBottom = false
             }, 120)
             // Media previews can finish measuring/loading after the first layout pass.
-            if (shouldScrollToBottom) {
-                scroll.postDelayed({ scroll.fullScroll(View.FOCUS_DOWN) }, 420)
-                scroll.postDelayed({ scroll.fullScroll(View.FOCUS_DOWN) }, 850)
-            }
+            // Avoid delayed auto-scrolls which override the reader's position after controls are tapped.
         }
 
         val composerRow = LinearLayout(this).apply {
@@ -498,10 +495,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         override fun onAliceVideoReady(uri: Uri) {
             main.post {
                 if (isFinishing || isDestroyed) return@post
-                if (saveGeneratedMedia(uri, "video", prefs.getString("alice_last_prompt", "").orEmpty())) {
+                if (saveGeneratedMedia(uri, "video", prefs.getString("alice_last_prompt", "").orEmpty(), "alice")) {
                     history.add(JSONObject().put("role", "assistant")
                         .put("content", "Видео Alice готово")
-                        .put("mediaUri", uri.toString()).put("mediaType", "video")
+                         .put("mediaUri", uri.toString()).put("mediaType", "video").put("mediaSource", "alice")
                         .put("prompt", prefs.getString("alice_last_prompt", "").orEmpty())
                         .put("created", System.currentTimeMillis()))
                     saveHistory()
@@ -518,7 +515,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             main.post {
                 if (isFinishing || isDestroyed) return@post
                 val completedPrompt = prefs.getString("flow_inflight_prompt", flowInFlightPrompt).orEmpty()
-                if (saveGeneratedMedia(uri, "video", completedPrompt)) {
+                if (saveGeneratedMedia(uri, "video", completedPrompt, "flow")) {
                     history.add(JSONObject().put("role", "assistant")
                         .put("content", "Видео Google Flow готово")
                         .put("mediaUri", uri.toString())
@@ -587,7 +584,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val completedPrompt = prefs.getString("perchance_active_prompt", prefs.getString("perchance_prompt", "")).orEmpty()
             main.post {
                 if (isFinishing || isDestroyed) return@post
-                if (saveGeneratedMedia(uri, "image", completedPrompt)) {
+                if (saveGeneratedMedia(uri, "image", completedPrompt, "perchance")) {
                     history.add(JSONObject().put("role", "assistant")
                         .put("content", "Изображение Perchance готово")
                         .put("mediaUri", uri.toString())
@@ -605,11 +602,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun saveGeneratedMedia(uri: Uri, type: String, prompt: String = ""): Boolean {
+    private fun saveGeneratedMedia(uri: Uri, type: String, prompt: String = "", source: String = "flow"): Boolean {
         val key = "generated_media"
         val arr = JSONArray(prefs.getString(key, "[]") ?: "[]")
         for (i in 0 until arr.length()) if (arr.optJSONObject(i)?.optString("uri") == uri.toString()) return false
-        arr.put(JSONObject().put("uri", uri.toString()).put("type", type).put("prompt", prompt).put("created", System.currentTimeMillis()))
+        arr.put(JSONObject().put("uri", uri.toString()).put("type", type).put("source", source).put("prompt", prompt).put("created", System.currentTimeMillis()))
         prefs.edit().putString(key, arr.toString()).apply()
         return true
     }
@@ -723,7 +720,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         orientation = LinearLayout.VERTICAL
                     }
                     videos.asReversed().forEach { item ->
-                        addMediaCard(videoList, Uri.parse(item.optString("uri")), "video", item.optLong("created"), false, item.optString("prompt"))
+                        addMediaCard(videoList, Uri.parse(item.optString("uri")), "video", item.optLong("created"), false, item.optString("prompt"), item.optString("source", "flow"))
                     }
                     val videoScroll = ScrollView(this).apply {
                         isFillViewport = false
@@ -1198,7 +1195,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val item = items.optJSONObject(i) ?: continue
             val uri = Uri.parse(item.optString("uri"))
             val type = item.optString("type")
-            addMediaCard(page, uri, type, item.optLong("created"), false, item.optString("prompt"))
+            addMediaCard(page, uri, type, item.optLong("created"), false, item.optString("prompt"), item.optString("source", "flow"))
         }
         // The gallery content must scroll independently between the top bar and bottom navigation.
         return ScrollView(this).apply {
@@ -1210,7 +1207,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun addMediaCard(parent: LinearLayout, uri: Uri, type: String, created: Long, compact: Boolean, prompt: String = "") {
+    private fun addMediaCard(parent: LinearLayout, uri: Uri, type: String, created: Long, compact: Boolean, prompt: String = "", source: String = "flow") {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(9), dp(9), dp(9), dp(10))
@@ -1287,7 +1284,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         card.addView(preview, previewParams)
         val date = if (created > 0) java.text.DateFormat.getDateTimeInstance().format(java.util.Date(created)) else "Сохранено в ASTRA"
-        card.addView(label(if (type == "video") "▶  Видео Google Flow" else "▧  Изображение Perchance", 14, white, true, 5))
+        val sourceTitle = when (source) { "alice" -> "Видео Alice"; "phone" -> "Видео с телефона"; "perchance" -> "Изображение Perchance"; "loremotion" -> "Видео LoreMotion"; "zsky" -> "Видео ZSky"; else -> if (type == "video") "Видео Google Flow" else "Изображение" }
+        card.addView(label("▶  $sourceTitle", 14, white, true, 5))
         card.addView(label("$date  ·  Нажми, чтобы открыть", 11, muted, false, 2))
         if (prompt.isNotBlank()) {
             card.addView(label("Промпт", 11, cyan, true, 7))
@@ -1980,11 +1978,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun addImportedVideo(uri: Uri) {
         try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
         val uriValue = uri.toString()
-        val addedToLibrary = saveGeneratedMedia(uri, "video")
+        val addedToLibrary = saveGeneratedMedia(uri, "video", "", "phone")
         val alreadyInChat = history.any { it.optString("mediaUri") == uriValue }
         if (!alreadyInChat) {
             history.add(JSONObject().put("role", "assistant").put("content", "Добавлено видео с телефона")
-                .put("mediaUri", uriValue).put("mediaType", "video").put("created", System.currentTimeMillis()))
+                 .put("mediaUri", uriValue).put("mediaType", "video").put("mediaSource", "phone").put("created", System.currentTimeMillis()))
         }
         if (addedToLibrary || !alreadyInChat) {
             saveHistory()
