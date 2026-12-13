@@ -2297,6 +2297,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         page.addView(toolTile("RealSR · диагностика", "Проверка локального движка в песочнице ASTRA") { startActivity(Intent(this, RealSrDiagnosticActivity::class.java)) })
         page.addView(toolTile("Video Studio", "Просмотр · кадры · подготовка видео") { currentTab = "chat"; activeTool = "video"; scrollChatToBottom = true; render() })
         page.addView(toolTile("LIRA Motion Studio", "GIF · VIDEO · MOTION") { toast("Откроем LIRA Motion Studio отдельной встроенной панелью.") })
+        page.addView(toolTile("RealSR · диагностика", "Локальный апскейлер · JNI + Vulkan · тест x2/x4") {
+            startActivity(Intent(this, RealSrDiagnosticActivity::class.java))
+        })
         return page
     }
 
