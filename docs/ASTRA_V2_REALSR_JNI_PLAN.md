@@ -51,3 +51,24 @@ The inspected upstream JNI directory CMakeLists builds an executable from `main.
 ## Safety / scope
 
 This branch is isolated from the working Bing V2 branch. Do not change Bing, browser automation, chat rendering, or existing generation flows. The diagnostic Activity may remain temporarily for package inspection, but it is not the final upscaler UI. No successful JNI build or on-device inference is claimed until the corresponding CI and device tests pass.
+
+
+## Pinned RealSR source imported into ASTRA
+
+The upstream RealSR implementation is now vendored under `app-v2/src/main/cpp/realsr_upstream/` from the immutable upstream commit:
+
+- Repository: `tumuyan/RealSR-NCNN-Android`
+- Release: `1.13.2`
+- Commit: `0eb16763761e46f55c6223439ca1ad20216bc4ab`
+- `realsr.cpp` blob: `19b0cfa7ca31d9aa0ed7719641c14428e06c23aa`
+- `realsr.h` blob: `0d7873a1a8215ed4e28ae15fc5f8afacfb7c7a7b`
+- Shader headers are imported alongside the core: `realsr_preproc.comp.hex.h`, `realsr_postproc.comp.hex.h`, `realsr_preproc_tta.comp.hex.h`, `realsr_postproc_tta.comp.hex.h`.
+- Upstream LICENSE notices copied to `realsr_upstream/LICENSE`. The file contains MIT notices for tumuyan and the incorporated nihui RealSR-NCNN-Vulkan code.
+
+This is source vendoring only. It does not yet compile or execute in ASTRA.
+
+## NCNN dependency decision still open
+
+The upstream project documents NCNN as a separate Android Vulkan shared package and its CMake links an imported NCNN library with the matching headers. ASTRA's Termux `libncnn.so` archive does not include those headers or a matching reproducible build manifest. Do not link that library against arbitrary headers or a different NCNN revision.
+
+Next engineering action: pin one NCNN source/release revision and build it in CI for Android `arm64-v8a` with Vulkan enabled and shared-library output. Then link the vendored RealSR core into `libastra_realsr.so` through an ASTRA-owned JNI adapter. The upstream CLI CMake must not be copied unchanged: it builds an executable and also pulls OpenCV/WebP for CLI image I/O.
