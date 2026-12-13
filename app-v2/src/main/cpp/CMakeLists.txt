@@ -28,6 +28,6 @@ target_include_directories(astra_realsr PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/realsr_upstream"
 )
 target_compile_features(astra_realsr PRIVATE cxx_std_17)
-target_compile_options(astra_realsr PRIVATE -O2 -fno-exceptions -fno-rtti)
+target_compile_options(astra_realsr PRIVATE -O2)
 target_compile_definitions(astra_realsr PRIVATE NCNN_VULKAN=1)
 target_link_libraries(astra_realsr PRIVATE ncnn android jnigraphics log vulkan)
