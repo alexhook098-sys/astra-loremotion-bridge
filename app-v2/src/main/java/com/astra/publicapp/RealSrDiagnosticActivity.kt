@@ -104,7 +104,7 @@ class RealSrDiagnosticActivity : Activity() {
                 ZipInputStream(archive.inputStream().buffered()).use { zip ->
                     while (true) {
                         val entry = zip.nextEntry ?: break
-                        val name = entry.name.replace('\\\\', '/')
+                        val name = entry.name.replace('\\', '/')
                         require(!name.startsWith("/") && name.split('/').none { it == ".." }) {
                             "Небезопасный путь в ZIP: $name"
                         }
