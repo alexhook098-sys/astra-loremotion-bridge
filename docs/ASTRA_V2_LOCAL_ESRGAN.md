@@ -42,6 +42,9 @@ The archive was inspected in the development environment:
 - Model parameter headers differ between x2 and x4 and were readable.
 - The Android executable cannot be run in the Linux development runtime, so Termux is the only confirmed runtime environment so far.
 
+## Upstream source identified
+The executable's embedded build path (`RealSR-NCNN-Android`) matches the upstream project `tumuyan/RealSR-NCNN-Android`. Its README describes a CLI project specifically intended to build Android console programs for Termux, and its RealSR module supports RealSR and Real-ESRGAN-format ncnn models. The repository LICENSE contains MIT notices for the author's code and incorporated `realsr-ncnn-vulkan` code. The exact source revision used to build the supplied executable is still unknown; do not assume the current upstream revision matches the binary. The repository README separately acknowledges model sources, so the engine license does not settle the weights' licenses. See upstream README and LICENSE before redistribution.
+
 ## Important integration limitation
 The received executable is a command-line Android binary, not a JNI library. A successful Termux run does not prove that it can be launched from ASTRA's app sandbox. Before app integration, verify:
 1. Dynamic dependencies and runtime linkage.
@@ -76,7 +79,7 @@ Do not simply copy the executable into the APK and declare the feature integrate
 
 ## Licensing and provenance
 - The package does not currently include a source LICENSE or model provenance/license files.
-- The exact source project and revision for `realsr-ncnn` must be identified before redistributing the executable.
+- Source project identified as `tumuyan/RealSR-NCNN-Android`; the exact source revision used to build this binary is still not identified. Verify the pinned source and incorporated dependency notices before redistributing the executable.
 - Verify the license/provenance of each model weight independently; do not infer model-weight licensing from the engine's source-code license.
 - Preserve all required upstream notices and pin source/model versions before distribution.
 - Do not package or publish the received binary/model files in the app until these checks are complete.
