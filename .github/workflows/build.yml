@@ -2,7 +2,7 @@ name: Build APK
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches: [ main, feature/alice-photo-picker-fix-v2-287 ]
   pull_request:
     branches: [ main ]
 jobs:
@@ -17,8 +17,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
-      - run: gradle assembleDebug
+      - run: gradle :app-v2:assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: astra-loremotion-bridge-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: astra-v2-alice-photo-picker-arm64
+          path: app-v2/build/outputs/apk/debug/app-v2-debug.apk
