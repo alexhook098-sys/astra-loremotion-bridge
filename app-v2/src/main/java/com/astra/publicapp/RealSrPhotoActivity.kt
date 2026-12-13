@@ -44,6 +44,13 @@ class RealSrPhotoActivity : Activity() {
                 RealSrModelInstaller.install(this)
                 runOnUiThread {
                     setBusy(false, "Модели RealSR x2/x4 установлены и проверены. Выбери фотографию.")
+                    intent.getStringExtra("source_uri")?.let { value ->
+                        try {
+                            loadSourceUri(Uri.parse(value))
+                        } catch (error: Throwable) {
+                            setBusy(false, "Не удалось открыть фото из чата: ${error.message}")
+                        }
+                    }
                 }
             } catch (error: Throwable) {
                 runOnUiThread {
@@ -108,8 +115,12 @@ class RealSrPhotoActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != pickImage || resultCode != RESULT_OK) return
         val uri = data?.data ?: return
-        sourceUri = uri
         try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
+        loadSourceUri(uri)
+    }
+
+    private fun loadSourceUri(uri: Uri) {
+        sourceUri = uri
         setBusy(true, "Открываю фотографию…")
         executor.execute {
             try {
