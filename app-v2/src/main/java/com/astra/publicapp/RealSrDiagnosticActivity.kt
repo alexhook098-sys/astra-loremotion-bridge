@@ -92,10 +92,8 @@ class RealSrDiagnosticActivity : Activity() {
                     mkdirs()
                 }
                 val archive = File(cacheDir, "realsr-diagnostic.zip")
-                contentResolver.openInputStream(uri).use { input ->
-                    requireNotNull(input) { "Не удалось открыть выбранный архив." }
-                    archive.outputStream().use { out -> input.copyTo(out) }
-                }
+                val source = requireNotNull(contentResolver.openInputStream(uri)) { "Не удалось открыть выбранный архив." }
+                source.use { input -> archive.outputStream().use { out -> input.copyTo(out) } }
                 require(archive.length() in 1..(80L * 1024L * 1024L)) {
                     "Неожиданный размер ZIP: ${archive.length()} байт."
                 }
