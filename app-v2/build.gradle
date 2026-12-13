@@ -35,7 +35,12 @@ android {
     }
     packaging {
         jniLibs {
-            pickFirsts += ['lib/arm64-v8a/libc++_shared.so']
+            // Resolve duplicate runtime copies from OpenCV and FFmpegKit.
+            // x86_64 is only present in dependency metadata; the APK ABI filter remains arm64-v8a.
+            pickFirsts += [
+                'lib/arm64-v8a/libc++_shared.so',
+                'lib/x86_64/libc++_shared.so'
+            ]
         }
     }
 
