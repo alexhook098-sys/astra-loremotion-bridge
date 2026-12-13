@@ -541,7 +541,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         override fun onZSkyVideoReady(uri: Uri) {
             main.post {
                 if (isFinishing || isDestroyed) return@post
-                if (saveGeneratedMedia(uri, "video")) {
+                if (saveGeneratedMedia(uri, "video", "", "zsky")) {
                     history.add(JSONObject().put("role", "assistant")
                         .put("content", "Видео ZSky готово")
                         .put("mediaUri", uri.toString())
@@ -564,7 +564,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         override fun onLoreMotionVideoReady(uri: Uri) {
             main.post {
                 if (isFinishing || isDestroyed) return@post
-                if (saveGeneratedMedia(uri, "video")) {
+                if (saveGeneratedMedia(uri, "video", "", "loremotion")) {
                     history.add(JSONObject().put("role", "assistant")
                         .put("content", "Видео LoreMotion готово")
                         .put("mediaUri", uri.toString())
@@ -874,7 +874,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 else {
                     card.addView(label("Сохранённые видео · ${videos.size}", 13, muted, false, 12))
                     val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-                    videos.asReversed().forEach { item -> addMediaCard(list, Uri.parse(item.optString("uri")), "video", item.optLong("created"), false, item.optString("prompt")) }
+                    videos.asReversed().forEach { item -> addMediaCard(list, Uri.parse(item.optString("uri")), "video", item.optLong("created"), false, item.optString("prompt"), item.optString("source", "flow")) }
                     val scroll = ScrollView(this).apply {
                         isFillViewport = false; isNestedScrollingEnabled = true
                         addView(list, FrameLayout.LayoutParams(-1, -2))
@@ -1285,7 +1285,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         card.addView(preview, previewParams)
         val date = if (created > 0) java.text.DateFormat.getDateTimeInstance().format(java.util.Date(created)) else "Сохранено в ASTRA"
         val sourceTitle = when (source) { "alice" -> "Видео Alice"; "phone" -> "Видео с телефона"; "perchance" -> "Изображение Perchance"; "loremotion" -> "Видео LoreMotion"; "zsky" -> "Видео ZSky"; else -> if (type == "video") "Видео Google Flow" else "Изображение" }
-        card.addView(label("▶  $sourceTitle", 14, white, true, 5))
+        card.addView(label(if (type == "video") "▶  $sourceTitle" else "▧  $sourceTitle", 14, white, true, 5))
         card.addView(label("$date  ·  Нажми, чтобы открыть", 11, muted, false, 2))
         if (prompt.isNotBlank()) {
             card.addView(label("Промпт", 11, cyan, true, 7))
