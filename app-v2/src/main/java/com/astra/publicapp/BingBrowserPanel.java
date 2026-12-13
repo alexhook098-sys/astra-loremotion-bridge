@@ -7,6 +7,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.os.Handler;
+import android.os.SystemClock;
 import android.os.Looper;
 import android.provider.MediaStore;
 import android.util.Log;
@@ -46,6 +47,7 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
     private TextView status;
     private String pendingPrompt;
     private boolean pageLoaded;
+    private long warmupUntilMs;
     // Bing's landing composer is only an entry point. It must be clicked to open
     // the dedicated Create editor before the prompt is entered.
     private boolean editorOpened;
@@ -106,6 +108,7 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
             @Override public void onPageFinished(WebView view, String url) {
                 boolean microsoftAuth = isMicrosoftAuthUrl(url);
                 pageLoaded = !microsoftAuth;
+                warmupUntilMs = pageLoaded ? SystemClock.elapsedRealtime() + 30_000L : 0L;
                 setStatus(microsoftAuth
                         ? "BING · заверши вход в Microsoft в этом окне"
                         : "BING · страница загружена, проверяю интерфейс");
@@ -152,8 +155,8 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
                 setStatus("BING · требуется вход в Microsoft. Заверши авторизацию, не закрывая это окно.");
             } else {
                 pageLoaded = true;
-                setStatus("BING · страница доступна");
-                if (pendingPrompt != null) main.postDelayed(BingBrowserPanel.this::attemptPrompt, 1200L);
+                setStatus("BING · страница доступна · прогреваю интерфейс 30 секунд");
+                if (pendingPrompt != null) main.postDelayed(BingBrowserPanel.this::attemptPrompt, Math.max(0L, warmupUntilMs - SystemClock.elapsedRealtime()));
             }
         });
     }
@@ -170,6 +173,13 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
     private void attemptPrompt() {
         if (disposed || webView == null || !pageLoaded || pendingPrompt == null
                 || host.isFinishing() || host.isDestroyed()) return;
+        long warmupRemaining = warmupUntilMs - SystemClock.elapsedRealtime();
+        if (warmupRemaining > 0L) {
+            setStatus("BING · жду загрузку интерфейса " + ((warmupRemaining + 999L) / 1000L) + " сек.");
+            main.removeCallbacks(this::attemptPrompt);
+            main.postDelayed(this::attemptPrompt, warmupRemaining);
+            return;
+        }
         if (loginRequired) {
             setStatus("BING · вход не выполнен. Открой СЕРВИСЫ → Bing Image Creator · вход в аккаунт");
             return;
