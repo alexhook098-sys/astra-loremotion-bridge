@@ -295,13 +295,18 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
 
     private void scanResults() {
         if (webView == null || !generationActive) return;
-        String js = "(function(){const out=[];for(const i of [...document.images]){const u=i.currentSrc||i.src||'';const r=i.getBoundingClientRect();"
+        String js = "(function(){const body=(document.body&&document.body.innerText||'').toLowerCase();if(/something went wrong|произошла ошибка|не удалось создать|try again later|content moderated|нарушает правила/.test(body))return 'BING_ERROR';const out=[];for(const i of [...document.images]){const u=i.currentSrc||i.src||'';const r=i.getBoundingClientRect();"
                 + "if(r.width<180||r.height<180||!i.complete||i.naturalWidth<180||i.naturalHeight<180)continue;"
                 + "if(!/^https:\\/\\/th\\.bing\\.com\\/th\\/id\\//i.test(u))continue;"
                 + "if(window.__astraBingBaseline&&window.__astraBingBaseline.has(u))continue;out.push(u);}return JSON.stringify([...new Set(out)]);})()";
         webView.evaluateJavascript(js, raw -> {
             try {
                 Object parsed = new org.json.JSONTokener(raw == null ? "[]" : raw).nextValue();
+                if (parsed instanceof String && "BING_ERROR".equals(parsed)) {
+                    generationActive = false;
+                    reportError("Bing сообщил об ошибке генерации или фильтрации запроса. Измени описание и попробуй ещё раз.");
+                    return;
+                }
                 org.json.JSONArray array = new org.json.JSONArray(parsed instanceof String ? (String) parsed : "[]");
                 if (array.length() == 0) {
                     long now = SystemClock.elapsedRealtime();
