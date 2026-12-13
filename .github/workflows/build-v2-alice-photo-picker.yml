@@ -5,6 +5,7 @@ on:
     branches:
       - feature/alice-photo-picker-fix-v2-287
       - fix/alice-send-confirm-plus-left-v2
+      - feature/v2-bing-image-creator-perchance-parity
 jobs:
   build-v2:
     runs-on: ubuntu-latest
