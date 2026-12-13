@@ -17,6 +17,9 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
         <activity
+            android:name=".RealSrDiagnosticActivity"
+            android:exported="false" />
+        <activity
             android:name=".RadioActivity"
             android:exported="false"
             android:hardwareAccelerated="true" />
