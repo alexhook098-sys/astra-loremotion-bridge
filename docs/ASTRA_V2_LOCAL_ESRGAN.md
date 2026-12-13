@@ -70,6 +70,25 @@ Inspected the actual `app-v2` source on this branch:
 
 Before adding the visible upscale action, add a small isolated diagnostic flow that imports the user-supplied ZIP into app-private storage, validates the expected files, and attempts a harmless `realsr-ncnn -h` launch with the bundled `libncnn.so` available in the same private runtime directory. Record exit code/stdout/stderr and whether Vulkan is enumerated. If Android blocks execution or the CLI cannot initialize Vulkan in the app process, stop this approach and port the upstream processing engine into a properly built JNI shared library instead. Do not add the full model payload to the APK or repository until source and model licensing/provenance are verified.
 
+## App-private diagnostic implementation
+
+Added an isolated diagnostic screen, reachable from Laboratory → "RealSR · диагностика":
+- The user selects the previously supplied ZIP through Android's document picker.
+- The ZIP is extracted into `filesDir/realsr-diagnostic`; it is not embedded in the APK or committed to the repository.
+- Extraction rejects absolute/traversal paths and caps compressed archive size at 80 MiB and expanded payload at 120 MiB.
+- The diagnostic validates the CLI, `libncnn.so`, and all x2/x4 model files, then marks the CLI executable.
+- A separate opt-in action runs only `realsr-ncnn -h` with the private directory as working directory and `LD_LIBRARY_PATH`.
+- The screen records exit code, stdout/stderr, timeout/failure and Android's Vulkan feature declarations.
+- This help probe does NOT initialize Vulkan or perform inference. A successful result proves only that the CLI can start from app-private storage and load enough runtime to print help.
+- No native executable, NCNN shared library, or model weights are packaged into the APK at this stage.
+
+Implementation files:
+- `app-v2/src/main/java/com/astra/publicapp/RealSrDiagnosticActivity.kt`
+- `app-v2/src/main/AndroidManifest.xml`
+- `app-v2/src/main/java/com/astra/publicapp/MainActivity.kt` (Laboratory entry point)
+
+The diagnostic is not yet build-verified or device-tested. The next gate is to build the feature branch, install the APK on Galaxy A12, select the ZIP from Download, and capture the complete diagnostic output. Only after the help probe passes should a separate Vulkan initialization/inference probe be designed.
+
 ## Intended ASTRA architecture
 1. Kotlin UI adds an explicit upscale action only for image cards.
 2. The action copies the selected ContentResolver URI into app-private working storage; it never modifies the source URI or original media.
