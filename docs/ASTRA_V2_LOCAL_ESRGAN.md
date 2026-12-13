@@ -1,6 +1,13 @@
-# ASTRA V2 — Local Real-ESRGAN integration
+# ASTRA V2 — Local image upscaler (RealSR / ESRGAN investigation)
 
-Status: integration preparation. No inference engine or model weights are bundled yet.
+Status: Termux engine package received and structurally verified; app integration is not yet implemented. No engine or model weights are bundled in the APK.
+
+## Scope agreed for the first phase
+- Image upscaling only.
+- A future "Улучшить" action belongs directly on an image card in chat.
+- Never overwrite the original image. Produce a separate enhanced copy.
+- No video processing, RIFE, animation, or frame interpolation in this phase.
+- Keep this work isolated from the working Bing V2 branch.
 
 ## Current app constraints
 - Android application module: `app-v2`.
@@ -8,41 +15,78 @@ Status: integration preparation. No inference engine or model weights are bundle
 - minSdk 26, compileSdk 35, Java/Kotlin 17.
 - Existing media card entry point: `MainActivity.addMediaCard(...)`.
 - Existing image helper `pillow_tools.py` is conventional Pillow processing, not neural super-resolution.
-- Existing video processing uses FFmpegKit.
+- Existing video processing uses FFmpegKit; it is out of scope for this phase.
 
-## Intended architecture
-1. Kotlin UI adds an explicit "AI upscale ×4" action only for image cards.
+## Termux package received and verified
+User supplied `astra_esrgan_package.zip`, assembled from the Termux environment on the Galaxy A12.
+
+Archive facts:
+- SHA-256: `db5b018e826485cef3310a1bd219d27d519b5d9630929927224ea078f0a35016`
+- ZIP integrity test passed.
+- Archive contains an Android AArch64 ELF executable `realsr-ncnn` and two model directories:
+  - `models/models-Real-x2/x2.param` + `x2.bin`
+  - `models/models-Real-x4/x4.param` + `x4.bin`
+- Executable identifies Android linker `/system/bin/linker64`, minimum Android API 24+, NDK r25c.
+- Package test note identifies the GPU as Mali-G52.
+
+Verified Termux runtime observations (single sample image; not a performance guarantee):
+- GPU mode `-g 0` initialized successfully and completed x2 and x4 processing.
+- x2 output: 1440×3200 PNG, approximately 1.4 MB, reported total time 82.976 s.
+- x4 output: 2880×6400 PNG, approximately 5.9 MB, reported total time 85.088 s.
+- Tested tile size: 64.
+- CPU mode `-g -1` crashed with a segmentation fault after engine initialization. CPU fallback is therefore NOT supported by current evidence.
+- Image quality has not yet been visually evaluated against the source; dimensions and file output were verified.
+
+The archive was inspected in the development environment:
+- ZIP entries and checksum match the supplied package.
+- Model parameter headers differ between x2 and x4 and were readable.
+- The Android executable cannot be run in the Linux development runtime, so Termux is the only confirmed runtime environment so far.
+
+## Important integration limitation
+The received executable is a command-line Android binary, not a JNI library. A successful Termux run does not prove that it can be launched from ASTRA's app sandbox. Before app integration, verify:
+1. Dynamic dependencies and runtime linkage.
+2. Whether Android permits execution from the app-private directory on supported devices.
+3. Whether the executable can access Vulkan from the app process and initialize Mali-G52 reliably.
+4. Cancellation, process cleanup, output handling, and memory behavior under Android app lifecycle constraints.
+
+Do not simply copy the executable into the APK and declare the feature integrated. Prefer a supported native/JNI integration or a carefully isolated app-private process adapter only after the sandbox launch test succeeds. Do not silently fall back to CPU: the tested CPU path currently crashes.
+
+## Intended ASTRA architecture
+1. Kotlin UI adds an explicit upscale action only for image cards.
 2. The action copies the selected ContentResolver URI into app-private working storage; it never modifies the source URI or original media.
-3. Native JNI adapter owns image decode, tiled inference, tile overlap/blending, output encode, cancellation, and error reporting.
-4. ncnn is the inference runtime. The upstream `Real-ESRGAN-ncnn-vulkan` implementation is Vulkan-oriented (custom preprocessing/postprocessing compute shaders); it cannot simply be linked as a CPU-capable Android library. ASTRA must add a separate CPU inference path or port the upstream tiling/pre/post-processing for CPU before claiming CPU fallback. Vulkan remains optional and must be runtime-probed.
-5. Model files are installed as verified assets (exact filenames, byte lengths, SHA-256) and loaded from app-private storage. Do not ship placeholder model files.
-6. Output is a new JPEG/PNG in ASTRA's private media output directory, then registered through the existing save/copy flow.
-7. Video support is a separate phase: frame extraction, AnimeVideo-v3 inference, muxing with original audio and frame rate.
+3. A background worker invokes the verified engine only after app-sandbox execution has been proven.
+4. Model assets are installed as verified assets with exact filenames, byte lengths, and SHA-256 checks.
+5. Output is a new PNG/JPEG, then registered through ASTRA's existing media save/copy flow.
+6. Report a clear error if Vulkan initialization or inference fails; preserve the original and remove partial output.
 
-## Candidate model identifiers
-- Photo: `realesrgan-x4plus`
-- Anime/illustration: `realesrgan-x4plus-anime` in the NCNN CLI model set; verify exact `.param`/`.bin` assets and their provenance before packaging
-- Video: `realesr-animevideov3` variants; do not enable until per-frame pipeline and temporal consistency are validated.
+## Candidate model and engine notes
+- The received x2/x4 weights are the exact files from the supplied Termux package. Their upstream names, architecture provenance, training dataset, and redistribution license have not yet been independently established.
+- Do not relabel these files as official Real-ESRGAN x4plus or anime models without evidence.
+- Photo and illustration model selection can be designed later, after the current x2/x4 weights are identified and visually tested.
+- Do not add video models in this phase.
 
 ## Device-safety requirements
-- Detect Vulkan availability at runtime; never assume the Mali/Exynos GPU path works.
-- Start with CPU inference and conservative tile sizes; benchmark before choosing defaults.
-- Avoid decoding full-resolution source and 4x output simultaneously when memory pressure is high.
-- Fail gracefully on OOM; preserve source and clean partial output.
+- Treat GPU/Vulkan as the only currently demonstrated backend for this package.
+- Probe Vulkan and the required device at runtime; never assume every Android GPU is compatible.
+- Start with conservative tiling (64 was tested in Termux only); validate tile sizes and memory use inside ASTRA.
+- Avoid decoding full-resolution source and full-resolution output simultaneously when memory pressure is high.
+- Fail gracefully on OOM or GPU initialization failure; preserve source and clean partial output.
 - Do not run inference on the Android main thread.
-- Report backend, dimensions, elapsed time, and any fallback in diagnostics.
+- Report backend, dimensions, elapsed time, and failure details in diagnostics.
 
 ## Licensing and provenance
-- The `Real-ESRGAN-ncnn-vulkan` source repository includes an MIT license notice (and a separate MIT notice for incorporated `realsr-ncnn-vulkan` code); preserve both notices when reusing its implementation.
-- Keep the upstream ncnn license notice with the app distribution; verify the exact pinned ncnn release's license file before packaging.
-- Do not describe all Real-ESRGAN assets as covered by the source repository's license: model weights need independent provenance/license verification.
-- Verify the license/provenance of each downloaded model weight independently; do not infer model-weight licensing solely from repository source-code licensing.
-- Pin all native SDK/model versions and verify SHA-256 before accepting downloaded assets.
+- The package does not currently include a source LICENSE or model provenance/license files.
+- The exact source project and revision for `realsr-ncnn` must be identified before redistributing the executable.
+- Verify the license/provenance of each model weight independently; do not infer model-weight licensing from the engine's source-code license.
+- Preserve all required upstream notices and pin source/model versions before distribution.
+- Do not package or publish the received binary/model files in the app until these checks are complete.
 
 ## Acceptance criteria
+- Identify and document the engine source/revision and model weight provenance/licenses.
+- Prove the executable can run from ASTRA's app-private sandbox on the target Android version, or replace it with a properly built native/JNI integration.
+- Demonstrate successful GPU inference from inside ASTRA on Galaxy A12 / Android 13.
 - Image card action creates a separate output and leaves original bytes unchanged.
-- Both photo and anime model paths load real, non-placeholder weights.
-- CPU path succeeds on arm64; Vulkan is used only after successful runtime/device initialization and inference.
+- x2 and x4 outputs are visually inspected for quality and artifacts.
 - Large inputs are tiled and do not crash the app under constrained memory.
-- Build and install on Galaxy A12 / Android 13; record actual timing and peak memory.
-- Only after image acceptance, begin the video phase.
+- Record actual app-process timing, memory use, backend, and errors.
+- Only after image acceptance, consider additional image models. Video remains a separate future phase.
