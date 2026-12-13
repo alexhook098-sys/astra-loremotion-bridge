@@ -127,7 +127,8 @@ Java_com_astra_publicapp_RealSrNative_nativeUpscale(
 
     std::lock_guard<std::mutex> sessionLock(session->mutex);
     AndroidBitmapInfo inInfo{}, outInfo{};
-    if (!bitmapInfo(env, inputBitmap, inInfo, kMaxPixels) ||\n        !bitmapInfo(env, outputBitmap, outInfo, kMaxOutputBytes / 4ull)) return JNI_FALSE;
+    if (!bitmapInfo(env, inputBitmap, inInfo, kMaxPixels) ||
+        !bitmapInfo(env, outputBitmap, outInfo, kMaxOutputBytes / 4ull)) return JNI_FALSE;
 
     const uint64_t outW = static_cast<uint64_t>(inInfo.width) * session->scale;
     const uint64_t outH = static_cast<uint64_t>(inInfo.height) * session->scale;
