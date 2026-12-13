@@ -639,7 +639,7 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
                     try { upHandled=webView.dispatchTouchEvent(up); } finally { up.recycle(); }
                     Log.i(TAG,"Alice Upload Photo touch sent: down="+downHandled+" up="+upHandled);
                     progress("Первый клик «Загрузить фото» выполнен. Ищу пункт «Фото» в открывшемся меню…");
-                    main.postDelayed(() -> clickAlicePhotoMenuItem(), 350L);
+                    main.postDelayed(() -> clickAlicePhotoMenuItem(), 2000L);
                 },75L);
             });
         },180L);
@@ -690,8 +690,11 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
                     + "if(t.parentElement)t=t.parentElement;else{var rt=t.getRootNode();t=rt&&rt.host?rt.host:null;}}"
                     + "t=t||e;var r=t.getBoundingClientRect();if(r.width<=0||r.height<=0)continue;"
                     + "var x=q.ox+(r.left+r.width/2)*q.sx,y=q.oy+(r.top+r.height/2)*q.sy;"
-                    + "if(x<0||y<0||x>=innerWidth||y>=innerHeight)continue;"
-                    + "hits.push({score:score,area:r.width*r.height,x:x,y:y,text:label,tag:t.tagName,role:t.getAttribute('role')});}}"
+                    + "var rw=r.width*q.sx,rh=r.height*q.sy;"
+                    + "if(rw<70||rh<70||x<0||y<0||x>=innerWidth||y>=innerHeight)continue;"
+                    + "if(y<innerHeight*.62||y>innerHeight*.98)continue;"
+                    + "if(x<innerWidth*.25||x>innerWidth*.75)continue;"
+                    + "hits.push({score:score,area:r.width*r.height,x:x,y:y,w:rw,h:rh,text:label,tag:t.tagName,role:t.getAttribute('role')});}}"
                     + "if(!hits.length){var overlays=[...document.querySelectorAll('[role=dialog],[role=menu],[aria-modal=true],[data-state=open]')].filter(e=>e.getClientRects().length).map(e=>(e.innerText||e.textContent||'').replace(/\\s+/g,' ').trim().slice(0,100)).slice(0,6);"
                     + "return JSON.stringify({ok:false,frames:frames,accessibleFrames:accessible,blockedFrames:blocked,shadowRoots:shadows,overlays:overlays,ready:document.readyState,bodyLength:(document.body&&document.body.innerText||'').length});}"
                     + "hits.sort((a,b)=>b.score-a.score||a.area-b.area);var h=hits[0];"
