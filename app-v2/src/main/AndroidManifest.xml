@@ -20,6 +20,9 @@
             android:name=".RealSrDiagnosticActivity"
             android:exported="false" />
         <activity
+            android:name=".RealSrPhotoActivity"
+            android:exported="false" />
+        <activity
             android:name=".RadioActivity"
             android:exported="false"
             android:hardwareAccelerated="true" />
