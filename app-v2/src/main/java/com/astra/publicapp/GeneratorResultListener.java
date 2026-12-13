@@ -8,6 +8,8 @@ public interface GeneratorResultListener {
     void onFlowVideoReady(Uri uri);
     void onPerchanceImageReady(Uri uri);
     default void onBingImageReady(Uri uri) { }
+    default void onBingProgress(String message) { }
+    default void onBingError(String message) { }
     default void onAliceProgress(String message) { }
     default void onAliceVideoReady(Uri uri) { }
     default void onZSkyProgress(String message) { }
