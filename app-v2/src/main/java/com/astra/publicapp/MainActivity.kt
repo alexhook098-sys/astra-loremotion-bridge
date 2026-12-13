@@ -720,6 +720,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setTextColor(white); setHintTextColor(muted)
             hint = "Опиши изображение для Bing…"; minLines = 3; maxLines = 6
             setPadding(dp(12), dp(12), dp(12), dp(12)); background = round(surface2, 14)
+            setText(prefs.getString("bing_prompt", "").orEmpty())
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(text: CharSequence?, start: Int, count: Int, after: Int) { }
+                override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) {
+                    prefs.edit().putString("bing_prompt", text?.toString().orEmpty()).apply()
+                }
+                override fun afterTextChanged(editable: android.text.Editable?) { }
+            })
         }
         card.addView(prompt, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         card.addView(actionButton("Создать изображение", true, 46) {
