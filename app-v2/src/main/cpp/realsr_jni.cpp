@@ -50,7 +50,7 @@ struct Session {
     int scale = 0;
 };
 
-bool bitmapInfo(JNIEnv* env, jobject bitmap, AndroidBitmapInfo& info) {
+bool bitmapInfo(JNIEnv* env, jobject bitmap, AndroidBitmapInfo& info, uint64_t maxPixels) {
     if (!bitmap) {
         throwJava(env, "java/lang/IllegalArgumentException", "Bitmap is null.");
         return false;
@@ -62,7 +62,7 @@ bool bitmapInfo(JNIEnv* env, jobject bitmap, AndroidBitmapInfo& info) {
         return false;
     }
     if (info.width == 0 || info.height == 0 ||
-        static_cast<uint64_t>(info.width) * info.height > kMaxPixels) {
+        static_cast<uint64_t>(info.width) * info.height > maxPixels) {
         throwJava(env, "java/lang/IllegalArgumentException", "Image dimensions exceed the safe limit.");
         return false;
     }
@@ -127,7 +127,7 @@ Java_com_astra_publicapp_RealSrNative_nativeUpscale(
 
     std::lock_guard<std::mutex> sessionLock(session->mutex);
     AndroidBitmapInfo inInfo{}, outInfo{};
-    if (!bitmapInfo(env, inputBitmap, inInfo) || !bitmapInfo(env, outputBitmap, outInfo)) return JNI_FALSE;
+    if (!bitmapInfo(env, inputBitmap, inInfo, kMaxPixels) ||\n        !bitmapInfo(env, outputBitmap, outInfo, kMaxOutputBytes / 4ull)) return JNI_FALSE;
 
     const uint64_t outW = static_cast<uint64_t>(inInfo.width) * session->scale;
     const uint64_t outH = static_cast<uint64_t>(inInfo.height) * session->scale;
