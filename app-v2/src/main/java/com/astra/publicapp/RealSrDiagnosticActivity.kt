@@ -72,7 +72,7 @@ class RealSrDiagnosticActivity : Activity() {
     private fun openArchivePicker() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
-            type = "application/zip"
+            type = "*/*"
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         startActivityForResult(intent, pickArchive)
@@ -103,7 +103,7 @@ class RealSrDiagnosticActivity : Activity() {
                 ZipInputStream(archive.inputStream().buffered()).use { zip ->
                     while (true) {
                         val entry = zip.nextEntry ?: break
-                        val name = entry.name.replace('\\\\', '/')
+                        val name = entry.name.replace('\\', '/')
                         require(!name.startsWith("/") && name.split('/').none { it == ".." }) {
                             "Небезопасный путь в ZIP: $name"
                         }
