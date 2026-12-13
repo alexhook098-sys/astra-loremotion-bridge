@@ -2294,6 +2294,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         page.addView(toolTile("Bing Image Creator", "Генерация изображений Microsoft · фоновый режим") { currentTab = "chat"; activeTool = "bing"; scrollChatToBottom = true; render() })
         page.addView(toolTile("Alice · оживление картин", "Фото → анимация → видео") { currentTab = "chat"; activeTool = "alice"; scrollChatToBottom = true; render() })
         page.addView(toolTile("Pillow Studio", "Изображения · размер · миниатюры") { currentTab = "chat"; activeTool = "pillow"; scrollChatToBottom = true; render() })
+        page.addView(toolTile("RealSR · диагностика", "Проверка локального движка в песочнице ASTRA") { startActivity(Intent(this, RealSrDiagnosticActivity::class.java)) })
         page.addView(toolTile("Video Studio", "Просмотр · кадры · подготовка видео") { currentTab = "chat"; activeTool = "video"; scrollChatToBottom = true; render() })
         page.addView(toolTile("LIRA Motion Studio", "GIF · VIDEO · MOTION") { toast("Откроем LIRA Motion Studio отдельной встроенной панелью.") })
         return page
