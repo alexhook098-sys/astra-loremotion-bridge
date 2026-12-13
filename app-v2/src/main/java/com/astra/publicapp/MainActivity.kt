@@ -635,7 +635,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     saveHistory()
                     toast("Bing Image Creator: изображение сохранено и добавлено в чат")
                 }
-                prefs.edit().remove("bing_active_prompt").apply()
                 if (currentTab == "chat" || currentTab == "gallery") {
                     if (currentTab == "chat") scrollChatToBottom = true
                     render()
