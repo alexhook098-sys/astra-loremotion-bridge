@@ -21,12 +21,16 @@ Status: Termux engine package received and structurally verified; app integratio
 User supplied `astra_esrgan_package.zip`, assembled from the Termux environment on the Galaxy A12.
 
 Archive facts:
-- SHA-256: `db5b018e826485cef3310a1bd219d27d519b5d9630929927224ea078f0a35016`
+- SHA-256 (updated archive including NCNN runtime): `a83fc7a27d149230972e310c664b10b353945edd469686bda63aa9dff3ef4a70`
 - ZIP integrity test passed.
-- Archive contains an Android AArch64 ELF executable `realsr-ncnn` and two model directories:
+- Archive size: 8,903,162 bytes; ZIP integrity test passed and the SHA-256 matches the user's Termux output.
+- Archive contains an Android AArch64 ELF executable `realsr-ncnn`, its required `libncnn.so`, and two model directories:
   - `models/models-Real-x2/x2.param` + `x2.bin`
   - `models/models-Real-x4/x4.param` + `x4.bin`
 - Executable identifies Android linker `/system/bin/linker64`, minimum Android API 24+, NDK r25c.
+- `libncnn.so`: 9,968,704 bytes, ELF64 AArch64, Android API 21+, NDK r29, SONAME `libncnn.so`; SHA-256 `17f3c033ef4837262919e179f26c4ef439dbb4a452d595a12086cbdf953310fb`.
+- Engine `DT_NEEDED` includes `libncnn.so`; Termux `ldd` resolved it from `/data/data/com.termux/files/home/libncnn.so`. The NCNN library itself depends only on Android system libraries (`libdl`, `libandroid`, `libjnigraphics`, `liblog`, `libm`, `libc`). `libc++` resolves to the Android system library on the tested device.
+- The archive now contains the runtime library; this does not yet prove app-private loading or Vulkan access from ASTRA.
 - Package test note identifies the GPU as Mali-G52.
 
 Verified Termux runtime observations (single sample image; not a performance guarantee):
@@ -47,7 +51,7 @@ The executable's embedded build path (`RealSR-NCNN-Android`) matches the upstrea
 
 ## Important integration limitation
 The received executable is a command-line Android binary, not a JNI library. A successful Termux run does not prove that it can be launched from ASTRA's app sandbox. Before app integration, verify:
-1. Collect and verify `libncnn.so` and its own dynamic dependencies; inspect exact SONAME/build compatibility.
+1. Verify that the bundled `libncnn.so` loads from ASTRA's app-private directory and is compatible with the executable at runtime.
 2. Whether Android permits execution from the app-private directory on supported devices.
 3. Whether the executable can access Vulkan from the app process and initialize Mali-G52 reliably.
 4. Cancellation, process cleanup, output handling, and memory behavior under Android app lifecycle constraints.
@@ -78,7 +82,7 @@ Do not simply copy the executable into the APK and declare the feature integrate
 - Report backend, dimensions, elapsed time, and failure details in diagnostics.
 
 ## Licensing and provenance
-- The package does not currently include a source LICENSE or model provenance/license files.
+- The package does not currently include a source LICENSE or model provenance/license files. The bundled NCNN shared library's exact source revision/build provenance also remains to be pinned and its required notices verified.
 - Source project identified as `tumuyan/RealSR-NCNN-Android`; the exact source revision used to build this binary is still not identified. Verify the pinned source and incorporated dependency notices before redistributing the executable.
 - Verify the license/provenance of each model weight independently; do not infer model-weight licensing from the engine's source-code license.
 - Preserve all required upstream notices and pin source/model versions before distribution.
