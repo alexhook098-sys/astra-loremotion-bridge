@@ -27,20 +27,28 @@ RealSR::RealSR(int gpuid, bool _tta_mode, int num_threads)
 
 RealSR::~RealSR()
 {
-    // cleanup preprocess and postprocess pipeline
+    // load() can fail before all pipelines/layers are created.
+    // Keep destruction safe for partially initialized JNI sessions.
+    delete realsr_preproc;
+    delete realsr_postproc;
+
+    if (bicubic_2x)
     {
-        delete realsr_preproc;
-        delete realsr_postproc;
+        bicubic_2x->destroy_pipeline(net.opt);
+        delete bicubic_2x;
     }
 
-    bicubic_2x->destroy_pipeline(net.opt);
-    delete bicubic_2x;
+    if (bicubic_3x)
+    {
+        bicubic_3x->destroy_pipeline(net.opt);
+        delete bicubic_3x;
+    }
 
-    bicubic_3x->destroy_pipeline(net.opt);
-    delete bicubic_3x;
-
-    bicubic_4x->destroy_pipeline(net.opt);
-    delete bicubic_4x;
+    if (bicubic_4x)
+    {
+        bicubic_4x->destroy_pipeline(net.opt);
+        delete bicubic_4x;
+    }
 }
 
 #if _WIN32
