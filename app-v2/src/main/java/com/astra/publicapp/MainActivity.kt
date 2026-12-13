@@ -338,7 +338,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         val composerRow = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(5), dp(7), dp(5))
+            setPadding(dp(6), dp(5), dp(7), dp(5))
             background = round(surface, 22)
         }
         composer = EditText(this).apply {
