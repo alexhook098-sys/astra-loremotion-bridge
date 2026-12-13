@@ -68,11 +68,23 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
         pendingPrompt = prompt == null ? null : prompt.trim();
         setOrientation(VERTICAL);
         setBackgroundColor(Color.rgb(8, 11, 24));
+        LinearLayout header = new LinearLayout(host);
+        header.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        header.setPadding(12, 6, 12, 6);
+        TextView back = new TextView(host);
+        back.setText("‹ ASTRA");
+        back.setTextColor(Color.WHITE);
+        back.setTextSize(14);
+        back.setPadding(8, 8, 16, 8);
+        back.setOnClickListener(v -> SitePanelVisibility.hideForChat(host, this));
+        header.addView(back, new LayoutParams(-2, -2));
         status = new TextView(host);
         status.setTextColor(Color.WHITE);
+        status.setTextSize(12);
         setStatus("BING · подключаю фоновый генератор");
         status.setPadding(8, 4, 8, 4);
-        addView(status, new LayoutParams(-1, -2));
+        header.addView(status, new LayoutParams(0, -2, 1f));
+        addView(header, new LayoutParams(-1, -2));
 
         webView = new WebView(host);
         WebSettings settings = webView.getSettings();
@@ -94,7 +106,7 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
                 baselineImages = -1;
                 main.removeCallbacks(observer);
                 main.post(observer);
-                if (pendingPrompt != null) main.postDelayed(BingBrowserPanel.this::attemptPrompt, 1200L);
+                inspectLoginState();
                 Log.i(TAG, "Bing page loaded: " + url);
             }
         });
@@ -117,9 +129,12 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
         webView.evaluateJavascript(js, raw -> {
             String result = decode(raw);
             loginRequired = result.contains("LOGIN_REQUIRED");
-            if (loginRequired)
-                setStatus("BING · требуется вход. Открой СЕРВИСЫ → Bing Image Creator · вход в аккаунт");
-            else setStatus("BING · страница доступна");
+            if (loginRequired) {
+                setStatus("BING · требуется вход в Microsoft. Войди в аккаунт и вернись в чат.");
+            } else {
+                setStatus("BING · страница доступна");
+                if (pendingPrompt != null) main.postDelayed(BingBrowserPanel.this::attemptPrompt, 1200L);
+            }
         });
     }
 
