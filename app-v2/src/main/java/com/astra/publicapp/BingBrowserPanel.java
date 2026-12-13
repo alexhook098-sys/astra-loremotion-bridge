@@ -101,13 +101,16 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
         webView.setWebChromeClient(new WebChromeClient());
         webView.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView view, String url) {
-                pageLoaded = true;
-                setStatus("BING · страница загружена, проверяю интерфейс");
+                boolean microsoftAuth = isMicrosoftAuthUrl(url);
+                pageLoaded = !microsoftAuth;
+                setStatus(microsoftAuth
+                        ? "BING · заверши вход в Microsoft в этом окне"
+                        : "BING · страница загружена, проверяю интерфейс");
                 baselineImages = -1;
                 main.removeCallbacks(observer);
-                main.post(observer);
+                if (pageLoaded) main.post(observer);
                 inspectLoginState();
-                Log.i(TAG, "Bing page loaded: " + url);
+                Log.i(TAG, "Bing page loaded: " + url + " microsoftAuth=" + microsoftAuth);
             }
         });
         addView(webView, new LayoutParams(-1, 0, 1f));
@@ -119,19 +122,33 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
 
     }
 
+    private boolean isMicrosoftAuthUrl(String url) {
+        if (url == null) return false;
+        String value = url.toLowerCase(java.util.Locale.US);
+        return value.contains("login.live.com")
+                || value.contains("login.microsoftonline.com")
+                || value.contains("account.live.com");
+    }
+
     private void inspectLoginState() {
         if (webView == null) return;
+        String currentUrl = webView.getUrl();
+        if (isMicrosoftAuthUrl(currentUrl)) {
+            loginRequired = false;
+            pageLoaded = false;
+            setStatus("BING · заверши вход в Microsoft в этом окне");
+            return;
+        }
         String js = "(function(){const t=(document.body&&document.body.innerText||'').toLowerCase();"
-                + "const u=location.href.toLowerCase();"
-                + "return /login.live.com|login.microsoftonline.com/.test(u)||"
-                + "(/sign in|войти|вход в учетную запись|войдите в учетную запись/.test(t)&&"
+                + "return (/sign in|войти|вход в учетную запись|войдите в учетную запись/.test(t)&&"
                 + "/microsoft|bing|image creator/.test(t))?'LOGIN_REQUIRED':'PAGE_READY';})()";
         webView.evaluateJavascript(js, raw -> {
             String result = decode(raw);
             loginRequired = result.contains("LOGIN_REQUIRED");
             if (loginRequired) {
-                setStatus("BING · требуется вход в Microsoft. Войди в аккаунт и вернись в чат.");
+                setStatus("BING · требуется вход в Microsoft. Заверши авторизацию, не закрывая это окно.");
             } else {
+                pageLoaded = true;
                 setStatus("BING · страница доступна");
                 if (pendingPrompt != null) main.postDelayed(BingBrowserPanel.this::attemptPrompt, 1200L);
             }
@@ -289,12 +306,10 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
         if (webView != null) {
             webView.onResume();
             webView.resumeTimers();
-            if (loginRequired) {
-                loginRequired = false;
-                pageLoaded = false;
-                setStatus("BING · обновляю сессию после входа");
-                webView.loadUrl(HOME);
-            }
+            CookieManager.getInstance().flush();
+            // Do not navigate away from Microsoft's OAuth pages on Activity resume.
+            // Bing redirects back to the creator itself after authentication.
+            if (!isMicrosoftAuthUrl(webView.getUrl())) inspectLoginState();
         }
     }
     @Override public void onHostPause() { if (webView != null) webView.onPause(); }
