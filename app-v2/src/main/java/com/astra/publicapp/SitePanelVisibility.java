@@ -24,7 +24,9 @@ public final class SitePanelVisibility {
     public static void hideForChat(Activity host, View panel) {
         if (panel == null) return;
         View layer = panel.getParent() instanceof View ? (View) panel.getParent() : null;
-        panel.setVisibility(View.GONE);
+        // Keep the WebView laid out while hidden. GONE collapses it to 0x0, so
+        // DOM elements report empty bounds and background automation cannot find them.
+        panel.setVisibility(View.INVISIBLE);
         if (layer != null) {
             layer.setAlpha(0f);
             layer.setClickable(false);
