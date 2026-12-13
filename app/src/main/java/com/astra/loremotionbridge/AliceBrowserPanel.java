@@ -486,13 +486,17 @@ public final class AliceBrowserPanel extends LinearLayout {
                     + "var all=root.querySelectorAll('*');for(var i=0;i<all.length;i++){var e=all[i];if(e.shadowRoot)roots.push(e.shadowRoot);"
                     + "var label=(e.innerText||e.getAttribute('aria-label')||e.textContent||'').replace(/\\s+/g,' ').trim().toLowerCase();"
                     + "if(label!=='фото'&&label!=='photo')continue;var t=e,score=0;"
-                    + "for(var k=0;k<6&&t;k++,t=t.parentElement){var role=(t.getAttribute('role')||'').toLowerCase();"
+                    + "for(var k=0;k<7&&t;k++,t=t.parentElement){var role=(t.getAttribute('role')||'').toLowerCase();"
                     + "var w=t.ownerDocument.defaultView,st=w?w.getComputedStyle(t):null;"
                     + "if(t.tagName==='BUTTON'||role==='button'||role==='menuitem'||t.hasAttribute('onclick')||t.hasAttribute('tabindex')||(st&&st.cursor==='pointer')){score=100-k;break;}}"
-                    + "t=t||e;var r=t.getBoundingClientRect();if(r.width<=0||r.height<=0||r.bottom<=0||r.right<=0||r.top>=innerHeight||r.left>=innerWidth)continue;"
-                    + "hits.push({score:score,area:r.width*r.height,x:r.left+r.width/2,y:r.top+r.height/2,tag:t.tagName,role:t.getAttribute('role'),text:(t.innerText||t.textContent||'').trim().slice(0,80)});}}"
-                    + "if(!hits.length)return JSON.stringify({ok:false});hits.sort((a,b)=>b.score-a.score||a.area-b.area);var h=hits[0];"
-                    + "return JSON.stringify({ok:true,x:h.x,y:h.y,vw:innerWidth,vh:innerHeight,text:h.text,hits:hits.length});})()";
+                    + "t=t||e;var r=t.getBoundingClientRect();var cx=r.left+r.width/2,cy=r.top+r.height/2;"
+                    + "if(r.width<70||r.height<70||r.bottom<=0||r.right<=0||r.top>=innerHeight||r.left>=innerWidth)continue;"
+                    + "if(cy<innerHeight*.62||cy>innerHeight*.98)continue;"
+                    + "if(cx<innerWidth*.25||cx>innerWidth*.75)continue;"
+                    + "hits.push({score:score,area:r.width*r.height,x:cx,y:cy,w:r.width,h:r.height,tag:t.tagName,role:t.getAttribute('role'),text:(t.innerText||t.textContent||'').trim().slice(0,80)});}}"
+                    + "if(!hits.length)return JSON.stringify({ok:false,reason:'no_large_lower_photo_tile'});"
+                    + "hits.sort((a,b)=>b.score-a.score||a.area-b.area);var h=hits[0];"
+                    + "return JSON.stringify({ok:true,x:h.x,y:h.y,w:h.w,h:h.h,vw:innerWidth,vh:innerHeight,text:h.text,hits:hits.length});})()";
             webView.evaluateJavascript(js, raw -> {
                 JSONObject found=null;
                 try {
