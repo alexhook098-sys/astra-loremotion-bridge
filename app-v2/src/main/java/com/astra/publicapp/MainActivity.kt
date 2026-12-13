@@ -610,6 +610,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
+        override fun onBingProgress(message: String) {
+            prefs.edit().putString("bing_last_status", message).apply()
+        }
+        override fun onBingError(message: String) {
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                history.add(JSONObject().put("role", "assistant")
+                    .put("content", "⚠️ Bing Image Creator: $message")
+                    .put("created", System.currentTimeMillis()))
+                saveHistory()
+                toast("Bing: $message")
+                render()
+            }
+        }
         override fun onBingImageReady(uri: Uri) {
             val completedPrompt = prefs.getString("bing_active_prompt", prefs.getString("bing_prompt", "")).orEmpty()
             main.post {
