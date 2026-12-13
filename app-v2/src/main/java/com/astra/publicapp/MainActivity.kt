@@ -146,7 +146,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var loreMotionPanel: LoreMotionBrowserPanel? = null
     private var visibleRoot: View? = null
     private var chatScrollY = 0
-    private var scrollChatToBottom = true;
+    private var scrollChatToBottom = true
+    private var chatWasAtBottom = true;
     private var chatScrollView: ScrollView? = null
     private var perchancePanel: PerchanceBrowserPanel? = null
     private var alicePanel: AliceBrowserPanel? = null
@@ -208,7 +209,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     fun visibleRootView(): View? = visibleRoot
 
     private fun render() {
-        if (!scrollChatToBottom) chatScrollView?.let { currentScroll -> chatScrollY = currentScroll.scrollY.coerceAtLeast(0) }
+        if (!scrollChatToBottom) chatScrollView?.let { currentScroll ->
+            val childHeight = currentScroll.getChildAt(0)?.height ?: 0
+            val maxScroll = (childHeight - currentScroll.height).coerceAtLeast(0)
+            chatWasAtBottom = currentScroll.scrollY >= (maxScroll - dp(48)).coerceAtLeast(0)
+            chatScrollY = currentScroll.scrollY.coerceAtLeast(0)
+        }
         // For chat-to-chat updates, keep the Activity root, navigation and composer
         // window stable. Replace only the chat content subtree to avoid a full-screen flash.
         val existingRoot = contentRoot as? LinearLayout
@@ -286,13 +292,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         control.addView(iconButton("☷") { showHistory() })
         control.addView(iconButton("+") { newChat() })
         control.addView(iconButton("⚙") { showSettings() })
+        control.addView(iconButton("♫") { startActivity(Intent(this, RadioActivity::class.java)) })
         outer.addView(control, LinearLayout.LayoutParams(-1, dp(58)))
 
+        val shouldFollowTail = scrollChatToBottom || chatWasAtBottom
         val scroll = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
             descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
             isFocusableInTouchMode = true
+            visibility = View.INVISIBLE
             setPadding(dp(2), dp(12), dp(2), dp(12))
         }
         chatScrollView = scroll
@@ -317,18 +326,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // Preserve the reader's position when a tool control rebuilds the chat.
         scroll.setOnScrollChangeListener { _, _, y, _, _ -> chatScrollY = y }
         scroll.post {
-            scroll.requestFocus()
-            val shouldScrollToBottom = scrollChatToBottom
-            if (shouldScrollToBottom) scroll.fullScroll(View.FOCUS_DOWN)
-            else scroll.scrollTo(0, chatScrollY.coerceAtLeast(0))
-            scroll.postDelayed({
-                if (shouldScrollToBottom) scroll.fullScroll(View.FOCUS_DOWN)
-                else scroll.scrollTo(0, chatScrollY.coerceAtLeast(0))
-                chatScrollY = scroll.scrollY.coerceAtLeast(0)
-                scrollChatToBottom = false
-            }, 120)
-            // Media previews can finish measuring/loading after the first layout pass.
-            // Avoid delayed auto-scrolls which override the reader's position after controls are tapped.
+            val contentHeight = scroll.getChildAt(0)?.height ?: 0
+            val maxScroll = (contentHeight - scroll.height).coerceAtLeast(0)
+            val targetY = if (shouldFollowTail) maxScroll else chatScrollY.coerceIn(0, maxScroll)
+            scroll.scrollTo(0, targetY)
+            chatScrollY = targetY
+            chatWasAtBottom = shouldFollowTail
+            scrollChatToBottom = false
+            scroll.visibility = View.VISIBLE
         }
 
         val composerRow = LinearLayout(this).apply {
@@ -349,7 +354,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val plusButton = actionButton("+", false, 48) { showComposerActions(composerRow.getChildAt(0)) }.apply { textSize = 25f }
         // Keep the enlarged square fully inside its rounded composer container.
-        composerRow.addView(plusButton, LinearLayout.LayoutParams(dp(56), dp(56)))
+        composerRow.addView(plusButton, LinearLayout.LayoutParams(dp(64), dp(56)))
         composerRow.addView(composer, LinearLayout.LayoutParams(0, -2, 1f).apply {
             leftMargin = dp(7); rightMargin = dp(5)
         })
@@ -2221,7 +2226,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 background = if (selected) round(Color.rgb(48, 35, 77), 16) else null
-                setOnClickListener { currentTab = key; render() }
+            }
+            item.setOnClickListener {
+                if (currentTab != key) {
+                    currentTab = key
+                    render()
+                }
             }
             item.addView(label(glyph, 19, if (selected) violet else muted, true).apply {
                 gravity = Gravity.CENTER
