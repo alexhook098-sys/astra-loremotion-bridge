@@ -55,10 +55,10 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
     private boolean editorOpened;
     private boolean ratioMenuOpened;
     private boolean ratioConfigured;
-    private long lastResultSeenAt;
+    private volatile long lastResultSeenAt;
     private long generationStartedAt;
-    private int savedResultCount;
-    private int pendingDownloads;
+    private volatile int savedResultCount;
+    private volatile int pendingDownloads;
     private boolean promptInjected;
     private boolean disposed;
     private int attempts;
@@ -315,14 +315,23 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
                     }
                     return;
                 }
-                lastResultSeenAt = SystemClock.elapsedRealtime();
-                setStatus("BING · обнаружены варианты: " + array.length() + " · сохраняю все");
+                int newlyFound = 0;
                 for (int i = 0; i < array.length(); i++) {
                     String url = array.optString(i, "");
                     if (!url.isEmpty() && seen.add(url)) {
+                        newlyFound++;
+                        lastResultSeenAt = SystemClock.elapsedRealtime();
                         synchronized (this) { pendingDownloads++; }
                         downloads.execute(() -> saveImage(url));
                     }
+                }
+                if (newlyFound > 0) {
+                    setStatus("BING · обнаружены новые варианты: " + newlyFound + " · сохраняю все");
+                } else if (savedResultCount > 0 && pendingDownloads == 0
+                        && SystemClock.elapsedRealtime() - lastResultSeenAt >= RESULT_QUIET_MS) {
+                    generationActive = false;
+                    setStatus("BING · готово · получено изображений: " + savedResultCount);
+                    if (resultListener != null) resultListener.onBingProgress("Получено изображений Bing: " + savedResultCount);
                 }
             } catch (Exception e) { Log.w(TAG, "Result scan parse failed", e); }
         });
@@ -358,7 +367,7 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
         } catch (Exception e) {
             seen.remove(imageUrl);
             Log.w(TAG, "Bing image save failed: " + e.getMessage(), e);
-            main.post(() -> setStatus("BING · ошибка сохранения результата: " + e.getClass().getSimpleName()));
+            main.post(() -> reportError("Не удалось скачать один из вариантов изображения (" + e.getClass().getSimpleName() + ")."));
         } finally {
             if (connection != null) connection.disconnect();
             synchronized (this) { pendingDownloads = Math.max(0, pendingDownloads - 1); }
