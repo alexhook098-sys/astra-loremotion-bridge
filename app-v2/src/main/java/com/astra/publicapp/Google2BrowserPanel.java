@@ -181,7 +181,8 @@ public final class Google2BrowserPanel extends LinearLayout implements SiteAdapt
         super(host);
         this.host = host;
         this.resultListener = resultListener;
-        this.pendingPrompt = prompt == null ? null : prompt.trim();
+        // A panel restore/open is not a generation request. Only submitPrompt() may queue work.
+        this.pendingPrompt = null;
         setOrientation(LinearLayout.VERTICAL);
         setBackgroundColor(android.graphics.Color.rgb(8, 11, 24));
 PowerManager powerManager = (PowerManager) host.getSystemService(android.content.Context.POWER_SERVICE);
