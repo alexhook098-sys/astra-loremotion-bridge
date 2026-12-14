@@ -61,38 +61,98 @@ class RealSrPhotoActivity : Activity() {
     }
 
     private fun buildUi() {
+        window.statusBarColor = Color.rgb(9, 11, 19)
+        window.navigationBarColor = Color.rgb(9, 11, 19)
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(28, 24, 28, 20)
+            setPadding(dp(18), dp(14), dp(18), dp(22))
             setBackgroundColor(Color.rgb(9, 11, 19))
         }
         page.addView(TextView(this).apply {
-            text = "RealSR · Photo Enhancer"; textSize = 23f; setTextColor(Color.WHITE)
+            text = "ASTRA  /  IMAGE LAB"; textSize = 11f
+            setTextColor(0xFF68CCFF.toInt()); setTypeface(typeface, android.graphics.Typeface.BOLD)
         })
         page.addView(TextView(this).apply {
-            text = "Локальное увеличение фотографий на GPU телефона. Оригинал не изменяется; результат сохраняется отдельным PNG."
-            textSize = 14f; setTextColor(0xFF9BA3BB.toInt()); setPadding(0, 12, 0, 14)
+            text = "Photo Enhance"; textSize = 29f; setTextColor(Color.WHITE)
+            setTypeface(typeface, android.graphics.Typeface.BOLD); setPadding(0, dp(5), 0, 0)
         })
-        page.addView(Button(this).apply { text = "Выбрать фотографию"; setOnClickListener { openImagePicker() } })
-        sourcePreview = previewView()
-        resultPreview = previewView()
-        x2Button = Button(this).apply { text = "УВЕЛИЧИТЬ x2"; isEnabled = false; setOnClickListener { runUpscale(2) } }
-        x4Button = Button(this).apply { text = "УВЕЛИЧИТЬ x4"; isEnabled = false; setOnClickListener { runUpscale(4) } }
-        saveButton = Button(this).apply { text = "СОХРАНИТЬ В ГАЛЕРЕЮ"; isEnabled = false; setOnClickListener { saveResultToGallery() } }
+        page.addView(TextView(this).apply {
+            text = "Локальное восстановление и увеличение деталей на устройстве."
+            textSize = 13f; setTextColor(0xFF9BA3BB.toInt()); setPadding(0, dp(4), 0, dp(15))
+        })
+        val sourceCard = panel()
+        sourceCard.addView(section("01  ·  ORIGINAL"))
+        sourceCard.addView(sourcePreview, LinearLayout.LayoutParams(-1, dp(210)))
+        sourceCard.addView(accentButton("＋   ВЫБРАТЬ ФОТОГРАФИЮ") { openImagePicker() },
+            LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
+        page.addView(sourceCard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+
+        val modeCard = panel()
+        modeCard.addView(section("02  ·  ENHANCEMENT"))
+        modeCard.addView(TextView(this).apply {
+            text = "Выбери степень увеличения"; textSize = 14f; setTextColor(Color.WHITE)
+            setPadding(0, dp(3), 0, dp(10))
+        })
+        val modes = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        x2Button = secondaryButton("2×  ·  БАЛАНС") { runUpscale(2) }
+        x4Button = secondaryButton("4×  ·  ДЕТАЛИ") { runUpscale(4) }
+        modes.addView(x2Button, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(6) })
+        modes.addView(x4Button, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(6) })
+        modeCard.addView(modes)
+        modeCard.addView(TextView(this).apply {
+            text = "RealSR · локальная обработка через Vulkan GPU. Оригинал не изменяется."
+            textSize = 11f; setTextColor(0xFF9BA3BB.toInt()); setPadding(0, dp(9), 0, 0)
+        })
+        page.addView(modeCard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+
+        val resultCard = panel()
+        resultCard.addView(section("03  ·  RESULT"))
+        resultCard.addView(resultPreview, LinearLayout.LayoutParams(-1, dp(250)))
+        saveButton = accentButton("↓   СОХРАНИТЬ В ГАЛЕРЕЮ") { saveResultToGallery() }
+        resultCard.addView(saveButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
         status = TextView(this).apply {
-            textSize = 13f; setTextColor(0xFFB9C5DD.toInt()); setPadding(0, 14, 0, 14); setTextIsSelectable(true)
+            textSize = 12f; setTextColor(0xFFB9C5DD.toInt())
+            setPadding(0, dp(12), 0, dp(3)); setTextIsSelectable(true)
         }
-        page.addView(section("ОРИГИНАЛ"))
-        page.addView(sourcePreview, LinearLayout.LayoutParams(-1, dp(210)))
-        page.addView(x2Button); page.addView(x4Button)
-        page.addView(section("РЕЗУЛЬТАТ"))
-        page.addView(resultPreview, LinearLayout.LayoutParams(-1, dp(260)))
-        page.addView(saveButton); page.addView(status)
-        setContentView(ScrollView(this).apply { addView(page) })
+        resultCard.addView(status)
+        page.addView(resultCard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        setContentView(ScrollView(this).apply {
+            isFillViewport = true; clipToPadding = false
+            setBackgroundColor(Color.rgb(9, 11, 19)); addView(page)
+        })
+    }
+
+    private fun panel() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(15), dp(14), dp(15), dp(15))
+        background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(0xFF171E2D.toInt()); cornerRadius = dp(19).toFloat()
+            setStroke(dp(1), 0xFF29364A.toInt())
+        }
+    }
+
+    private fun accentButton(title: String, action: () -> Unit) = Button(this).apply {
+        text = title; textSize = 12f; isAllCaps = false
+        setTextColor(0xFF07121B.toInt())
+        background = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(0xFF68CCFF.toInt(), 0xFF7FE7D3.toInt())
+        ).apply { cornerRadius = dp(14).toFloat() }
+        setOnClickListener { action() }
+    }
+
+    private fun secondaryButton(title: String, action: () -> Unit) = Button(this).apply {
+        text = title; textSize = 11f; isAllCaps = false; setTextColor(Color.WHITE)
+        background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(0xFF263247.toInt()); cornerRadius = dp(13).toFloat()
+            setStroke(dp(1), 0xFF3A5870.toInt())
+        }
+        setOnClickListener { action() }
     }
 
     private fun section(value: String) = TextView(this).apply {
-        text = value; textSize = 12f; setTextColor(0xFF64E0A5.toInt()); setPadding(0, dp(14), 0, dp(6))
+        text = value; textSize = 11f; setTextColor(0xFF68CCFF.toInt())
+        typeface = android.graphics.Typeface.DEFAULT_BOLD; setPadding(0, dp(2), 0, dp(9))
     }
     private fun previewView() = ImageView(this).apply {
         scaleType = ImageView.ScaleType.FIT_CENTER; setBackgroundColor(0xFF080A11.toInt())
