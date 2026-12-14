@@ -17,7 +17,7 @@ public final class SiteWebViewFactory {
         settings.setJavaScriptCanOpenWindowsAutomatically(true);
         settings.setSupportMultipleWindows(profile.multipleWindows);
         settings.setLoadsImagesAutomatically(true);
-        settings.setMediaPlaybackRequiresUserGesture(profile.mediaPlaybackRequiresGesture);
+        settings.setMediaPlaybackRequiresUserGesture(profile.mediaPlaybackRequiresUserGesture);
         settings.setMixedContentMode(profile.mixedContentMode);
 
         CookieManager cookies = CookieManager.getInstance();
@@ -45,7 +45,7 @@ public final class SiteWebViewFactory {
         settings.setJavaScriptCanOpenWindowsAutomatically(true);
         settings.setSupportMultipleWindows(profile.multipleWindows);
         settings.setLoadsImagesAutomatically(true);
-        settings.setMediaPlaybackRequiresUserGesture(profile.mediaPlaybackRequiresGesture);
+        settings.setMediaPlaybackRequiresUserGesture(profile.mediaPlaybackRequiresUserGesture);
         settings.setMixedContentMode(profile.mixedContentMode);
         CookieManager cookies = androidx.webkit.WebViewCompat.getProfile(webView).getCookieManager();
         cookies.setAcceptCookie(true);
