@@ -676,7 +676,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 Log.i("ASTRA-FLOW-VEO-DOWNLOAD", "Direct MP4 saved: " + target + " bytes=" + written);
                 if (resultListener != null) resultListener.onFlowVideoReady(target);
                 reportVideoDownloadResult(videoUrl, true);
-                publishFlowDownloadProgress("Готово · MP4 сохранён в Movies/ASTRA/GoogleFlowVEO и отправлен в чат");
+                publishFlowDownloadProgress("Готово · MP4 сохранён в Movies/ASTRA/GoogleFlowVEO · смотри во вкладке «Мои видео»");
                 // Return Flow to its project composer after capture so the next prompt can run
                 // in the same authenticated WebView without closing or recreating the chat.
                 main.postDelayed(GoogleFlowVeoPanel.this::restoreFlowProjectComposer, 1800L);
