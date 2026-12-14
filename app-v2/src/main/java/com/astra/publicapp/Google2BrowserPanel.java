@@ -442,7 +442,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
             // while Google 1 is Russian. Search the document AND open shadow roots.
             return "(function(){try{"
                 + "const roots=[],seen=new Set();"
-                + "function collect(r){if(!r||seen.has(r))return;seen.add(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)collect(f.contentDocument);}catch(e){}});}catch(e){}}"
+                + "function collect(r){if(!r||seen.has(r))return;seen.add(r);roots.push(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)collect(f.contentDocument);}catch(e){}});}catch(e){}}"
                 + "collect(document);"
                 + "const all=[];roots.forEach(r=>{try{all.push(...r.querySelectorAll('button,[role=button]'));}catch(e){}});"
                 + "const visible=b=>{const r=b.getBoundingClientRect(),s=getComputedStyle(b);return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden'&&Number(s.opacity||1)>0.01;};"
@@ -457,7 +457,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 + "}catch(e){return 'ERROR:'+String(e&&e.message||e);}})()";
         }
         return "(function(p){try{"
-            + "const roots=[],seen=new Set();function collect(r){if(!r||seen.has(r))return;seen.add(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});}catch(e){}}collect(document);"
+            + "const roots=[],seen=new Set();function collect(r){if(!r||seen.has(r))return;seen.add(r);roots.push(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});}catch(e){}}collect(document);"
             + "const e=roots.flatMap(r=>{try{return Array.from(r.querySelectorAll('[role=textbox],.ProseMirror[contenteditable=true]'));}catch(x){return [];}}).find(x=>x.getAttribute('aria-label')==='What do you want to create?'||x.getAttribute('aria-label')==='Что вы хотите создать?'||x.matches('.ProseMirror[contenteditable=true]'));"
             + "if(!e)return 'PROMPT_FIELD_NOT_FOUND';"
             + "e.focus();const setter=Object.getOwnPropertyDescriptor(HTMLElement.prototype,'innerText')?.set;"
