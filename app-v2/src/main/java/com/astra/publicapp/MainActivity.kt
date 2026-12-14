@@ -169,6 +169,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         workerHost = FrameLayout(this).apply { alpha = 0f; isClickable = false; isFocusable = false }
         if (!Python.isStarted()) Python.start(AndroidPlatform(this))
         tts = TextToSpeech(this, this)
+        val pendingGoogle2Prompt = prefs.getString("google2_inflight_prompt", null)
+        if (!pendingGoogle2Prompt.isNullOrBlank()) {
+            google2Prompt = pendingGoogle2Prompt
+            ensureGoogle2Panel()
+            google2Panel?.resumePendingGeneration()
+            android.util.Log.i("ASTRA-GOOGLE2-RESTORE", "Recreated hidden Google 2 panel for persisted inflight task")
+        }
         render()
     }
 
