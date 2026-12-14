@@ -178,7 +178,7 @@ public final class Google2BrowserPanel extends LinearLayout implements SiteAdapt
     @Override public SiteProfile profile() { return SiteProfile.google2(); }
     @Override public View panelView() { return this; }
 
-    public FlowBrowserPanel(Activity host, String prompt, GeneratorResultListener resultListener) {
+    public Google2BrowserPanel(Activity host, String prompt, GeneratorResultListener resultListener) {
         super(host);
         this.host = host;
         this.resultListener = resultListener;
@@ -661,7 +661,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 values.put(MediaStore.Video.Media.MIME_TYPE, "video/mp4");
                 if (Build.VERSION.SDK_INT >= 29) {
                     values.put(MediaStore.Video.Media.RELATIVE_PATH,
-                            Environment.DIRECTORY_MOVIES + "/ASTRA/Flow");
+                            Environment.DIRECTORY_MOVIES + "/ASTRA/Google2");
                     values.put(MediaStore.Video.Media.IS_PENDING, 1);
                 }
                 target = host.getContentResolver().insert(
@@ -750,7 +750,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 values.put(MediaStore.Video.Media.DISPLAY_NAME, safeName);
                 values.put(MediaStore.Video.Media.MIME_TYPE, cleanMime);
                 if (Build.VERSION.SDK_INT >= 29) {
-                    values.put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/ASTRA/Flow");
+                    values.put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/ASTRA/Google2");
                     values.put(MediaStore.Video.Media.IS_PENDING, 1);
                 }
                 target = host.getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values);
