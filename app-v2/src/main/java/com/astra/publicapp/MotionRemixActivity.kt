@@ -125,8 +125,11 @@ class MotionRemixActivity : Activity() {
                     filters.add("scale=720:1280:force_original_aspect_ratio=increase")
                     filters.add("crop=720:1280")
                 }
-                val outWidth = if (aspect == "9:16") 720 else (sourceWidth / 2 * 2).coerceAtLeast(2)
-                val outHeight = if (aspect == "9:16") 1280 else (sourceHeight / 2 * 2).coerceAtLeast(2)
+                val sourceLongSide = maxOf(sourceWidth, sourceHeight).toFloat()
+                val motionScale = minOf(1f, 1280f / sourceLongSide)
+                val outWidth = if (aspect == "9:16") 720 else ((sourceWidth * motionScale).toInt() / 2 * 2).coerceAtLeast(2)
+                val outHeight = if (aspect == "9:16") 1280 else ((sourceHeight * motionScale).toInt() / 2 * 2).coerceAtLeast(2)
+                if (camera != "none" && aspect != "9:16") filters.add("scale=${outWidth}:${outHeight}")
                 when (camera) {
                     "push" -> filters.add("zoompan=z='min(zoom+0.0008,1.08)':d=1:s=${outWidth}x${outHeight}:fps=30")
                     "pull" -> filters.add("zoompan=z='if(lte(zoom,1.0),1.08,max(1.0,zoom-0.0008))':d=1:s=${outWidth}x${outHeight}:fps=30")
