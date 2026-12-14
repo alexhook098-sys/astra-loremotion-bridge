@@ -58,7 +58,13 @@ class MotionRemixActivity : Activity() {
         intro.addView(text("Твоя сцена — основа нового монтажа.", 14, white, true).padTop(5))
         chooseButton = button("＋   ВЫБРАТЬ ВИДЕО") { pickVideo() }
         intro.addView(chooseButton, match(dp(48), dp(13)))
-        player = VideoView(this).apply { setBackgroundColor(0xFF05070C.toInt()) }
+        player = VideoView(this).apply {
+            setBackgroundColor(0xFF05070C.toInt())
+            setOnErrorListener { _, what, extra ->
+                runOnUiThread { status.text = "Не удалось открыть предпросмотр видео ($what/$extra). Попробуй другой MP4." }
+                true
+            }
+        }
         intro.addView(player, match(dp(210), dp(12)))
         page.addView(intro, match(-2, dp(18)))
 
@@ -116,10 +122,15 @@ class MotionRemixActivity : Activity() {
         val uri = data?.data ?: return
         try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
         source = uri
+        player.stopPlayback()
         player.setVideoURI(uri)
-        player.setOnPreparedListener { it.isLooping = false; player.seekTo(1) }
+        player.setOnPreparedListener { media ->
+            media.isLooping = true
+            player.seekTo(1)
+            player.start()
+        }
         exportButton.isEnabled = true
-        status.text = "Видео загружено. Выбери эффект и создай новую версию — оригинал останется нетронутым."
+        status.text = "Видео загружено и готово к просмотру. Выбери эффект и создай новую версию."
     }
 
     private fun export() {
@@ -171,7 +182,7 @@ class MotionRemixActivity : Activity() {
                 val vf = if (filters.isEmpty()) "null" else filters.joinToString(",")
                 val audioFilter = if (speed != 1.0) "-af atempo=${String.format(Locale.US, "%.2f", speed)}" else ""
                 val output = File(work, "ASTRA_Motion_Remix.mp4")
-                val command = "-y -i \"${input.absolutePath}\" -vf \"$vf\" $audioFilter -c:v libx264 -preset ultrafast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 128k -movflags +faststart \"${output.absolutePath}\""
+                val command = "-y -i \"${input.absolutePath}\" -vf \"$vf\" $audioFilter -c:v mpeg4 -q:v 3 -pix_fmt yuv420p -c:a aac -b:a 128k -movflags +faststart \"${output.absolutePath}\""
                 val session = FFmpegKit.execute(command)
                 check(ReturnCode.isSuccess(session.returnCode) && output.isFile && output.length() > 0L) {
                     val detail = (session.failStackTrace ?: session.allLogsAsString).takeLast(700)
