@@ -272,7 +272,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 request.setMimeType(mimeType == null ? "video/mp4" : mimeType);
                 request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
                 request.setDestinationInExternalPublicDir(Environment.DIRECTORY_MOVIES,
-                        "ASTRA/Flow/flow_" + System.currentTimeMillis() + ".mp4");
+                        "ASTRA/Google2/google2_" + System.currentTimeMillis() + ".mp4");
                 String downloadCookies = androidx.webkit.WebViewCompat.getProfile(webView).getCookieManager().getCookie(downloadUrl);
                 if (downloadCookies != null && !downloadCookies.isEmpty()) request.addRequestHeader("Cookie", downloadCookies);
                 if (userAgent != null && !userAgent.isEmpty()) request.addRequestHeader("User-Agent", userAgent);
