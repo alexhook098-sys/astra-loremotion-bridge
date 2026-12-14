@@ -32,6 +32,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+/** Exact working Google Flow browser/automation chain, bound to the isolated Google 2 profile. */
 public final class Google2BrowserPanel extends LinearLayout implements SiteAdapter {
     public static final String GOOGLE2_PROJECT_URL = "https://flow.google.com/u/2/project/4daa2354-7afc-44e5-b51d-1652eb4aaaac";
     public static final String EXTRA_AUTOMATE = "astra_flow_automate";
