@@ -977,7 +977,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(10) })
             }
         }
-        card.addView(chip("Свернуть инструмент") { google2Panel?.hideForChat(); activeTool = ""; render() },
+        card.addView(chip("Свернуть инструмент") { google2Panel?.onHostPause(); activeTool = ""; render() },
             LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(10) })
         parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(13) })
     }
