@@ -8,8 +8,10 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
 import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.MediaController
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.VideoView
@@ -65,17 +67,19 @@ class MotionRemixActivity : Activity() {
                 true
             }
         }
+        val mediaController = MediaController(this).apply { setAnchorView(player) }
+        player.setMediaController(mediaController)
         intro.addView(player, match(dp(210), dp(12)))
         page.addView(intro, match(-2, dp(18)))
 
         addSection(page, "02  ·  CAMERA MOVE", "Задай характер движения камеры.")
-        page.addView(choiceRow(listOf("Статика" to "none", "Наезд" to "push", "Отъезд" to "pull")) { camera = it })
+        page.addView(choiceRow(listOf("Статика" to "none", "Наезд" to "push", "Отъезд" to "pull"), camera) { camera = it })
         addSection(page, "03  ·  RHYTHM", "Управляй темпом сцены.")
-        page.addView(choiceRow(listOf("0.75×" to "0.75", "1×" to "1.0", "1.25×" to "1.25")) { speed = it.toDouble() })
+        page.addView(choiceRow(listOf("0.75×" to "0.75", "1×" to "1.0", "1.25×" to "1.25"), speed.toString()) { speed = it.toDouble() })
         addSection(page, "04  ·  COLOR MOOD", "Выбери цветовое настроение.")
-        page.addView(choiceRow(listOf("Original" to "normal", "Cinema" to "cinema", "Warm" to "warm", "Cool" to "cool")) { color = it })
+        page.addView(choiceRow(listOf("Original" to "normal", "Cinema" to "cinema", "Warm" to "warm", "Cool" to "cool"), color) { color = it })
         addSection(page, "05  ·  FRAME", "Подготовь кадр для нужной площадки.")
-        page.addView(choiceRow(listOf("Исходный" to "original", "Вертикаль 9:16" to "9:16")) { aspect = it })
+        page.addView(choiceRow(listOf("Исходный" to "original", "Вертикаль 9:16" to "9:16"), aspect) { aspect = it })
 
         val exportPanel = panel()
         exportPanel.addView(text("ГОТОВА СОЗДАТЬ НОВУЮ ВЕРСИЮ?", 12, cyan, true))
@@ -214,24 +218,63 @@ class MotionRemixActivity : Activity() {
         }
     }
 
-    private fun choiceRow(options: List<Pair<String, String>>, select: (String) -> Unit): LinearLayout {
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        options.forEach { (title, value) ->
-            val item = TextView(this).apply {
-                text = title; textSize = 11f; gravity = Gravity.CENTER
-                includeFontPadding = false
-                setTextColor(white); setPadding(dp(5), dp(8), dp(5), dp(8))
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(0xFF222A3B.toInt()); cornerRadius = dp(12).toFloat()
-                    setStroke(dp(1), 0xFF34445B.toInt())
+    private fun choiceRow(
+        options: List<Pair<String, String>>,
+        initialValue: String,
+        select: (String) -> Unit
+    ): LinearLayout {
+        var selectedValue = initialValue
+        val optionViews = mutableListOf<Pair<TextView, String>>()
+        val container = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        fun refreshSelection() {
+            optionViews.forEach { (item, value) ->
+                val active = value == selectedValue
+                item.background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (active) 0xFF214A5B.toInt() else 0xFF222A3B.toInt())
+                    cornerRadius = dp(12).toFloat()
+                    setStroke(dp(1), if (active) cyan else 0xFF34445B.toInt())
                 }
-                setOnClickListener { select(value); status.text = "Выбрано · $title" }
+                item.setTextColor(if (active) 0xFFB8F0FF.toInt() else white)
             }
-            row.addView(item, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
-                marginEnd = dp(5); topMargin = dp(6)
-            })
         }
-        return row
+
+        options.chunked(2).forEach { pair ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            pair.forEach { (title, value) ->
+                val item = TextView(this).apply {
+                    text = title
+                    textSize = 12f
+                    gravity = Gravity.CENTER
+                    includeFontPadding = false
+                    maxLines = 1
+                    setPadding(dp(8), dp(8), dp(8), dp(8))
+                    setOnClickListener {
+                        selectedValue = value
+                        select(value)
+                        refreshSelection()
+                        status.text = "Выбрано · $title"
+                    }
+                }
+                optionViews.add(item to value)
+                row.addView(item, LinearLayout.LayoutParams(0, dp(46), 1f).apply {
+                    marginEnd = dp(5)
+                    topMargin = dp(6)
+                })
+            }
+            if (pair.size == 1) {
+                row.addView(View(this), LinearLayout.LayoutParams(0, dp(46), 1f).apply {
+                    marginEnd = dp(5)
+                    topMargin = dp(6)
+                })
+            }
+            container.addView(row)
+        }
+        refreshSelection()
+        return container
     }
 
     private fun button(title: String, action: () -> Unit) = Button(this).apply {
