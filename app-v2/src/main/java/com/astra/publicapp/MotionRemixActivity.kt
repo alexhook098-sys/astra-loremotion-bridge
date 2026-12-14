@@ -127,14 +127,23 @@ class MotionRemixActivity : Activity() {
         try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) {}
         source = uri
         player.stopPlayback()
-        player.setVideoURI(uri)
+        player.setOnErrorListener { _, what, extra ->
+            runOnUiThread {
+                status.text = "Ошибка предпросмотра ($what/$extra). Файл выбран, экспорт всё ещё доступен."
+            }
+            true
+        }
         player.setOnPreparedListener { media ->
             media.isLooping = true
+            media.setVolume(1f, 1f)
             player.seekTo(1)
             player.start()
+            status.text = "Предпросмотр запущен. Настрой параметры и создай новую версию."
         }
+        player.setVideoURI(uri)
+        player.requestFocus()
         exportButton.isEnabled = true
-        status.text = "Видео загружено и готово к просмотру. Выбери эффект и создай новую версию."
+        status.text = "Открываю видео…"
     }
 
     private fun export() {
