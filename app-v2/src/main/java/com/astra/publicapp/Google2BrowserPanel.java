@@ -443,11 +443,20 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         String quoted = org.json.JSONObject.quote(prompt);
         if (clickGenerate) {
             return "(function(){try{"
-                + "const b=Array.from(document.querySelectorAll('button,[role=button]')).find(x=>x.getAttribute('aria-label')==='Начать генерацию');"
-                + "if(!b)return 'GENERATE_BUTTON_NOT_FOUND';"
-                + "if(b.disabled||b.getAttribute('aria-disabled')==='true')return 'GENERATE_BUTTON_DISABLED';"
-                + "const roots=[],seen=new Set();function collect(r){if(!r||seen.has(r))return;seen.add(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)collect(f.contentDocument);}catch(e){}});}catch(e){}}collect(document);window.__astraFlowBaselineTiles=roots.reduce((n,r)=>{try{return n+r.querySelectorAll('flow-grid-tile-container flow-video-tile,flow-video-tile').length;}catch(e){return n;}},0);"
-                + "b.click();return 'GENERATE_CLICKED';"
+                + "const roots=[],seen=new Set();"
+                + "function collect(r){if(!r||seen.has(r))return;seen.add(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)collect(f.contentDocument);}catch(e){}});}catch(e){}}collect(document);"
+                + "const visible=e=>{if(!e)return false;const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden'&&Number(s.opacity||1)>0.01;};"
+                + "const fields=[];roots.forEach(r=>{try{r.querySelectorAll('[role=textbox],textarea,[contenteditable=true],.ProseMirror').forEach(e=>{if(visible(e))fields.push(e);});}catch(e){}});"
+                + "const field=fields.find(e=>((e.getAttribute('aria-label')||'')+' '+(e.getAttribute('data-placeholder')||'')).toLowerCase().includes('create'))||fields.find(e=>e.matches('.ProseMirror,[contenteditable=true]'))||fields[0];"
+                + "if(!field)return 'PROMPT_FIELD_NOT_FOUND_FOR_GENERATE';"
+                + "let candidates=[];let p=field;"
+                + "for(let depth=0;p&&depth<7;depth++,p=p.parentElement){try{p.querySelectorAll('button,[role=button]').forEach(b=>{if(visible(b)&&!b.disabled&&b.getAttribute('aria-disabled')!=='true'&&!candidates.includes(b))candidates.push(b);});}catch(e){}}"
+                + "const score=b=>{const v=((b.getAttribute('aria-label')||'')+' '+(b.getAttribute('title')||'')+' '+(b.innerText||'')+' '+(b.getAttribute('data-testid')||'')).toLowerCase();let n=0;if(/generate|create|send|submit|отправ|созда|начать/.test(v))n+=100;if(/attach|upload|plus|add|добав|прикреп/.test(v))n-=100;const a=field.getBoundingClientRect(),c=b.getBoundingClientRect();if(c.top>=a.top-100&&c.top<=a.bottom+180)n+=20;if(c.left>a.left)n+=10;return n;};"
+                + "candidates.sort((a,b)=>score(b)-score(a));const b=candidates[0];"
+                + "if(!b)return 'GENERATE_BUTTON_NOT_FOUND_NEAR_COMPOSER';"
+                + "if(score(b)<20)return 'GENERATE_BUTTON_AMBIGUOUS';"
+                + "window.__astraFlowBaselineTiles=roots.reduce((n,r)=>{try{return n+r.querySelectorAll('flow-grid-tile-container flow-video-tile,flow-video-tile').length;}catch(e){return n;}},0);"
+                + "b.click();return 'GENERATE_CLICKED:'+((b.getAttribute('aria-label')||b.getAttribute('title')||b.innerText||'icon').trim().slice(0,80));"
                 + "}catch(e){return 'ERROR:'+e.message;}})()";
         }
         return "(function(p){try{"
@@ -461,8 +470,6 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
             + "}catch(e){return 'ERROR:'+e.message;}})(" + quoted + ")";
     }
 
-    /** Google Flow can persist an unfinished composer draft in its isolated site storage.
-     * Clear only the stale draft on a fresh Google 2 panel launch; never touch an active queued prompt. */
     private void clearStaleComposerDraft() {
         if (webView == null || pendingPrompt != null || host.isFinishing() || host.isDestroyed()) return;
         String js = "(function(){try{const e=Array.from(document.querySelectorAll('[role=textbox]')).find(x=>x.getAttribute('aria-label')==='Что вы хотите создать?')||document.querySelector('.ProseMirror[contenteditable=true]');if(!e)return 'COMPOSER_NOT_FOUND';e.focus();e.innerText='';e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'deleteContentBackward'}));e.dispatchEvent(new Event('change',{bubbles:true}));return 'STALE_DRAFT_CLEARED';}catch(e){return 'CLEAR_ERROR:'+e.message;}})()";
