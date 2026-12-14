@@ -342,7 +342,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
             }
         });
 
-        String url = FLOW_PROJECT_URL;
+        String url = GOOGLE2_PROJECT_URL;
         backgroundRequested = true;
         hideAfterPageLoad = false;
         pageLoaded = false;
