@@ -57,6 +57,13 @@ chaquopy {
 dependencies {
     implementation 'androidx.core:core-ktx:1.15.0'
     implementation 'androidx.webkit:webkit:1.18.0'
+
+    // V1 ASTRA VIDEO editor/player ported to V2 (same Media3 line as the working V1).
+    def media3Version = '1.5.1'
+    implementation "androidx.media3:media3-common:$media3Version"
+    implementation "androidx.media3:media3-exoplayer:$media3Version"
+    implementation "androidx.media3:media3-transformer:$media3Version"
+    implementation "androidx.media3:media3-effect:$media3Version"
     implementation 'org.opencv:opencv:4.10.0'
     // LGPL build: keep ASTRA distributable without inheriting GPL obligations.
     implementation 'dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.7'
