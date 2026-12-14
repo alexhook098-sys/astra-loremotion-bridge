@@ -234,13 +234,19 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
             );
             Log.i("ASTRA-GOOGLE2", "Renderer priority set to IMPORTANT; waivedWhenNotVisible=false");
         }
+        // Assign the persistent isolated Google 2 profile before the WebView is attached.
+        try {
+            SiteWebViewFactory.configureIsolated(webView, SiteProfile.google2(), "astra_google_2");
+        } catch (Throwable profileError) {
+            Log.e("ASTRA-GOOGLE2", "Isolated WebView profile unavailable; refusing to share Google 1 session", profileError);
+            status.setText("Google 2: отдельный профиль WebView недоступен. Первый Google Flow не затронут.");
+            throw new IllegalStateException("Google 2 requires an isolated WebView profile", profileError);
+        }
         webView.setFocusable(true);
         webView.setFocusableInTouchMode(true);
         webView.requestFocus();
         root.addView(webView, new LinearLayout.LayoutParams(-1, 0, 1f));
         addView(root, new LinearLayout.LayoutParams(-1, -1));
-
-        SiteWebViewFactory.configureIsolated(webView, SiteProfile.google2(), "astra_google_2");
         flowUserAgent = webView.getSettings().getUserAgentString();
 
         webView.setWebChromeClient(new WebChromeClient());
@@ -1127,7 +1133,11 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
 
     public void onHostPause() {
         lastLifecycleEvent = "onPause";
-        if (webView != null) webView.onPause();
+        if (webView != null) {
+            try { androidx.webkit.WebViewCompat.getProfile(webView).getCookieManager().flush(); }
+            catch (Throwable e) { Log.w("ASTRA-GOOGLE2", "Could not flush isolated session cookies", e); }
+            webView.onPause();
+        }
     }
     public void onHostResume() {
         lastLifecycleEvent = "onResume";
@@ -1139,7 +1149,11 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         main.removeCallbacks(generationObserver);
         if (flowWakeLock != null && flowWakeLock.isHeld()) flowWakeLock.release();
         flowWakeLock = null;
-        if (webView != null) { webView.stopLoading(); webView.destroy(); webView = null; }
+        if (webView != null) {
+            try { androidx.webkit.WebViewCompat.getProfile(webView).getCookieManager().flush(); }
+            catch (Throwable e) { Log.w("ASTRA-GOOGLE2", "Could not flush isolated session cookies on dispose", e); }
+            webView.stopLoading(); webView.destroy(); webView = null;
+        }
         flowDownloadExecutor.shutdown();
         setVisibility(View.GONE);
     }
