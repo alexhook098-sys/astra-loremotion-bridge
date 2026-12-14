@@ -438,23 +438,34 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
     private String buildFlowAutomationScript(String prompt, boolean clickGenerate) {
         String quoted = org.json.JSONObject.quote(prompt);
         if (clickGenerate) {
+            // Google 2 uses a separate Google account/profile. Its Flow UI can be English
+            // while Google 1 is Russian. Search the document AND open shadow roots.
             return "(function(){try{"
-                + "const b=Array.from(document.querySelectorAll('button,[role=button]')).find(x=>x.getAttribute('aria-label')==='Начать генерацию');"
-                + "if(!b)return 'GENERATE_BUTTON_NOT_FOUND';"
-                + "if(b.disabled||b.getAttribute('aria-disabled')==='true')return 'GENERATE_BUTTON_DISABLED';"
-                + "const roots=[],seen=new Set();function collect(r){if(!r||seen.has(r))return;seen.add(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)collect(f.contentDocument);}catch(e){}});}catch(e){}}collect(document);window.__astraFlowBaselineTiles=roots.reduce((n,r)=>{try{return n+r.querySelectorAll('flow-grid-tile-container flow-video-tile,flow-video-tile').length;}catch(e){return n;}},0);"
-                + "b.click();return 'GENERATE_CLICKED';"
-                + "}catch(e){return 'ERROR:'+e.message;}})()";
+                + "const roots=[],seen=new Set();"
+                + "function collect(r){if(!r||seen.has(r))return;seen.add(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)collect(f.contentDocument);}catch(e){}});}catch(e){}}"
+                + "collect(document);"
+                + "const all=[];roots.forEach(r=>{try{all.push(...r.querySelectorAll('button,[role=button]'));}catch(e){}});"
+                + "const visible=b=>{const r=b.getBoundingClientRect(),s=getComputedStyle(b);return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden'&&Number(s.opacity||1)>0.01;};"
+                + "const label=b=>((b.getAttribute('aria-label')||'')+' '+(b.getAttribute('title')||'')+' '+(b.getAttribute('data-tooltip')||'')+' '+(b.innerText||'')).toLowerCase().trim();"
+                + "let b=all.find(x=>visible(x)&&!x.disabled&&x.getAttribute('aria-disabled')!=='true'&&/(generate|create|start generation|создать|генерац)/i.test(label(x)));"
+                + "if(!b){const e=Array.from(roots).flatMap(r=>{try{return Array.from(r.querySelectorAll('[role=textbox],.ProseMirror[contenteditable=true]'));}catch(x){return [];}}).find(visible);"
+                + "if(e){let p=e;for(let i=0;i<7&&p;i++,p=p.parentElement){const local=Array.from(p.querySelectorAll('button,[role=button]')).filter(x=>visible(x)&&!x.disabled&&x.getAttribute('aria-disabled')!=='true');if(local.length){b=local[local.length-1];break;}}}}"
+                + "if(!b)return 'GENERATE_BUTTON_NOT_FOUND:buttons='+all.length;"
+                + "if(b.disabled||b.getAttribute('aria-disabled')==='true')return 'GENERATE_BUTTON_DISABLED:'+label(b);"
+                + "window.__astraFlowBaselineTiles=roots.reduce((n,r)=>{try{return n+r.querySelectorAll('flow-grid-tile-container flow-video-tile,flow-video-tile').length;}catch(e){return n;}},0);"
+                + "b.click();return 'GENERATE_CLICKED:'+label(b);"
+                + "}catch(e){return 'ERROR:'+String(e&&e.message||e);}})()";
         }
         return "(function(p){try{"
-            + "const e=Array.from(document.querySelectorAll('[role=textbox]')).find(x=>x.getAttribute('aria-label')==='Что вы хотите создать?')||document.querySelector('.ProseMirror[contenteditable=true]');"
+            + "const roots=[],seen=new Set();function collect(r){if(!r||seen.has(r))return;seen.add(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});}catch(e){}}collect(document);"
+            + "const e=roots.flatMap(r=>{try{return Array.from(r.querySelectorAll('[role=textbox],.ProseMirror[contenteditable=true]'));}catch(x){return [];}}).find(x=>x.getAttribute('aria-label')==='What do you want to create?'||x.getAttribute('aria-label')==='Что вы хотите создать?'||x.matches('.ProseMirror[contenteditable=true]'));"
             + "if(!e)return 'PROMPT_FIELD_NOT_FOUND';"
             + "e.focus();const setter=Object.getOwnPropertyDescriptor(HTMLElement.prototype,'innerText')?.set;"
             + "if(setter)setter.call(e,p);else e.innerText=p;"
             + "e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:p}));"
             + "e.dispatchEvent(new Event('change',{bubbles:true}));"
             + "return 'FIELD_SET';"
-            + "}catch(e){return 'ERROR:'+e.message;}})(" + quoted + ")";
+            + "}catch(e){return 'ERROR:'+String(e&&e.message||e);}})(" + quoted + ")";
     }
 
     private void publishFlowDownloadProgress(String message) {
