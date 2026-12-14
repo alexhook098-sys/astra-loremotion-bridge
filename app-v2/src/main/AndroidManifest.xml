@@ -23,9 +23,6 @@
             android:name=".RealSrPhotoActivity"
             android:exported="false" />
         <activity
-            android:name=".RealSrVideoActivity"
-            android:exported="false" />
-        <activity
             android:name=".MotionRemixActivity"
             android:exported="false"
             android:hardwareAccelerated="true" />
