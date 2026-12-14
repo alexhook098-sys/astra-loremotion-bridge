@@ -170,13 +170,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (!Python.isStarted()) Python.start(AndroidPlatform(this))
         tts = TextToSpeech(this, this)
         val pendingGoogle2Prompt = prefs.getString("google2_inflight_prompt", null)
+        render()
         if (!pendingGoogle2Prompt.isNullOrBlank()) {
             google2Prompt = pendingGoogle2Prompt
-            ensureGoogle2Panel()
-            google2Panel?.resumePendingGeneration()
-            android.util.Log.i("ASTRA-GOOGLE2-RESTORE", "Recreated hidden Google 2 panel for persisted inflight task")
+            // Attach the worker host to the Activity window before creating/resuming
+            // the isolated WebView. A restore observer must not start against a
+            // detached WebView during cold Activity creation.
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                ensureGoogle2Panel()
+                google2Panel?.resumePendingGeneration()
+                android.util.Log.i("ASTRA-GOOGLE2-RESTORE",
+                    "Restored pending Google 2 after workerHost attachment")
+            }
         }
-        render()
     }
 
     override fun onNewIntent(intent: Intent?) {
@@ -198,6 +205,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         alicePanel?.onHostPause()
         bingPanel?.onHostPause()
+        // Google 2 owns a separate WebView profile and must receive Activity
+        // lifecycle events just like its explicit panel hide/show transitions.
+        google2Panel?.onHostPause()
         super.onPause()
     }
 
@@ -205,6 +215,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onResume()
         alicePanel?.onHostResume()
         bingPanel?.onHostResume()
+        google2Panel?.onHostResume()
     }
 
     override fun onDestroy() {
