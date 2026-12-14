@@ -227,7 +227,16 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
 
         webView = new WebView(host);
         // Select the isolated profile before the WebView is attached, navigated or configured.
-        SiteWebViewFactory.configureIsolated(webView, SiteProfile.google2(), "astra_google_2");
+        try {
+            SiteWebViewFactory.configureIsolated(webView, SiteProfile.google2(), "astra_google_2");
+        } catch (Throwable profileError) {
+            Log.e("ASTRA-GOOGLE2", "Isolated WebView profiles are unavailable; refusing to share the first Flow session", profileError);
+            webView.destroy();
+            webView = null;
+            status.setText("Google 2: эта версия Android System WebView не поддерживает отдельные профили. Первый Google Flow не затронут.");
+            addView(root, new LinearLayout.LayoutParams(-1, -1));
+            return;
+        }
         videoCaptureBridge = new FlowVideoCaptureBridge();
         webView.addJavascriptInterface(videoCaptureBridge, "ASTRAFlowVideo");
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
