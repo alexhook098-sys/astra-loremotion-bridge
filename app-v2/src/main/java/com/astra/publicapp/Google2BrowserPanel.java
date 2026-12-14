@@ -56,7 +56,6 @@ public final class Google2BrowserPanel extends LinearLayout implements SiteAdapt
     private boolean diagRequestPending = false;
     private String pendingPrompt;
     private boolean promptInjected;
-    private boolean staleComposerCleanupPending = true;
     private boolean pageLoaded;
     private boolean backgroundRequested;
     private int automationAttempts;
@@ -235,7 +234,12 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
             );
             Log.i("ASTRA-GOOGLE2", "Renderer priority set to IMPORTANT; waivedWhenNotVisible=false");
         }
-        // Assign the persistent isolated Google 2 profile before the WebView is attached.
+        webView.setFocusable(true);
+        webView.setFocusableInTouchMode(true);
+        webView.requestFocus();
+        root.addView(webView, new LinearLayout.LayoutParams(-1, 0, 1f));
+        addView(root, new LinearLayout.LayoutParams(-1, -1));
+
         try {
             SiteWebViewFactory.configureIsolated(webView, SiteProfile.google2(), "astra_google_2");
         } catch (Throwable profileError) {
@@ -243,11 +247,6 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
             status.setText("Google 2: отдельный профиль WebView недоступен. Первый Google Flow не затронут.");
             throw new IllegalStateException("Google 2 requires an isolated WebView profile", profileError);
         }
-        webView.setFocusable(true);
-        webView.setFocusableInTouchMode(true);
-        webView.requestFocus();
-        root.addView(webView, new LinearLayout.LayoutParams(-1, 0, 1f));
-        addView(root, new LinearLayout.LayoutParams(-1, -1));
         flowUserAgent = webView.getSettings().getUserAgentString();
 
         webView.setWebChromeClient(new WebChromeClient());
@@ -268,7 +267,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 request.setMimeType(mimeType == null ? "video/mp4" : mimeType);
                 request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
                 request.setDestinationInExternalPublicDir(Environment.DIRECTORY_MOVIES,
-                        "ASTRA/Google2/google2_" + System.currentTimeMillis() + ".mp4");
+                        "ASTRA/Google2/flow_" + System.currentTimeMillis() + ".mp4");
                 String downloadCookies = androidx.webkit.WebViewCompat.getProfile(webView).getCookieManager().getCookie(downloadUrl);
                 if (downloadCookies != null && !downloadCookies.isEmpty()) request.addRequestHeader("Cookie", downloadCookies);
                 if (userAgent != null && !userAgent.isEmpty()) request.addRequestHeader("User-Agent", userAgent);
@@ -307,10 +306,6 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 main.postDelayed(Google2BrowserPanel.this::diagnoseFlowPage, 700L);
                 main.postDelayed(Google2BrowserPanel.this::installVideoCapture, 1400L);
                 main.postDelayed(Google2BrowserPanel.this::installNetworkDiagnostics, 1700L);
-                if (staleComposerCleanupPending && pendingPrompt == null) {
-                    staleComposerCleanupPending = false;
-                    main.postDelayed(Google2BrowserPanel.this::clearStaleComposerDraft, 500L);
-                }
                 if (pendingPrompt != null) main.postDelayed(Google2BrowserPanel.this::attemptFlowAutomation, 1200L);
                 Log.i("ASTRA-GOOGLE2", "Page finished: " + url);
                 lastLifecycleEvent = "pageFinished";
@@ -347,7 +342,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
             }
         });
 
-        String url = GOOGLE2_PROJECT_URL;
+        String url = FLOW_PROJECT_URL;
         backgroundRequested = true;
         hideAfterPageLoad = false;
         pageLoaded = false;
@@ -459,12 +454,6 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
             + "e.dispatchEvent(new Event('change',{bubbles:true}));"
             + "return 'FIELD_SET';"
             + "}catch(e){return 'ERROR:'+e.message;}})(" + quoted + ")";
-    }
-
-    private void clearStaleComposerDraft() {
-        if (webView == null || pendingPrompt != null || host.isFinishing() || host.isDestroyed()) return;
-        String js = "(function(){try{const e=Array.from(document.querySelectorAll('[role=textbox]')).find(x=>x.getAttribute('aria-label')==='Что вы хотите создать?')||document.querySelector('.ProseMirror[contenteditable=true]');if(!e)return 'COMPOSER_NOT_FOUND';e.focus();e.innerText='';e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'deleteContentBackward'}));e.dispatchEvent(new Event('change',{bubbles:true}));return 'STALE_DRAFT_CLEARED';}catch(e){return 'CLEAR_ERROR:'+e.message;}})()";
-        webView.evaluateJavascript(js, value -> Log.i("ASTRA-GOOGLE2", "Fresh-launch composer cleanup: " + value));
     }
 
     private void publishFlowDownloadProgress(String message) {
@@ -644,7 +633,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 values.put(MediaStore.Video.Media.MIME_TYPE, "video/mp4");
                 if (Build.VERSION.SDK_INT >= 29) {
                     values.put(MediaStore.Video.Media.RELATIVE_PATH,
-                            Environment.DIRECTORY_MOVIES + "/ASTRA/Google2");
+                            Environment.DIRECTORY_MOVIES + "/ASTRA/Flow");
                     values.put(MediaStore.Video.Media.IS_PENDING, 1);
                 }
                 target = host.getContentResolver().insert(
@@ -733,7 +722,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 values.put(MediaStore.Video.Media.DISPLAY_NAME, safeName);
                 values.put(MediaStore.Video.Media.MIME_TYPE, cleanMime);
                 if (Build.VERSION.SDK_INT >= 29) {
-                    values.put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/ASTRA/Google2");
+                    values.put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/ASTRA/Flow");
                     values.put(MediaStore.Video.Media.IS_PENDING, 1);
                 }
                 target = host.getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values);
