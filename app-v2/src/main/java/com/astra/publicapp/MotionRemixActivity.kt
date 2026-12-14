@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
 import android.view.Gravity
+import android.widget.FrameLayout
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
@@ -60,6 +61,9 @@ class MotionRemixActivity : Activity() {
         intro.addView(text("Твоя сцена — основа нового монтажа.", 14, white, true).padTop(5))
         chooseButton = button("＋   ВЫБРАТЬ ВИДЕО") { pickVideo() }
         intro.addView(chooseButton, match(dp(48), dp(13)))
+        val playerFrame = FrameLayout(this).apply {
+            setBackgroundColor(0xFF05070C.toInt())
+        }
         player = VideoView(this).apply {
             setBackgroundColor(0xFF05070C.toInt())
             setOnErrorListener { _, what, extra ->
@@ -69,7 +73,10 @@ class MotionRemixActivity : Activity() {
         }
         val mediaController = MediaController(this).apply { setAnchorView(player) }
         player.setMediaController(mediaController)
-        intro.addView(player, match(dp(210), dp(12)))
+        playerFrame.addView(player, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER
+        ))
+        intro.addView(playerFrame, match(dp(230), dp(12)))
         page.addView(intro, match(-2, dp(18)))
 
         addSection(page, "02  ·  CAMERA MOVE", "Задай характер движения камеры.")
@@ -187,9 +194,9 @@ class MotionRemixActivity : Activity() {
                     "pull" -> filters.add("zoompan=z='if(lte(zoom,1.0),1.08,max(1.0,zoom-0.0008))':d=1:s=${outWidth}x${outHeight}:fps=30")
                 }
                 when (color) {
-                    "cinema" -> filters.add("eq=contrast=1.10:saturation=0.88:brightness=-0.02")
-                    "warm" -> filters.add("colorbalance=rs=0.06:gs=0.015:bs=-0.04")
-                    "cool" -> filters.add("colorbalance=rs=-0.04:gs=0.01:bs=0.06")
+                    "cinema" -> filters.add("hue=s=0.88")
+                    "warm" -> filters.add("hue=h=8:s=1.05")
+                    "cool" -> filters.add("hue=h=-8:s=0.95")
                 }
                 if (speed != 1.0) filters.add("setpts=${String.format(Locale.US, "%.4f", 1.0 / speed)}*PTS")
                 val vf = if (filters.isEmpty()) "null" else filters.joinToString(",")
