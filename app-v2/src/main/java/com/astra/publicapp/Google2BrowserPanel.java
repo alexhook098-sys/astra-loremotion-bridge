@@ -443,8 +443,10 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         String quoted = org.json.JSONObject.quote(prompt);
         if (clickGenerate) {
             return "(function(){try{"
-                + "const b=Array.from(document.querySelectorAll('button,[role=button]')).find(x=>x.getAttribute('aria-label')==='Начать генерацию');"
-                + "if(!b)return 'GENERATE_BUTTON_NOT_FOUND';"
+                + "const buttons=Array.from(document.querySelectorAll('button,[role=button]'));"
+                + "const labels=['начать генерацию','generate','create','send','submit'];"
+                + "const b=buttons.find(x=>{const s=[x.getAttribute('aria-label'),x.getAttribute('title'),x.getAttribute('data-tooltip'),x.innerText].filter(Boolean).join(' ').toLowerCase();return labels.some(k=>s.includes(k))&&x.getClientRects().length>0;});"
+                + "if(!b)return 'GENERATE_BUTTON_NOT_FOUND:'+buttons.filter(x=>x.getClientRects().length>0).map(x=>(x.getAttribute('aria-label')||x.innerText||x.getAttribute('title')||'button').trim().slice(0,50)).slice(-12).join('|');"
                 + "if(b.disabled||b.getAttribute('aria-disabled')==='true')return 'GENERATE_BUTTON_DISABLED';"
                 + "const roots=[],seen=new Set();function collect(r){if(!r||seen.has(r))return;seen.add(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)collect(f.contentDocument);}catch(e){}});}catch(e){}}collect(document);window.__astraFlowBaselineTiles=roots.reduce((n,r)=>{try{return n+r.querySelectorAll('flow-grid-tile-container flow-video-tile,flow-video-tile').length;}catch(e){return n;}},0);"
                 + "b.click();return 'GENERATE_CLICKED';"
