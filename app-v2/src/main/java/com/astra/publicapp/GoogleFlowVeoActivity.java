@@ -29,6 +29,10 @@ import java.util.ArrayList;
  * Runs in :flowveo and owns an independent WebView data directory.
  */
 public final class GoogleFlowVeoActivity extends Activity {
+    public static final String EXTRA_OPEN_BROWSER = "astra_flow_veo_open_browser";
+    public static final String EXTRA_SECTION = "astra_flow_veo_section";
+    public static final String EXTRA_PROMPT = "astra_flow_veo_prompt";
+    public static final String EXTRA_AUTOMATE = "astra_flow_veo_automate";
     private static final int BG = Color.rgb(8, 10, 19);
     private static final int PANEL = Color.rgb(22, 25, 41);
     private static final int PANEL_ALT = Color.rgb(30, 34, 53);
@@ -67,7 +71,12 @@ public final class GoogleFlowVeoActivity extends Activity {
         getWindow().setNavigationBarColor(BG);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         prefs = getSharedPreferences("google_flow_veo_ui", MODE_PRIVATE);
-        savedPrompt = prefs.getString("prompt", "");
+        savedPrompt = getIntent().getStringExtra(EXTRA_PROMPT);
+        if (savedPrompt == null) savedPrompt = prefs.getString("prompt", "");
+        if (getIntent().getBooleanExtra(EXTRA_AUTOMATE, false)) section = "generation";
+        String requestedSection = getIntent().getStringExtra(EXTRA_SECTION);
+        if (requestedSection != null && (requestedSection.equals("prompt") || requestedSection.equals("generation") || requestedSection.equals("videos"))) section = requestedSection;
+        if (!savedPrompt.isEmpty()) prefs.edit().putString("prompt", savedPrompt).apply();
         loadSavedVideos();
 
         if (!profileReady) {
@@ -81,7 +90,8 @@ public final class GoogleFlowVeoActivity extends Activity {
         root.setBackgroundColor(BG);
         setContentView(root);
 
-        panel = new GoogleFlowVeoPanel(this, null, new GeneratorResultListener() {
+        String automationPrompt = getIntent().getBooleanExtra(EXTRA_AUTOMATE, false) ? savedPrompt : null;
+        panel = new GoogleFlowVeoPanel(this, automationPrompt, new GeneratorResultListener() {
             @Override public void onFlowProgress(String message) {
                 runOnUiThread(() -> setStatus(message));
             }
@@ -102,6 +112,9 @@ public final class GoogleFlowVeoActivity extends Activity {
 
         buildControls();
         renderControls();
+        if (getIntent().getBooleanExtra(EXTRA_OPEN_BROWSER, false)) {
+            root.post(this::showBrowser);
+        }
     }
 
     private void buildControls() {
