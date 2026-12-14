@@ -369,10 +369,7 @@ public final class GoogleFlowVeoActivity extends Activity {
     }
 
     @Override protected void onPause() {
-        if (panel != null) {
-            panel.persistVeoSession("activity-onPause");
-            panel.onHostPause();
-        }
+        if (panel != null) panel.onHostPause(); // Includes a synchronous VEO-only cookie flush.
         super.onPause();
     }
 
@@ -383,8 +380,7 @@ public final class GoogleFlowVeoActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (panel != null) {
-            panel.persistVeoSession("activity-onDestroy");
-            panel.dispose();
+            panel.dispose(); // Flushes once more before the dedicated WebView is destroyed.
             panel = null;
         }
         super.onDestroy();
