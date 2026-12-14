@@ -65,7 +65,7 @@ class RealSrPhotoActivity : Activity() {
         window.navigationBarColor = Color.rgb(9, 11, 19)
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(14), dp(18), dp(22))
+            setPadding(dp(16), dp(10), dp(16), dp(16))
             setBackgroundColor(Color.rgb(9, 11, 19))
         }
         page.addView(TextView(this).apply {
@@ -73,18 +73,20 @@ class RealSrPhotoActivity : Activity() {
             setTextColor(0xFF68CCFF.toInt()); setTypeface(typeface, android.graphics.Typeface.BOLD)
         })
         page.addView(TextView(this).apply {
-            text = "Photo Enhance"; textSize = 29f; setTextColor(Color.WHITE)
+            text = "Photo Enhance"; textSize = 26f; setTextColor(Color.WHITE)
             setTypeface(typeface, android.graphics.Typeface.BOLD); setPadding(0, dp(5), 0, 0)
         })
         page.addView(TextView(this).apply {
             text = "Локальное восстановление и увеличение деталей на устройстве."
             textSize = 13f; setTextColor(0xFF9BA3BB.toInt()); setPadding(0, dp(4), 0, dp(15))
         })
+        sourcePreview = previewView()
+        resultPreview = previewView()
         val sourceCard = panel()
         sourceCard.addView(section("01  ·  ORIGINAL"))
-        sourceCard.addView(sourcePreview, LinearLayout.LayoutParams(-1, dp(210)))
+        sourceCard.addView(sourcePreview, LinearLayout.LayoutParams(-1, dp(170)))
         sourceCard.addView(accentButton("＋   ВЫБРАТЬ ФОТОГРАФИЮ") { openImagePicker() },
-            LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
+            LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(12) })
         page.addView(sourceCard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
 
         val modeCard = panel()
@@ -107,7 +109,7 @@ class RealSrPhotoActivity : Activity() {
 
         val resultCard = panel()
         resultCard.addView(section("03  ·  RESULT"))
-        resultCard.addView(resultPreview, LinearLayout.LayoutParams(-1, dp(250)))
+        resultCard.addView(resultPreview, LinearLayout.LayoutParams(-1, dp(190)))
         saveButton = accentButton("↓   СОХРАНИТЬ В ГАЛЕРЕЮ") { saveResultToGallery() }
         resultCard.addView(saveButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
         status = TextView(this).apply {
@@ -124,7 +126,7 @@ class RealSrPhotoActivity : Activity() {
 
     private fun panel() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(15), dp(14), dp(15), dp(15))
+        setPadding(dp(13), dp(11), dp(13), dp(12))
         background = android.graphics.drawable.GradientDrawable().apply {
             setColor(0xFF171E2D.toInt()); cornerRadius = dp(19).toFloat()
             setStroke(dp(1), 0xFF29364A.toInt())
