@@ -33,9 +33,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class Google2BrowserPanel extends LinearLayout implements SiteAdapter {
-    public static final String GOOGLE2_PROJECT_URL = "https://flow.google.com/u/2/project/4daa2354-7afc-44e5-b51d-1652eb4aaaac?hl=ru";
-    public static final String EXTRA_AUTOMATE = "astra_flow_automate";
-    public static final String EXTRA_PROMPT = "astra_flow_prompt";
+    public static final String GOOGLE2_PROJECT_URL = "https://google2.google.com/u/2/project/4daa2354-7afc-44e5-b51d-1652eb4aaaac?hl=ru";
+    public static final String EXTRA_AUTOMATE = "astra_google2_automate";
+    public static final String EXTRA_PROMPT = "astra_google2_prompt";
     private final Activity host;
     private final GeneratorResultListener resultListener;
     private WebView webView;
@@ -43,8 +43,8 @@ public final class Google2BrowserPanel extends LinearLayout implements SiteAdapt
     private final Set<String> directDownloads = Collections.synchronizedSet(new HashSet<>());
     private final Set<String> successfulDownloads = Collections.synchronizedSet(new HashSet<>());
     private volatile long lastSuccessfulFlowDownloadAt = 0L;
-    private final ExecutorService flowDownloadExecutor = Executors.newSingleThreadExecutor();
-    private PowerManager.WakeLock flowWakeLock;
+    private final ExecutorService google2DownloadExecutor = Executors.newSingleThreadExecutor();
+    private PowerManager.WakeLock google2WakeLock;
     private TextView status;
     private boolean hideAfterPageLoad;
     private boolean reloadMoveToBackAfterLoad;
@@ -65,17 +65,16 @@ public final class Google2BrowserPanel extends LinearLayout implements SiteAdapt
     private int generationObserverPolls = 0;
     private int autoOpenAttempts = 0;
     private boolean autoOpenCompleted = false;
-    private boolean restoringPendingGeneration = false;
     private int baselineFlowTileCount = -1;
     // Preserve the project composer route while the newly generated card is opened for MP4 capture.
-    private String flowProjectUrlBeforeAutoOpen = "";
-    private String flowUserAgent = "";
+    private String google2ProjectUrlBeforeAutoOpen = "";
+    private String google2UserAgent = "";
     private final Runnable generationObserver = new Runnable() {
         @Override public void run() {
             if (webView == null || host.isFinishing() || host.isDestroyed()
                     || generationStartedAt == 0L) return;
             String script = "(function(){try{"
-                + "const t=(document.body&&document.body.innerText)||'';let videos=0,busy=0,tiles=0;const roots=[],seen=new Set();function collect(r){if(!r||seen.has(r))return;seen.add(r);roots.push(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)collect(f.contentDocument);}catch(e){}});}catch(e){}}collect(document);roots.forEach(r=>{try{videos+=Array.from(r.querySelectorAll('video')).filter(x=>x.getBoundingClientRect().width>0).length;busy+=r.querySelectorAll('[aria-busy=true],[role=progressbar]').length;tiles+=r.querySelectorAll('flow-grid-tile-container flow-video-tile,flow-video-tile').length;}catch(e){}});"
+                + "const t=(document.body&&document.body.innerText)||'';let videos=0,busy=0,tiles=0;const roots=[],seen=new Set();function collect(r){if(!r||seen.has(r))return;seen.add(r);roots.push(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)collect(f.contentDocument);}catch(e){}});}catch(e){}}collect(document);roots.forEach(r=>{try{videos+=Array.from(r.querySelectorAll('video')).filter(x=>x.getBoundingClientRect().width>0).length;busy+=r.querySelectorAll('[aria-busy=true],[role=progressbar]').length;tiles+=r.querySelectorAll('google2-grid-tile-container google2-video-tile,google2-video-tile').length;}catch(e){}});"
                 + "const baseline=Number.isFinite(window.__astraFlowBaselineTiles)?window.__astraFlowBaselineTiles:-1;return {tail:t.slice(-1400),videos:videos,busy:busy,tiles:tiles,baseline:baseline,roots:roots.length};"
                 + "}catch(e){return {error:String(e)};}})()";
             webView.evaluateJavascript(script, value -> {
@@ -91,10 +90,6 @@ public final class Google2BrowserPanel extends LinearLayout implements SiteAdapt
                     if (tail.contains("ошибка генерац") || tail.contains("generation failed")
                             || tail.contains("не удалось создать")) {
                         generationState = "failed";
-                    } else if (restoringPendingGeneration && tiles > 0 && busy == 0 && !autoOpenCompleted) {
-                        generationState = "completed_waiting_for_card";
-                        Log.i("ASTRA-GOOGLE2-RESTORE", "Restored pending task has a ready project tile; opening newest tile");
-                        main.post(Google2BrowserPanel.this::tryAutoOpenLatestFlowVideo);
                     } else if (baselineFlowTileCount >= 0
                             && tiles > baselineFlowTileCount && !autoOpenCompleted
                             && (busy == 0 || System.currentTimeMillis() - generationStartedAt > 12000L)) {
@@ -186,34 +181,33 @@ public final class Google2BrowserPanel extends LinearLayout implements SiteAdapt
         super(host);
         this.host = host;
         this.resultListener = resultListener;
-        // A panel restore/open is not a generation request. Only submitPrompt() may queue work.
-        this.pendingPrompt = null;
+        this.pendingPrompt = prompt == null ? null : prompt.trim();
         setOrientation(LinearLayout.VERTICAL);
         setBackgroundColor(android.graphics.Color.rgb(8, 11, 24));
 PowerManager powerManager = (PowerManager) host.getSystemService(android.content.Context.POWER_SERVICE);
         if (powerManager != null) {
-            flowWakeLock = powerManager.newWakeLock(
-                PowerManager.PARTIAL_WAKE_LOCK, "ASTRA:FlowGeneration"
+            google2WakeLock = powerManager.newWakeLock(
+                PowerManager.PARTIAL_WAKE_LOCK, "ASTRA:Google2Generation"
             );
-            flowWakeLock.setReferenceCounted(false);
-            flowWakeLock.acquire();
+            google2WakeLock.setReferenceCounted(false);
+            google2WakeLock.acquire();
             Log.i("ASTRA-GOOGLE2", "Partial WakeLock acquired");
         }
 
         LinearLayout root = new LinearLayout(host);
         root.setOrientation(LinearLayout.VERTICAL);
 
-        LinearLayout flowTop = new LinearLayout(host);
-        flowTop.setOrientation(LinearLayout.HORIZONTAL);
-        flowTop.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        flowTop.setPadding(18, 10, 18, 10);
-        flowTop.setBackgroundColor(android.graphics.Color.rgb(18, 22, 36));
-        TextView flowHeading = new TextView(host);
-        flowHeading.setText("GOOGLE 2");
-        flowHeading.setTextColor(android.graphics.Color.WHITE);
-        flowHeading.setTextSize(14);
-        flowHeading.setTypeface(null, android.graphics.Typeface.BOLD);
-        flowTop.addView(flowHeading, new LinearLayout.LayoutParams(0, -2, 1f));
+        LinearLayout google2Top = new LinearLayout(host);
+        google2Top.setOrientation(LinearLayout.HORIZONTAL);
+        google2Top.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        google2Top.setPadding(18, 10, 18, 10);
+        google2Top.setBackgroundColor(android.graphics.Color.rgb(18, 22, 36));
+        TextView google2Heading = new TextView(host);
+        google2Heading.setText("GOOGLE 2");
+        google2Heading.setTextColor(android.graphics.Color.WHITE);
+        google2Heading.setTextSize(14);
+        google2Heading.setTypeface(null, android.graphics.Typeface.BOLD);
+        google2Top.addView(google2Heading, new LinearLayout.LayoutParams(0, -2, 1f));
         TextView returnButton = new TextView(host);
         returnButton.setText("←  В ЧАТ");
         returnButton.setTextColor(android.graphics.Color.WHITE);
@@ -224,8 +218,8 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         returnButton.setClickable(true);
         returnButton.setFocusable(true);
         returnButton.setOnClickListener(v -> hideForChat());
-        flowTop.addView(returnButton);
-        root.addView(flowTop);
+        google2Top.addView(returnButton);
+        root.addView(google2Top);
         status = new TextView(host);
         status.setText("ASTRA Google 2: starting...");
         status.setPadding(24, 10, 24, 10);
@@ -246,14 +240,8 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         root.addView(webView, new LinearLayout.LayoutParams(-1, 0, 1f));
         addView(root, new LinearLayout.LayoutParams(-1, -1));
 
-        try {
-            SiteWebViewFactory.configureIsolated(webView, SiteProfile.google2(), "astra_google_2");
-        } catch (Throwable profileError) {
-            Log.e("ASTRA-GOOGLE2", "Isolated WebView profile unavailable; refusing to share Google 1 session", profileError);
-            status.setText("Google 2: отдельный профиль WebView недоступен. Первый Google Flow не затронут.");
-            throw new IllegalStateException("Google 2 requires an isolated WebView profile", profileError);
-        }
-        flowUserAgent = webView.getSettings().getUserAgentString();
+        SiteWebViewFactory.configureIsolated(webView, SiteProfile.google2(), "astra_google_2");
+        google2UserAgent = webView.getSettings().getUserAgentString();
 
         webView.setWebChromeClient(new WebChromeClient());
 
@@ -268,13 +256,13 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 DownloadManager manager = (DownloadManager) host.getSystemService(android.content.Context.DOWNLOAD_SERVICE);
                 if (manager == null) throw new IllegalStateException("DownloadManager unavailable");
                 DownloadManager.Request request = new DownloadManager.Request(Uri.parse(downloadUrl));
-                request.setTitle("ASTRA · Google Flow video");
-                request.setDescription("Сохранение результата Google Flow");
+                request.setTitle("ASTRA · Google 2 video");
+                request.setDescription("Сохранение результата Google 2");
                 request.setMimeType(mimeType == null ? "video/mp4" : mimeType);
                 request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
                 request.setDestinationInExternalPublicDir(Environment.DIRECTORY_MOVIES,
-                        "ASTRA/Google2/flow_" + System.currentTimeMillis() + ".mp4");
-                String downloadCookies = androidx.webkit.WebViewCompat.getProfile(webView).getCookieManager().getCookie(downloadUrl);
+                        "ASTRA/Google2/google2_" + System.currentTimeMillis() + ".mp4");
+                String downloadCookies = CookieManager.getInstance().getCookie(downloadUrl);
                 if (downloadCookies != null && !downloadCookies.isEmpty()) request.addRequestHeader("Cookie", downloadCookies);
                 if (userAgent != null && !userAgent.isEmpty()) request.addRequestHeader("User-Agent", userAgent);
                 manager.enqueue(request);
@@ -286,7 +274,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
             }
         });
         webView.setWebViewClient(new WebViewClient() {
-            // Native Chromium request observer. Keep the existing card-opening flow untouched.
+            // Native Chromium request observer. Keep the existing card-opening google2 untouched.
             // Only signed MP4 CDN requests are handed to the existing downloader.
             @Override
             public android.webkit.WebResourceResponse shouldInterceptRequest(
@@ -324,13 +312,6 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 );
                 main.removeCallbacks(diagPoll);
                 main.postDelayed(diagPoll, 2000L);
-                if (restoringPendingGeneration) {
-                    view.evaluateJavascript("window.__astraFlowRestorePending=true", null);
-                    main.postDelayed(Google2BrowserPanel.this::installVideoCapture, 900L);
-                    main.removeCallbacks(generationObserver);
-                    main.postDelayed(generationObserver, 1800L);
-                    Log.i("ASTRA-GOOGLE2-RESTORE", "Project page loaded for restored inflight task; observer restarted");
-                }
                 if (reloadMoveToBackAfterLoad
                         && url != null
                         && url.equals(view.getUrl())) {
@@ -368,7 +349,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
             main.postDelayed(() -> {
                 if (!host.isFinishing() && !host.isDestroyed()) {
                     setVisibility(View.VISIBLE);
-                    Log.i("ASTRA-GOOGLE2", "Perchance-style background task started; WebView retained");
+                    Log.i("ASTRA-GOOGLE2", "Google 2 background task started; WebView retained");
                 }
             }, 120L);
         }
@@ -390,7 +371,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
             + "}catch(e){return JSON.stringify({error:String(e),url:location.href});}})();";
         webView.evaluateJavascript(script, value -> {
             lastPageDiag = value == null ? "" : value;
-            Log.i("ASTRA-GOOGLE2-DIAG", "FLOW_PAGE_DIAGNOSTIC " + lastPageDiag);
+            Log.i("ASTRA-GOOGLE2-DIAG", "GOOGLE2_PAGE_DIAGNOSTIC " + lastPageDiag);
             status.setText("ASTRA Google 2: диагностика интерфейса записана");
         });
     }
@@ -450,34 +431,23 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
     private String buildFlowAutomationScript(String prompt, boolean clickGenerate) {
         String quoted = org.json.JSONObject.quote(prompt);
         if (clickGenerate) {
-            // Google 2 uses a separate Google account/profile. Its Flow UI can be English
-            // while Google 1 is Russian. Search the document AND open shadow roots.
             return "(function(){try{"
-                + "const roots=[],seen=new Set();"
-                + "function collect(r){if(!r||seen.has(r))return;seen.add(r);roots.push(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)collect(f.contentDocument);}catch(e){}});}catch(e){}}"
-                + "collect(document);"
-                + "const all=[];roots.forEach(r=>{try{all.push(...r.querySelectorAll('button,[role=button]'));}catch(e){}});"
-                + "const visible=b=>{const r=b.getBoundingClientRect(),s=getComputedStyle(b);return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden'&&Number(s.opacity||1)>0.01;};"
-                + "const label=b=>((b.getAttribute('aria-label')||'')+' '+(b.getAttribute('title')||'')+' '+(b.getAttribute('data-tooltip')||'')+' '+(b.innerText||'')).toLowerCase().trim();"
-                + "let b=all.find(x=>visible(x)&&!x.disabled&&x.getAttribute('aria-disabled')!=='true'&&/(generate|create|start generation|создать|генерац)/i.test(label(x)));"
-                + "if(!b){const e=Array.from(roots).flatMap(r=>{try{return Array.from(r.querySelectorAll('[role=textbox],.ProseMirror[contenteditable=true]'));}catch(x){return [];}}).find(visible);"
-                + "if(e){let p=e;for(let i=0;i<7&&p;i++,p=p.parentElement){const local=Array.from(p.querySelectorAll('button,[role=button]')).filter(x=>visible(x)&&!x.disabled&&x.getAttribute('aria-disabled')!=='true');if(local.length){b=local[local.length-1];break;}}}}"
-                + "if(!b)return 'GENERATE_BUTTON_NOT_FOUND:buttons='+all.length;"
-                + "if(b.disabled||b.getAttribute('aria-disabled')==='true')return 'GENERATE_BUTTON_DISABLED:'+label(b);"
-                + "window.__astraFlowBaselineTileNodes=[];roots.forEach(r=>{try{r.querySelectorAll('flow-grid-tile-container flow-video-tile,flow-video-tile').forEach(t=>{if(!window.__astraFlowBaselineTileNodes.includes(t))window.__astraFlowBaselineTileNodes.push(t);});}catch(e){}});window.__astraFlowBaselineTiles=window.__astraFlowBaselineTileNodes.length;"
-                + "b.click();return 'GENERATE_CLICKED:'+label(b);"
-                + "}catch(e){return 'ERROR:'+String(e&&e.message||e);}})()";
+                + "const b=Array.from(document.querySelectorAll('button,[role=button]')).find(x=>x.getAttribute('aria-label')==='Начать генерацию');"
+                + "if(!b)return 'GENERATE_BUTTON_NOT_FOUND';"
+                + "if(b.disabled||b.getAttribute('aria-disabled')==='true')return 'GENERATE_BUTTON_DISABLED';"
+                + "const roots=[],seen=new Set();function collect(r){if(!r||seen.has(r))return;seen.add(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)collect(f.contentDocument);}catch(e){}});}catch(e){}}collect(document);window.__astraFlowBaselineTiles=roots.reduce((n,r)=>{try{return n+r.querySelectorAll('google2-grid-tile-container google2-video-tile,google2-video-tile').length;}catch(e){return n;}},0);"
+                + "b.click();return 'GENERATE_CLICKED';"
+                + "}catch(e){return 'ERROR:'+e.message;}})()";
         }
         return "(function(p){try{"
-            + "const roots=[],seen=new Set();function collect(r){if(!r||seen.has(r))return;seen.add(r);roots.push(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});}catch(e){}}collect(document);"
-            + "const e=roots.flatMap(r=>{try{return Array.from(r.querySelectorAll('[role=textbox],.ProseMirror[contenteditable=true]'));}catch(x){return [];}}).find(x=>x.getAttribute('aria-label')==='What do you want to create?'||x.getAttribute('aria-label')==='Что вы хотите создать?'||x.matches('.ProseMirror[contenteditable=true]'));"
+            + "const e=Array.from(document.querySelectorAll('[role=textbox]')).find(x=>x.getAttribute('aria-label')==='Что вы хотите создать?')||document.querySelector('.ProseMirror[contenteditable=true]');"
             + "if(!e)return 'PROMPT_FIELD_NOT_FOUND';"
             + "e.focus();const setter=Object.getOwnPropertyDescriptor(HTMLElement.prototype,'innerText')?.set;"
             + "if(setter)setter.call(e,p);else e.innerText=p;"
             + "e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:p}));"
             + "e.dispatchEvent(new Event('change',{bubbles:true}));"
             + "return 'FIELD_SET';"
-            + "}catch(e){return 'ERROR:'+String(e&&e.message||e);}})(" + quoted + ")";
+            + "}catch(e){return 'ERROR:'+e.message;}})(" + quoted + ")";
     }
 
     private void publishFlowDownloadProgress(String message) {
@@ -496,7 +466,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         try {
             Uri parsed = Uri.parse(requestUrl);
             if (!"https".equalsIgnoreCase(parsed.getScheme())
-                    || !"flow-content.google".equalsIgnoreCase(parsed.getHost())
+                    || !"google2-content.google".equalsIgnoreCase(parsed.getHost())
                     || parsed.getPath() == null
                     || !parsed.getPath().startsWith("/video/")) return;
             Log.i("ASTRA-GOOGLE2-NATIVE-NET", "MP4 request observed source=" + source
@@ -523,7 +493,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
             try {
                 Uri parsed = Uri.parse(videoUrl);
                 if (!"https".equalsIgnoreCase(parsed.getScheme())
-                        || !"flow-content.google".equalsIgnoreCase(parsed.getHost())
+                        || !"google2-content.google".equalsIgnoreCase(parsed.getHost())
                         || parsed.getPath() == null
                         || !parsed.getPath().startsWith("/video/")) return;
                 String safeSource = source == null ? "unknown" : source.replaceAll("[^A-Za-z0-9_:/.-]", "_");
@@ -549,14 +519,14 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
             try {
                 Uri parsed = Uri.parse(videoUrl);
                 if (!"https".equalsIgnoreCase(parsed.getScheme())
-                        || !"flow-content.google".equalsIgnoreCase(parsed.getHost())
+                        || !"google2-content.google".equalsIgnoreCase(parsed.getHost())
                         || parsed.getPath() == null || !parsed.getPath().startsWith("/video/")) {
                     publishFlowDownloadProgress("Ошибка: Flow не выдал прямую ссылку на MP4");
                     return false;
                 }
                 if (successfulDownloads.contains(mediaId) || !directDownloads.add(mediaId)) return true;
                 publishFlowDownloadProgress("Прямая ссылка получена. Подключаюсь к видеохранилищу…");
-                flowDownloadExecutor.execute(() -> downloadSignedFlowVideo(videoUrl, mediaId, title));
+                google2DownloadExecutor.execute(() -> downloadSignedFlowVideo(videoUrl, mediaId, title));
                 return true;
             } catch (Exception e) {
                 Log.e("ASTRA-GOOGLE2-DOWNLOAD", "Could not queue resolved video", e);
@@ -581,7 +551,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
             try {
                 parsed = Uri.parse(videoUrl);
                 if (!"https".equalsIgnoreCase(parsed.getScheme())
-                        || !"flow-content.google".equalsIgnoreCase(parsed.getHost())
+                        || !"google2-content.google".equalsIgnoreCase(parsed.getHost())
                         || parsed.getPath() == null
                         || !parsed.getPath().startsWith("/video/")) {
                     Log.w("ASTRA-GOOGLE2-DOWNLOAD", "Rejected non-Flow video URL");
@@ -591,8 +561,8 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 return false;
             }
             if (successfulDownloads.contains(videoUrl) || !directDownloads.add(videoUrl)) return true;
-            flowDownloadExecutor.execute(() -> downloadSignedFlowVideo(videoUrl, videoUrl,
-                    "flow_" + System.currentTimeMillis() + ".mp4"));
+            google2DownloadExecutor.execute(() -> downloadSignedFlowVideo(videoUrl, videoUrl,
+                    "google2_" + System.currentTimeMillis() + ".mp4"));
             return true;
         }
 
@@ -621,9 +591,9 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 connection.setReadTimeout(30000);
                 connection.setInstanceFollowRedirects(true);
                 connection.setRequestProperty("Accept", "video/mp4,video/*,application/octet-stream,*/*");
-                if (flowUserAgent != null && !flowUserAgent.isEmpty())
-                    connection.setRequestProperty("User-Agent", flowUserAgent);
-                connection.setRequestProperty("Referer", "https://flow.google.com/");
+                if (google2UserAgent != null && !google2UserAgent.isEmpty())
+                    connection.setRequestProperty("User-Agent", google2UserAgent);
+                connection.setRequestProperty("Referer", "https://google2.google.com/");
                 int code = connection.getResponseCode();
                 if (code == 401 || code == 403) {
                     long sinceSuccess = System.currentTimeMillis() - lastSuccessfulFlowDownloadAt;
@@ -651,7 +621,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 ContentValues values = new ContentValues();
                 String safeTitle = title == null ? "" : title.trim().replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_");
                 if (safeTitle.length() > 64) safeTitle = safeTitle.substring(0, 64).trim();
-                if (safeTitle.isEmpty()) safeTitle = "flow_" + System.currentTimeMillis();
+                if (safeTitle.isEmpty()) safeTitle = "google2_" + System.currentTimeMillis();
                 if (!safeTitle.toLowerCase(java.util.Locale.ROOT).endsWith(".mp4")) safeTitle += ".mp4";
                 values.put(MediaStore.Video.Media.DISPLAY_NAME, safeTitle);
                 values.put(MediaStore.Video.Media.MIME_TYPE, "video/mp4");
@@ -742,7 +712,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 String cleanMime = (mime == null || !mime.startsWith("video/")) ? "video/mp4" : mime.split(";")[0];
                 ContentValues values = new ContentValues();
                 String safeName = (fileName == null || !fileName.matches("[A-Za-z0-9_.-]+"))
-                        ? "flow_" + System.currentTimeMillis() + ".mp4" : fileName;
+                        ? "google2_" + System.currentTimeMillis() + ".mp4" : fileName;
                 values.put(MediaStore.Video.Media.DISPLAY_NAME, safeName);
                 values.put(MediaStore.Video.Media.MIME_TYPE, cleanMime);
                 if (Build.VERSION.SDK_INT >= 29) {
@@ -829,7 +799,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
             + "if(window.__astraFlowNetDiagInstalled)return 'already-installed';"
             + "window.__astraFlowNetDiagInstalled=true;"
             + "const report=(src,value)=>{try{if(value==null)return;const text=typeof value==='string'?value:JSON.stringify(value);"
-            + "const re=/https:\\/\\/flow-content\\.google\\/video\\/[^\\\"'\\\\\\s<>]+/g;"
+            + "const re=/https:\\/\\/google2-content\\.google\\/video\\/[^\\\"'\\\\\\s<>]+/g;"
             + "let m;while((m=re.exec(text))!==null){try{window.ASTRAFlowVideo.reportNetworkCandidate(m[0],src);}catch(e){}}"
             + "}catch(e){}};"
             + "const originalFetch=window.fetch;"
@@ -871,7 +841,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
             + "function parseBatch(t,rpc){if(t.startsWith(\")]}'\")){const n=t.indexOf('\\n');t=n<0?'':t.slice(n+1);}const out=[];let i=0;while(i<t.length){const p=t.indexOf('[',i);if(p<0)break;const e=scanEnd(t,p);if(e<0)break;try{walkFrames(JSON.parse(t.slice(p,e)),rpc,out);}catch(x){}i=e;}if(!out.length)throw new Error('Flow не вернул ответ RPC '+rpc);return out[0];}"
             + "function collectUrls(n,out,depth){out=out||[];depth=depth||0;if(depth>40||n==null)return out;if(typeof n==='string'){if(n.startsWith('https://')||n.startsWith('http://'))out.push(n);}else if(Array.isArray(n)){n.forEach(x=>collectUrls(x,out,depth+1));}else if(typeof n==='object'){Object.keys(n).forEach(k=>collectUrls(n[k],out,depth+1));}return out;}"
             + "function pairTime(x){if(!Array.isArray(x)||x.length<1||typeof x[0]!=='number')return 0;const sec=x[0];if(sec>1000000000&&sec<4000000000)return sec*1000+(typeof x[1]==='number'?x[1]/1000000:0);return 0;}"
-            + "async function flowRpc(rpc,inner){const w=window.WIZ_global_data||{};let at=w.SNlM0e,sid=String(w.FdrFJe||''),bl=w.cfb2h||'';if(!at)throw new Error('Нет токена сессии Flow. Перезагрузи страницу проекта.');"
+            + "async function google2Rpc(rpc,inner){const w=window.WIZ_global_data||{};let at=w.SNlM0e,sid=String(w.FdrFJe||''),bl=w.cfb2h||'';if(!at)throw new Error('Нет токена сессии Flow. Перезагрузи страницу проекта.');"
             + "const seen=performance.getEntriesByType('resource').map(e=>e.name).filter(n=>n.includes('/data/batchexecute'));const pref=(location.pathname.match(/^\\/u\\/\\d+/)||[])[0]||'';const paths=[];"
             + "if(seen.length){try{paths.push(new URL(seen[seen.length-1]).pathname);}catch(e){}}"
             + "paths.push(pref+'/_/AiSandboxAngularFrontend/data/batchexecute',pref+'/_/FlowUi/data/batchexecute');if(pref)paths.push('/_/AiSandboxAngularFrontend/data/batchexecute');"
@@ -881,66 +851,45 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
             + "const body=await response.text();if(response.status===404){last='RPC Flow: HTTP 404';continue;}if(body.trimStart().startsWith('<'))throw new Error('Flow вернул страницу входа. Проверь авторизацию Google.');if(!response.ok)throw new Error('RPC '+rpc+': HTTP '+response.status);return parseBatch(body,rpc);"
             + "}catch(e){last=String(e.message||e);}}throw new Error(last);}"
             + "async function requestProjectVideo(){if(window.__astraFlowRpcBusy)return;const match=location.pathname.match(/\\/project\\/([0-9a-f-]{36})/i);if(!match){window.ASTRAFlowVideo.reportDownloadProgress('Не найден ID открытого проекта Flow');return;}window.__astraFlowRpcBusy=true;"
-            + "try{window.ASTRAFlowVideo.reportDownloadProgress('Читаю список материалов проекта…');const projectId=match[1];const listing=await flowRpc('Zzl0ze',['projects/'+projectId,null,null,null,[1]]);"
+            + "try{window.ASTRAFlowVideo.reportDownloadProgress('Читаю список материалов проекта…');const projectId=match[1];const listing=await google2Rpc('Zzl0ze',['projects/'+projectId,null,null,null,[1]]);"
             + "const entries=new Map(),records=new Map(),trashed=new Set();let order=0;function walk(n,depth){if(!Array.isArray(n)||depth>40)return;order++;"
             + "if(n.length>=4&&isUuid(n[0])&&Array.isArray(n[3])&&n[3].length>=5&&isUuid(n[3][4])){const d=n[3];if(d[2]===true)trashed.add(d[4]);else entries.set(d[4],{title:typeof d[0]==='string'?d[0]:'',time:pairTime(d[6])||pairTime(d[1]),order});}"
-            + "if(n.length>=6&&n.length<=10&&isUuid(n[0])&&isUuid(n[1])&&isUuid(n[2])&&Array.isArray(n[5])){const urls=collectUrls(n);const video=(n.length>=8&&n[7]!=null)||urls.some(u=>u.includes('flow-content.google/video/'));if(video&&!records.has(n[0]))records.set(n[0],{id:n[0],order,urls});}"
-            + "n.forEach(x=>walk(x,depth+1));}walk(listing,0);const candidates=[];for(const [id,record] of records){const entry=entries.get(id)||{};candidates.push({id,title:entry.title||'flow_'+id.slice(0,8),time:entry.time||0,order:entry.order||record.order});}"
+            + "if(n.length>=6&&n.length<=10&&isUuid(n[0])&&isUuid(n[1])&&isUuid(n[2])&&Array.isArray(n[5])){const urls=collectUrls(n);const video=(n.length>=8&&n[7]!=null)||urls.some(u=>u.includes('google2-content.google/video/'));if(video&&!records.has(n[0]))records.set(n[0],{id:n[0],order,urls});}"
+            + "n.forEach(x=>walk(x,depth+1));}walk(listing,0);const candidates=[];for(const [id,record] of records){const entry=entries.get(id)||{};candidates.push({id,title:entry.title||'google2_'+id.slice(0,8),time:entry.time||0,order:entry.order||record.order});}"
             + "for(let i=candidates.length-1;i>=0;i--)if(trashed.has(candidates[i].id))candidates.splice(i,1);"
             + "if(!candidates.length)throw new Error('В проекте не найдено готовое видео (найдено записей: '+records.size+'). Открой готовый результат и повтори.');"
             + "candidates.sort((a,b)=>(b.time-a.time)||(a.order-b.order));const item=candidates[0];window.ASTRAFlowVideo.reportDownloadProgress('Найдено видео. Получаю оригинальный MP4…');"
-            + "const resolved=await flowRpc('as29s',[item.id]);const links=collectUrls(resolved).filter(u=>u.startsWith('https://flow-content.google/video/'));if(!links.length)throw new Error('Flow не выдал прямую ссылку на MP4 (as29s).');"
+            + "const resolved=await google2Rpc('as29s',[item.id]);const links=collectUrls(resolved).filter(u=>u.startsWith('https://google2-content.google/video/'));if(!links.length)throw new Error('Flow не выдал прямую ссылку на MP4 (as29s).');"
             + "if(!window.ASTRAFlowVideo.downloadResolvedVideo(item.id,links[0],item.title)){throw new Error('ASTRA отклонила прямую ссылку на видео.');}"
-            + "}catch(e){const reason=String(e&&e.message||e).slice(0,200);window.ASTRAFlowVideo.reportDownloadProgress('Ошибка: '+reason);console.error('ASTRA_FLOW_RPC_DOWNLOAD:'+reason);const failedPreview=window.__astraFlowRpcLastPreview;setTimeout(()=>{if(window.__astraFlowRpcLastPreview===failedPreview)window.__astraFlowRpcLastPreview=null;},10000);}"
+            + "}catch(e){const reason=String(e&&e.message||e).slice(0,200);window.ASTRAFlowVideo.reportDownloadProgress('Ошибка: '+reason);console.error('ASTRA_GOOGLE2_RPC_DOWNLOAD:'+reason);const failedPreview=window.__astraFlowRpcLastPreview;setTimeout(()=>{if(window.__astraFlowRpcLastPreview===failedPreview)window.__astraFlowRpcLastPreview=null;},10000);}"
             + "finally{window.__astraFlowRpcBusy=false;}}"
             + "async function capture(v){let u='';try{u=v.currentSrc||v.src||'';if(!u){const s=v.querySelector('source[src]');u=s?s.src:'';}"
             + "if(!u||window.__astraFlowCaptureDone.has(u)||window.__astraFlowCaptureBusy.has(u))return;"
-            + "if(!u.startsWith('blob:')&&!u.startsWith('https://flow-content.google/video/')&&!u.startsWith('https://flow.google.com/asb/')&&!u.startsWith('https://labs.google/asb/'))return;"
+            + "if(!u.startsWith('blob:')&&!u.startsWith('https://google2-content.google/video/')&&!u.startsWith('https://google2.google.com/asb/')&&!u.startsWith('https://labs.google/asb/'))return;"
             + "window.__astraFlowCaptureBusy.add(u);"
-            + "if(u.startsWith('https://flow.google.com/asb/')||u.startsWith('https://labs.google/asb/')){window.__astraFlowCaptureBusy.delete(u);if(window.__astraFlowRpcLastPreview!==u){window.__astraFlowRpcLastPreview=u;requestProjectVideo();}return;}"
-            + "if(u.startsWith('https://flow-content.google/video/')){if(!window.ASTRAFlowVideo.downloadVideo(u)){window.__astraFlowCaptureBusy.delete(u);console.warn('ASTRA_FLOW_DOWNLOAD_QUEUE_REJECTED');}return;}"
+            + "if(u.startsWith('https://google2.google.com/asb/')||u.startsWith('https://labs.google/asb/')){window.__astraFlowCaptureBusy.delete(u);if(window.__astraFlowRpcLastPreview!==u){window.__astraFlowRpcLastPreview=u;requestProjectVideo();}return;}"
+            + "if(u.startsWith('https://google2-content.google/video/')){if(!window.ASTRAFlowVideo.downloadVideo(u)){window.__astraFlowCaptureBusy.delete(u);console.warn('ASTRA_GOOGLE2_DOWNLOAD_QUEUE_REJECTED');}return;}"
             + "const r=await fetch(u,{credentials:'include'});if(!r.ok)throw new Error('media_http_'+r.status);"
             + "const b=await r.blob();if(!b.size)throw new Error('empty_media_blob');if(!/^video\\//i.test(b.type||'')&&!u.startsWith('blob:'))throw new Error('unexpected_media_type_'+(b.type||'unknown'));"
-            + "if(!window.ASTRAFlowVideo.beginVideo(b.type||'video/mp4','flow_'+Date.now()+'.mp4'))throw new Error('native_begin_failed');"
+            + "if(!window.ASTRAFlowVideo.beginVideo(b.type||'video/mp4','google2_'+Date.now()+'.mp4'))throw new Error('native_begin_failed');"
             + "const size=48*1024;for(let i=0;i<b.size;i+=size){const a=new Uint8Array(await b.slice(i,Math.min(i+size,b.size)).arrayBuffer());"
             + "let bin='';for(let j=0;j<a.length;j++)bin+=String.fromCharCode(a[j]);"
             + "if(!window.ASTRAFlowVideo.appendChunk(btoa(bin)))throw new Error('native_chunk_failed_'+i);}"
             + "if(!window.ASTRAFlowVideo.finishVideo())throw new Error('native_finish_failed');"
             + "window.__astraFlowCaptureDone.add(u);window.__astraFlowCaptureBusy.delete(u);"
             + "}catch(e){window.__astraFlowCaptureBusy.delete(u);try{window.ASTRAFlowVideo.failVideo(String(e));}catch(x){}"
-            + "console.error('ASTRA_FLOW_VIDEO_CAPTURE:'+e);}}"
+            + "console.error('ASTRA_GOOGLE2_VIDEO_CAPTURE:'+e);}}"
             + "function scanRoot(root){if(!root)return;try{root.querySelectorAll('video').forEach(v=>{if(v.readyState>=1)capture(v);});"
             + "if(!observed.has(root)){observed.add(root);new MutationObserver(()=>window.__astraFlowVideoScan()).observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:['src']});}"
             + "root.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)scanRoot(n.shadowRoot);});"
             + "root.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)scanRoot(f.contentDocument);}catch(e){}});"
-            + "}catch(e){console.warn('ASTRA_FLOW_SCAN_ROOT:'+e);}}"
-            + "window.__astraFlowVideoScan=function(){scanRoot(document);try{performance.getEntriesByType('resource').forEach(e=>{const u=e.name||'';if(u.startsWith('https://flow-content.google/video/')&&!window.__astraFlowCaptureDone.has(u)&&!window.__astraFlowCaptureBusy.has(u)){window.__astraFlowCaptureBusy.add(u);window.ASTRAFlowVideo.reportNetworkCandidate(u,'performance-resource');}});}catch(e){}};"
+            + "}catch(e){console.warn('ASTRA_GOOGLE2_SCAN_ROOT:'+e);}}"
+            + "window.__astraFlowVideoScan=function(){scanRoot(document);try{performance.getEntriesByType('resource').forEach(e=>{const u=e.name||'';if(u.startsWith('https://google2-content.google/video/')&&!window.__astraFlowCaptureDone.has(u)&&!window.__astraFlowCaptureBusy.has(u)){window.__astraFlowCaptureBusy.add(u);window.ASTRAFlowVideo.reportNetworkCandidate(u,'performance-resource');}});}catch(e){}};"
             + "window.__astraFlowVideoDownloadResult=function(u,ok){if(!u)return;if(window.__astraFlowCaptureBusy)window.__astraFlowCaptureBusy.delete(u);"
-            + "if(ok)window.__astraFlowCaptureDone.add(u);else console.warn('ASTRA_FLOW_DIRECT_DOWNLOAD_FAILED; retrying');};"
+            + "if(ok)window.__astraFlowCaptureDone.add(u);else console.warn('ASTRA_GOOGLE2_DIRECT_DOWNLOAD_FAILED; retrying');};"
             + "window.__astraFlowVideoScan();setInterval(window.__astraFlowVideoScan,2500);"
             + "return 'video-capture-installed-shadow-aware-retryable';})()";
         webView.evaluateJavascript(js, value -> Log.i("ASTRA-GOOGLE2-CAPTURE", "Capture bridge setup=" + value));
-    }
-
-    /**
-     * Rebuild the result observer after MainActivity is recreated while a
-     * Google 2 task is still marked inflight. This never submits the prompt
-     * again: it only watches the existing project and opens its newest result.
-     */
-    public void resumePendingGeneration() {
-        if (host.isFinishing() || host.isDestroyed()) return;
-        restoringPendingGeneration = true;
-        generationStartedAt = System.currentTimeMillis();
-        autoOpenAttempts = 0;
-        autoOpenCompleted = false;
-        generationState = "restoring_pending";
-        main.removeCallbacks(generationObserver);
-        if (webView != null && pageLoaded) {
-            webView.evaluateJavascript("window.__astraFlowRestorePending=true", null);
-            webView.evaluateJavascript(videoCaptureScanScript(), null);
-            main.postDelayed(generationObserver, 700L);
-        }
-        Log.i("ASTRA-GOOGLE2-RESTORE", "Restoring observer for existing inflight task; prompt will NOT be resubmitted");
     }
 
     public void submitPrompt(String prompt) {
@@ -1028,7 +977,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
             }
         }
         return done[0] ? result[0]
-                : "{\"ok\":false,\"error\":\"flow_status_timeout\"}";
+                : "{\"ok\":false,\"error\":\"google2_status_timeout\"}";
     }
 
     private String statusJsonOnMain() {
@@ -1069,7 +1018,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
     private void tryAutoOpenLatestFlowVideo() {
         String currentProjectUrl = webView == null ? null : webView.getUrl();
         if (currentProjectUrl != null && currentProjectUrl.contains("/project/")) {
-            flowProjectUrlBeforeAutoOpen = currentProjectUrl;
+            google2ProjectUrlBeforeAutoOpen = currentProjectUrl;
         }
         if (webView == null || host.isFinishing() || host.isDestroyed() || autoOpenCompleted) return;
         if (++autoOpenAttempts > 20) {
@@ -1079,16 +1028,21 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         String js = "(function(){try{if(!location.href.includes('/project/'))return 'NOT_PROJECT';"
             + "if(window.__astraFlowCardOpenPending)return 'CLICK_PENDING';const roots=[],seen=new Set();"
             + "function collect(r){if(!r||seen.has(r))return;seen.add(r);roots.push(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)collect(f.contentDocument);}catch(e){}});}catch(e){}}collect(document);"
-            + "const cards=[];roots.forEach(r=>{try{r.querySelectorAll('flow-grid-tile-container flow-video-tile,flow-video-tile').forEach(t=>{const b=t.getBoundingClientRect(),s=getComputedStyle(t);if(b.width>0&&b.height>0&&s.display!=='none'&&s.visibility!=='hidden')cards.push(t);});}catch(e){}});"
-            + "const baseline=window.__astraFlowBaselineTileNodes||[];const fresh=cards.filter(t=>!baseline.includes(t));const candidates=fresh.length?fresh:(window.__astraFlowRestorePending&&cards.length?[cards[cards.length-1]]:[]);if(!candidates.length)return 'NO_NEW_CARD:total='+cards.length+':baseline='+baseline.length;"
-            + "const t=candidates[candidates.length-1],container=t.closest('flow-grid-tile-container')||t,target=container.closest('button,[role=button]')||container;window.__astraFlowCardOpenPending=true;setTimeout(()=>{window.__astraFlowCardOpenPending=false;},5000);"
-            + "try{target.click();}catch(e){}if(!target.matches('button,[role=button]')){try{container.click();}catch(e){}try{t.click();}catch(e){}}return 'CLICK_SENT:new='+fresh.length+':total='+cards.length;"
+            + "const cards=[];roots.forEach(r=>{try{r.querySelectorAll('google2-grid-tile-container google2-video-tile,google2-video-tile').forEach(t=>{const b=t.getBoundingClientRect(),s=getComputedStyle(t);if(b.width>0&&b.height>0&&s.display!=='none'&&s.visibility!=='hidden')cards.push(t);});}catch(e){}});"
+            + "if(!cards.length)return 'NO_CARD';const t=cards[0],target=t.closest('button,[role=button]')||t;window.__astraFlowCardOpenPending=true;setTimeout(()=>{window.__astraFlowCardOpenPending=false;},4000);"
+            + "try{target.click();}catch(e){}if(!target.matches('button,[role=button]')){try{t.click();}catch(e){}}return 'OPENED:'+cards.length;"
             + "}catch(e){window.__astraFlowCardOpenPending=false;return 'ERROR:'+String(e);}})()";
         webView.evaluateJavascript(js, value -> {
             String result = value == null ? "" : value;
             Log.i("ASTRA-GOOGLE2-AUTOOPEN", "attempt=" + autoOpenAttempts + " result=" + result);
-            if (result.contains("CLICK_SENT")) {
-                main.postDelayed(Google2BrowserPanel.this::verifyGoogle2CardOpened, 1400L);
+            if (result.contains("OPENED") || result.contains("ALREADY_OPEN")) {
+                autoOpenCompleted = true;
+                main.postDelayed(() -> {
+                    if (webView != null && !host.isFinishing() && !host.isDestroyed()) {
+                        webView.evaluateJavascript(videoCaptureScanScript(), null);
+                        main.postDelayed(Google2BrowserPanel.this::installVideoCapture, 900L);
+                    }
+                }, 1200L);
             } else if (result.contains("NOT_PROJECT")) {
                 Log.w("ASTRA-GOOGLE2-AUTOOPEN", "Current page is not the Flow project grid");
             } else if (autoOpenAttempts < 20) {
@@ -1098,34 +1052,6 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
     }
 
 
-    private void verifyGoogle2CardOpened() {
-        if (webView == null || host.isFinishing() || host.isDestroyed() || autoOpenCompleted) return;
-        String js = "(function(){try{const u=location.href;const v=Array.from(document.querySelectorAll('video')).some(x=>{const r=x.getBoundingClientRect();return r.width>0&&r.height>0;});const d=Array.from(document.querySelectorAll('[role=dialog],mat-dialog-container')).some(x=>{const r=x.getBoundingClientRect();return r.width>0&&r.height>0;});return 'VERIFY:url='+u+':video='+v+':dialog='+d;}catch(e){return 'VERIFY_ERROR:'+String(e);}})()";
-        webView.evaluateJavascript(js, value -> {
-            String result = value == null ? "" : value;
-            Log.i("ASTRA-GOOGLE2-AUTOOPEN", "open verification=" + result);
-            boolean opened = result.contains(":video=true") || result.contains(":dialog=true")
-                    || (!result.contains("VERIFY:url=" + flowProjectUrlBeforeAutoOpen));
-            if (opened) {
-                autoOpenCompleted = true;
-                restoringPendingGeneration = false;
-                webView.evaluateJavascript("window.__astraFlowRestorePending=false", null);
-                generationState = "video_card_opened";
-                main.postDelayed(() -> {
-                    if (webView != null && !host.isFinishing() && !host.isDestroyed()) {
-                        webView.evaluateJavascript(videoCaptureScanScript(), null);
-                        main.postDelayed(Google2BrowserPanel.this::installVideoCapture, 900L);
-                    }
-                }, 500L);
-            } else if (autoOpenAttempts < 20) {
-                main.postDelayed(Google2BrowserPanel.this::tryAutoOpenLatestFlowVideo, 1200L);
-            } else {
-                generationState = "card_open_failed";
-                Log.w("ASTRA-GOOGLE2-AUTOOPEN", "Card click did not open viewer after retries");
-            }
-        });
-    }
-
     /**
      * The result-card click can leave Flow on its video viewer. Restore the
      * same project composer after the MP4 has been safely published so the
@@ -1134,7 +1060,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
      */
     private void restoreFlowProjectComposer() {
         if (webView == null || host.isFinishing() || host.isDestroyed()) return;
-        final String projectUrl = flowProjectUrlBeforeAutoOpen;
+        final String projectUrl = google2ProjectUrlBeforeAutoOpen;
         String inspect = "(function(){try{"
             + "const e=Array.from(document.querySelectorAll('[role=textbox]')).find(x=>x.getAttribute('aria-label')==='Что вы хотите создать?')||document.querySelector('.ProseMirror[contenteditable=true]');"
             + "return e?'COMPOSER_READY':'COMPOSER_MISSING';"
@@ -1201,56 +1127,20 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
 
     public void onHostPause() {
         lastLifecycleEvent = "onPause";
-        if (webView != null) {
-            try { androidx.webkit.WebViewCompat.getProfile(webView).getCookieManager().flush(); }
-            catch (Throwable e) { Log.w("ASTRA-GOOGLE2", "Could not flush isolated session cookies", e); }
-            // Keep the hidden WebView alive while a generation is running or its
-            // result tile is waiting to be opened/downloaded. Pausing Chromium here
-            // throttles evaluateJavascript callbacks until the user opens Google 2.
-            boolean generationNeedsWebView = generationStartedAt > 0L
-                    && !autoOpenCompleted
-                    && !"failed".equals(generationState)
-                    && !"card_open_failed".equals(generationState);
-            if (generationNeedsWebView) {
-                webView.onResume();
-                webView.resumeTimers();
-                Log.i("ASTRA-GOOGLE2-LIFECYCLE",
-                        "Keeping hidden WebView active; generationState=" + generationState);
-            } else {
-                webView.onPause();
-            }
-        }
+        if (webView != null) webView.onPause();
     }
     public void onHostResume() {
         lastLifecycleEvent = "onResume";
-        if (webView != null) {
-            webView.onResume();
-            webView.resumeTimers();
-            if (generationStartedAt > 0L && !autoOpenCompleted
-                    && !"failed".equals(generationState)) {
-                Log.i("ASTRA-GOOGLE2-LIFECYCLE",
-                        "Resuming generation observer after host resume; state=" + generationState);
-                webView.evaluateJavascript(videoCaptureScanScript(), null);
-                main.removeCallbacks(generationObserver);
-                main.postDelayed(generationObserver, 500L);
-                if ("completed_waiting_for_card".equals(generationState)) {
-                    main.postDelayed(Google2BrowserPanel.this::tryAutoOpenLatestFlowVideo, 700L);
-                }
-            }
-        }
+        if (webView != null) { webView.onResume(); webView.resumeTimers(); }
     }
     public void dispose() {
         lastLifecycleEvent = "onDestroy";
         main.removeCallbacks(diagPoll);
         main.removeCallbacks(generationObserver);
-        if (flowWakeLock != null && flowWakeLock.isHeld()) flowWakeLock.release();
-        flowWakeLock = null;
-        if (webView != null) {
-            try { androidx.webkit.WebViewCompat.getProfile(webView).getCookieManager().flush(); }
-            catch (Throwable e) { Log.w("ASTRA-GOOGLE2", "Could not flush isolated session cookies on dispose", e); }
-            webView.stopLoading(); webView.destroy(); webView = null;
-        }
-        flowDownloadExecutor.shutdown();
+        if (google2WakeLock != null && google2WakeLock.isHeld()) google2WakeLock.release();
+        google2WakeLock = null;
+        if (webView != null) { webView.stopLoading(); webView.destroy(); webView = null; }
+        google2DownloadExecutor.shutdown();
         setVisibility(View.GONE);
     }
 
