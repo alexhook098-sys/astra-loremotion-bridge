@@ -2313,11 +2313,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(dp(15), dp(12), dp(15), dp(13))
             background = round(Color.rgb(20, 31, 48), 19)
         }
-        feature.addView(label("✦  MOTION LAB", 11, cyan, true))
-        feature.addView(label("Превращай исходные кадры в новые визуальные истории.", 17, white, true, 5))
+        feature.addView(label("✦  ASTRA VIDEO", 11, cyan, true))
+        feature.addView(label("Полноценная монтажная: плеер, эффекты, камера и монтажная шкала.", 17, white, true, 5))
         feature.addView(label("Монтаж · камера · темп · цвет · вертикальное видео", 11, muted, false, 5))
-        feature.addView(actionButton("ОТКРЫТЬ MOTION REMIX  →", true, 44) {
-            startActivity(Intent(this, MotionRemixActivity::class.java))
+        feature.addView(actionButton("ОТКРЫТЬ ASTRA VIDEO  →", true, 44) {
+            startActivity(Intent(this, VideoStudioActivity::class.java))
         }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(5) })
         page.addView(feature, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         page.addView(toolTile("Google Flow", "Видео · промпт · результаты") {
@@ -2330,10 +2330,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         page.addView(toolTile("RealSR Photo Enhancer", "Увеличение фотографий x2/x4 · локальный GPU") {
             startActivity(Intent(this, RealSrPhotoActivity::class.java))
         })
-        page.addView(toolTile("ASTRA Motion Remix", "Видео · движение камеры · скорость · цвет · 9:16") {
-            startActivity(Intent(this, MotionRemixActivity::class.java))
+        page.addView(toolTile("ASTRA VIDEO", "Плеер · эффекты · камера · монтажная шкала · MP4") {
+            startActivity(Intent(this, VideoStudioActivity::class.java))
         })
-        page.addView(toolTile("Video Studio", "Просмотр · кадры · подготовка видео") { currentTab = "chat"; activeTool = "video"; scrollChatToBottom = true; render() })
         page.addView(toolTile("LIRA Motion Studio", "GIF · VIDEO · MOTION") { toast("Откроем LIRA Motion Studio отдельной встроенной панелью.") })
 
         scroll.addView(page)
