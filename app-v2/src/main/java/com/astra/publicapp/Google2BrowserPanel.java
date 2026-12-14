@@ -56,6 +56,7 @@ public final class Google2BrowserPanel extends LinearLayout implements SiteAdapt
     private boolean diagRequestPending = false;
     private String pendingPrompt;
     private boolean promptInjected;
+    private boolean staleComposerCleanupPending = true;
     private boolean pageLoaded;
     private boolean backgroundRequested;
     private int automationAttempts;
@@ -306,6 +307,10 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 main.postDelayed(Google2BrowserPanel.this::diagnoseFlowPage, 700L);
                 main.postDelayed(Google2BrowserPanel.this::installVideoCapture, 1400L);
                 main.postDelayed(Google2BrowserPanel.this::installNetworkDiagnostics, 1700L);
+                if (staleComposerCleanupPending && pendingPrompt == null) {
+                    staleComposerCleanupPending = false;
+                    main.postDelayed(Google2BrowserPanel.this::clearStaleComposerDraft, 500L);
+                }
                 if (pendingPrompt != null) main.postDelayed(Google2BrowserPanel.this::attemptFlowAutomation, 1200L);
                 Log.i("ASTRA-GOOGLE2", "Page finished: " + url);
                 lastLifecycleEvent = "pageFinished";
@@ -454,6 +459,14 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
             + "e.dispatchEvent(new Event('change',{bubbles:true}));"
             + "return 'FIELD_SET';"
             + "}catch(e){return 'ERROR:'+e.message;}})(" + quoted + ")";
+    }
+
+    /** Google Flow can persist an unfinished composer draft in its isolated site storage.
+     * Clear only the stale draft on a fresh Google 2 panel launch; never touch an active queued prompt. */
+    private void clearStaleComposerDraft() {
+        if (webView == null || pendingPrompt != null || host.isFinishing() || host.isDestroyed()) return;
+        String js = "(function(){try{const e=Array.from(document.querySelectorAll('[role=textbox]')).find(x=>x.getAttribute('aria-label')==='Что вы хотите создать?')||document.querySelector('.ProseMirror[contenteditable=true]');if(!e)return 'COMPOSER_NOT_FOUND';e.focus();e.innerText='';e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'deleteContentBackward'}));e.dispatchEvent(new Event('change',{bubbles:true}));return 'STALE_DRAFT_CLEARED';}catch(e){return 'CLEAR_ERROR:'+e.message;}})()";
+        webView.evaluateJavascript(js, value -> Log.i("ASTRA-GOOGLE2", "Fresh-launch composer cleanup: " + value));
     }
 
     private void publishFlowDownloadProgress(String message) {
