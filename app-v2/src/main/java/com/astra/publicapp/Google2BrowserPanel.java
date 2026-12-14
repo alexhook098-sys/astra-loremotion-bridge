@@ -65,6 +65,7 @@ public final class Google2BrowserPanel extends LinearLayout implements SiteAdapt
     private int generationObserverPolls = 0;
     private int autoOpenAttempts = 0;
     private boolean autoOpenCompleted = false;
+    private boolean restoringPendingGeneration = false;
     private int baselineFlowTileCount = -1;
     // Preserve the project composer route while the newly generated card is opened for MP4 capture.
     private String flowProjectUrlBeforeAutoOpen = "";
@@ -90,6 +91,10 @@ public final class Google2BrowserPanel extends LinearLayout implements SiteAdapt
                     if (tail.contains("ошибка генерац") || tail.contains("generation failed")
                             || tail.contains("не удалось создать")) {
                         generationState = "failed";
+                    } else if (restoringPendingGeneration && tiles > 0 && busy == 0 && !autoOpenCompleted) {
+                        generationState = "completed_waiting_for_card";
+                        Log.i("ASTRA-GOOGLE2-RESTORE", "Restored pending task has a ready project tile; opening newest tile");
+                        main.post(Google2BrowserPanel.this::tryAutoOpenLatestFlowVideo);
                     } else if (baselineFlowTileCount >= 0
                             && tiles > baselineFlowTileCount && !autoOpenCompleted
                             && (busy == 0 || System.currentTimeMillis() - generationStartedAt > 12000L)) {
@@ -319,6 +324,13 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 );
                 main.removeCallbacks(diagPoll);
                 main.postDelayed(diagPoll, 2000L);
+                if (restoringPendingGeneration) {
+                    view.evaluateJavascript("window.__astraFlowRestorePending=true", null);
+                    main.postDelayed(Google2BrowserPanel.this::installVideoCapture, 900L);
+                    main.removeCallbacks(generationObserver);
+                    main.postDelayed(generationObserver, 1800L);
+                    Log.i("ASTRA-GOOGLE2-RESTORE", "Project page loaded for restored inflight task; observer restarted");
+                }
                 if (reloadMoveToBackAfterLoad
                         && url != null
                         && url.equals(view.getUrl())) {
@@ -910,6 +922,27 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         webView.evaluateJavascript(js, value -> Log.i("ASTRA-GOOGLE2-CAPTURE", "Capture bridge setup=" + value));
     }
 
+    /**
+     * Rebuild the result observer after MainActivity is recreated while a
+     * Google 2 task is still marked inflight. This never submits the prompt
+     * again: it only watches the existing project and opens its newest result.
+     */
+    public void resumePendingGeneration() {
+        if (host.isFinishing() || host.isDestroyed()) return;
+        restoringPendingGeneration = true;
+        generationStartedAt = System.currentTimeMillis();
+        autoOpenAttempts = 0;
+        autoOpenCompleted = false;
+        generationState = "restoring_pending";
+        main.removeCallbacks(generationObserver);
+        if (webView != null && pageLoaded) {
+            webView.evaluateJavascript("window.__astraFlowRestorePending=true", null);
+            webView.evaluateJavascript(videoCaptureScanScript(), null);
+            main.postDelayed(generationObserver, 700L);
+        }
+        Log.i("ASTRA-GOOGLE2-RESTORE", "Restoring observer for existing inflight task; prompt will NOT be resubmitted");
+    }
+
     public void submitPrompt(String prompt) {
         if (prompt == null || prompt.trim().isEmpty() || host.isFinishing()) return;
         pendingPrompt = prompt.trim();
@@ -1047,8 +1080,8 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
             + "if(window.__astraFlowCardOpenPending)return 'CLICK_PENDING';const roots=[],seen=new Set();"
             + "function collect(r){if(!r||seen.has(r))return;seen.add(r);roots.push(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)collect(f.contentDocument);}catch(e){}});}catch(e){}}collect(document);"
             + "const cards=[];roots.forEach(r=>{try{r.querySelectorAll('flow-grid-tile-container flow-video-tile,flow-video-tile').forEach(t=>{const b=t.getBoundingClientRect(),s=getComputedStyle(t);if(b.width>0&&b.height>0&&s.display!=='none'&&s.visibility!=='hidden')cards.push(t);});}catch(e){}});"
-            + "const baseline=window.__astraFlowBaselineTileNodes||[];const fresh=cards.filter(t=>!baseline.includes(t));if(!fresh.length)return 'NO_NEW_CARD:total='+cards.length+':baseline='+baseline.length;"
-            + "const t=fresh[0],container=t.closest('flow-grid-tile-container')||t,target=container.closest('button,[role=button]')||container;window.__astraFlowCardOpenPending=true;setTimeout(()=>{window.__astraFlowCardOpenPending=false;},5000);"
+            + "const baseline=window.__astraFlowBaselineTileNodes||[];const fresh=cards.filter(t=>!baseline.includes(t));const candidates=fresh.length?fresh:(window.__astraFlowRestorePending&&cards.length?[cards[cards.length-1]]:[]);if(!candidates.length)return 'NO_NEW_CARD:total='+cards.length+':baseline='+baseline.length;"
+            + "const t=candidates[candidates.length-1],container=t.closest('flow-grid-tile-container')||t,target=container.closest('button,[role=button]')||container;window.__astraFlowCardOpenPending=true;setTimeout(()=>{window.__astraFlowCardOpenPending=false;},5000);"
             + "try{target.click();}catch(e){}if(!target.matches('button,[role=button]')){try{container.click();}catch(e){}try{t.click();}catch(e){}}return 'CLICK_SENT:new='+fresh.length+':total='+cards.length;"
             + "}catch(e){window.__astraFlowCardOpenPending=false;return 'ERROR:'+String(e);}})()";
         webView.evaluateJavascript(js, value -> {
@@ -1075,6 +1108,8 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                     || (!result.contains("VERIFY:url=" + flowProjectUrlBeforeAutoOpen));
             if (opened) {
                 autoOpenCompleted = true;
+                restoringPendingGeneration = false;
+                webView.evaluateJavascript("window.__astraFlowRestorePending=false", null);
                 generationState = "video_card_opened";
                 main.postDelayed(() -> {
                     if (webView != null && !host.isFinishing() && !host.isDestroyed()) {
