@@ -109,11 +109,15 @@ class MotionRemixActivity : Activity() {
                     requireNotNull(src); input.outputStream().use { dst -> src.copyTo(dst) }
                 }
                 val retriever = MediaMetadataRetriever()
+                val sourceWidth: Int
+                val sourceHeight: Int
                 val durationMs = try {
                     retriever.setDataSource(input.absolutePath)
+                    sourceWidth = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+                    sourceHeight = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
                     retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
                 } finally { retriever.release() }
-                require(durationMs > 0L) { "Не удалось определить длительность видео." }
+                require(durationMs > 0L && sourceWidth > 0 && sourceHeight > 0) { "Не удалось определить параметры видео." }
                 require(durationMs <= 180_000L) { "Для первого мобильного режима ограничение — 3 минуты." }
 
                 val filters = mutableListOf<String>()
@@ -121,9 +125,11 @@ class MotionRemixActivity : Activity() {
                     filters.add("scale=720:1280:force_original_aspect_ratio=increase")
                     filters.add("crop=720:1280")
                 }
+                val outWidth = if (aspect == "9:16") 720 else (sourceWidth / 2 * 2).coerceAtLeast(2)
+                val outHeight = if (aspect == "9:16") 1280 else (sourceHeight / 2 * 2).coerceAtLeast(2)
                 when (camera) {
-                    "push" -> filters.add("zoompan=z='min(zoom+0.0008,1.08)':d=1:s=720x1280:fps=30")
-                    "pull" -> filters.add("zoompan=z='if(lte(zoom,1.0),1.08,max(1.0,zoom-0.0008))':d=1:s=720x1280:fps=30")
+                    "push" -> filters.add("zoompan=z='min(zoom+0.0008,1.08)':d=1:s=${outWidth}x${outHeight}:fps=30")
+                    "pull" -> filters.add("zoompan=z='if(lte(zoom,1.0),1.08,max(1.0,zoom-0.0008))':d=1:s=${outWidth}x${outHeight}:fps=30")
                 }
                 when (color) {
                     "cinema" -> filters.add("eq=contrast=1.10:saturation=0.88:brightness=-0.02")
