@@ -7,12 +7,12 @@ public final class SiteProfile {
     public final String startUrl;
     public final boolean thirdPartyCookies;
     public final boolean multipleWindows;
-    public final boolean mediaPlaybackRequiresGesture;
+    public final boolean mediaPlaybackRequiresUserGesture;
     public final int mixedContentMode;
 
     public SiteProfile(String id, String displayName, String startUrl,
                        boolean thirdPartyCookies, boolean multipleWindows,
-                       boolean mediaPlaybackRequiresGesture, int mixedContentMode) {
+                       boolean mediaPlaybackRequiresUserGesture, int mixedContentMode) {
         if (id == null || id.trim().isEmpty()) throw new IllegalArgumentException("site id is required");
         if (startUrl == null || !startUrl.startsWith("https://"))
             throw new IllegalArgumentException("site start URL must use HTTPS");
@@ -21,7 +21,7 @@ public final class SiteProfile {
         this.startUrl = startUrl;
         this.thirdPartyCookies = thirdPartyCookies;
         this.multipleWindows = multipleWindows;
-        this.mediaPlaybackRequiresGesture = mediaPlaybackRequiresGesture;
+        this.mediaPlaybackRequiresUserGesture = mediaPlaybackRequiresUserGesture;
         this.mixedContentMode = mixedContentMode;
     }
 
@@ -34,6 +34,12 @@ public final class SiteProfile {
     public static SiteProfile flow() {
         return new SiteProfile("google_flow", "Google Flow",
                 "https://flow.google.com/u/1/project/c311a6f3-e3de-4490-b97c-54ddd8610af1",
+                true, false, false, android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+    }
+
+    public static SiteProfile google2() {
+        return new SiteProfile("google_2", "Google 2",
+                "https://flow.google.com/u/2/project/4daa2354-7afc-44e5-b51d-1652eb4aaaac",
                 true, false, false, android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
     }
 
