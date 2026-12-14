@@ -452,7 +452,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 + "if(e){let p=e;for(let i=0;i<7&&p;i++,p=p.parentElement){const local=Array.from(p.querySelectorAll('button,[role=button]')).filter(x=>visible(x)&&!x.disabled&&x.getAttribute('aria-disabled')!=='true');if(local.length){b=local[local.length-1];break;}}}}"
                 + "if(!b)return 'GENERATE_BUTTON_NOT_FOUND:buttons='+all.length;"
                 + "if(b.disabled||b.getAttribute('aria-disabled')==='true')return 'GENERATE_BUTTON_DISABLED:'+label(b);"
-                + "window.__astraFlowBaselineTiles=roots.reduce((n,r)=>{try{return n+r.querySelectorAll('flow-grid-tile-container flow-video-tile,flow-video-tile').length;}catch(e){return n;}},0);"
+                + "window.__astraFlowBaselineTileNodes=[];roots.forEach(r=>{try{r.querySelectorAll('flow-grid-tile-container flow-video-tile,flow-video-tile').forEach(t=>{if(!window.__astraFlowBaselineTileNodes.includes(t))window.__astraFlowBaselineTileNodes.push(t);});}catch(e){}});window.__astraFlowBaselineTiles=window.__astraFlowBaselineTileNodes.length;"
                 + "b.click();return 'GENERATE_CLICKED:'+label(b);"
                 + "}catch(e){return 'ERROR:'+String(e&&e.message||e);}})()";
         }
@@ -1047,20 +1047,15 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
             + "if(window.__astraFlowCardOpenPending)return 'CLICK_PENDING';const roots=[],seen=new Set();"
             + "function collect(r){if(!r||seen.has(r))return;seen.add(r);roots.push(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)collect(f.contentDocument);}catch(e){}});}catch(e){}}collect(document);"
             + "const cards=[];roots.forEach(r=>{try{r.querySelectorAll('flow-grid-tile-container flow-video-tile,flow-video-tile').forEach(t=>{const b=t.getBoundingClientRect(),s=getComputedStyle(t);if(b.width>0&&b.height>0&&s.display!=='none'&&s.visibility!=='hidden')cards.push(t);});}catch(e){}});"
-            + "if(!cards.length)return 'NO_CARD';const t=cards[0],target=t.closest('button,[role=button]')||t;window.__astraFlowCardOpenPending=true;setTimeout(()=>{window.__astraFlowCardOpenPending=false;},4000);"
-            + "try{target.click();}catch(e){}if(!target.matches('button,[role=button]')){try{t.click();}catch(e){}}return 'OPENED:'+cards.length;"
+            + "const baseline=window.__astraFlowBaselineTileNodes||[];const fresh=cards.filter(t=>!baseline.includes(t));if(!fresh.length)return 'NO_NEW_CARD:total='+cards.length+':baseline='+baseline.length;"
+            + "const t=fresh[0],container=t.closest('flow-grid-tile-container')||t,target=container.closest('button,[role=button]')||container;window.__astraFlowCardOpenPending=true;setTimeout(()=>{window.__astraFlowCardOpenPending=false;},5000);"
+            + "try{target.click();}catch(e){}if(!target.matches('button,[role=button]')){try{container.click();}catch(e){}try{t.click();}catch(e){}}return 'CLICK_SENT:new='+fresh.length+':total='+cards.length;"
             + "}catch(e){window.__astraFlowCardOpenPending=false;return 'ERROR:'+String(e);}})()";
         webView.evaluateJavascript(js, value -> {
             String result = value == null ? "" : value;
             Log.i("ASTRA-GOOGLE2-AUTOOPEN", "attempt=" + autoOpenAttempts + " result=" + result);
-            if (result.contains("OPENED") || result.contains("ALREADY_OPEN")) {
-                autoOpenCompleted = true;
-                main.postDelayed(() -> {
-                    if (webView != null && !host.isFinishing() && !host.isDestroyed()) {
-                        webView.evaluateJavascript(videoCaptureScanScript(), null);
-                        main.postDelayed(Google2BrowserPanel.this::installVideoCapture, 900L);
-                    }
-                }, 1200L);
+            if (result.contains("CLICK_SENT")) {
+                main.postDelayed(Google2BrowserPanel.this::verifyGoogle2CardOpened, 1400L);
             } else if (result.contains("NOT_PROJECT")) {
                 Log.w("ASTRA-GOOGLE2-AUTOOPEN", "Current page is not the Flow project grid");
             } else if (autoOpenAttempts < 20) {
@@ -1069,6 +1064,32 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         });
     }
 
+
+    private void verifyGoogle2CardOpened() {
+        if (webView == null || host.isFinishing() || host.isDestroyed() || autoOpenCompleted) return;
+        String js = "(function(){try{const u=location.href;const v=Array.from(document.querySelectorAll('video')).some(x=>{const r=x.getBoundingClientRect();return r.width>0&&r.height>0;});const d=Array.from(document.querySelectorAll('[role=dialog],mat-dialog-container')).some(x=>{const r=x.getBoundingClientRect();return r.width>0&&r.height>0;});return 'VERIFY:url='+u+':video='+v+':dialog='+d;}catch(e){return 'VERIFY_ERROR:'+String(e);}})()";
+        webView.evaluateJavascript(js, value -> {
+            String result = value == null ? "" : value;
+            Log.i("ASTRA-GOOGLE2-AUTOOPEN", "open verification=" + result);
+            boolean opened = result.contains(":video=true") || result.contains(":dialog=true")
+                    || (!result.contains("VERIFY:url=" + flowProjectUrlBeforeAutoOpen));
+            if (opened) {
+                autoOpenCompleted = true;
+                generationState = "video_card_opened";
+                main.postDelayed(() -> {
+                    if (webView != null && !host.isFinishing() && !host.isDestroyed()) {
+                        webView.evaluateJavascript(videoCaptureScanScript(), null);
+                        main.postDelayed(Google2BrowserPanel.this::installVideoCapture, 900L);
+                    }
+                }, 500L);
+            } else if (autoOpenAttempts < 20) {
+                main.postDelayed(Google2BrowserPanel.this::tryAutoOpenLatestFlowVideo, 1200L);
+            } else {
+                generationState = "card_open_failed";
+                Log.w("ASTRA-GOOGLE2-AUTOOPEN", "Card click did not open viewer after retries");
+            }
+        });
+    }
 
     /**
      * The result-card click can leave Flow on its video viewer. Restore the
