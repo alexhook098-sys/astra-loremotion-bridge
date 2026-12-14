@@ -480,7 +480,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun ensureGoogle2Panel(prompt: String = google2Prompt) {
         if (google2Panel == null) {
-            google2Panel = SiteAdapterRegistry.create("google_2", this, prompt, google2Listener) as Google2BrowserPanel
+            // Opening the browser panel must never replay a saved editor draft.
+            google2Panel = SiteAdapterRegistry.create("google_2", this, "", google2Listener) as Google2BrowserPanel
             workerHost.addView(google2Panel, FrameLayout.LayoutParams(-1, -1))
         }
         google2Panel?.onHostResume()
@@ -932,6 +933,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     setPadding(dp(12), dp(12), dp(12), dp(12)); background = round(surface2, 14)
                 }
                 google2PromptInput = prompt
+                // Keep the visible editor and persisted draft in sync, including deletion.
+                prompt.addTextChangedListener(object : android.text.TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) { }
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                        google2Prompt = s?.toString().orEmpty()
+                        prefs.edit().putString("google2_prompt", google2Prompt).apply()
+                    }
+                    override fun afterTextChanged(s: android.text.Editable?) { }
+                })
                 card.addView(prompt, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
                 card.addView(actionButton("Сохранить промпт", true, 44) {
                     google2Prompt = prompt.text.toString().trim()
@@ -945,7 +955,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     ensureGoogle2Panel(); google2Panel?.showForLogin()
                 }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
                 card.addView(actionButton("Создать видео", true, 46) {
-                    google2Prompt = google2PromptInput?.text?.toString()?.trim().orEmpty().ifBlank { google2Prompt }
+                    google2Prompt = google2PromptInput?.text?.toString()?.trim().orEmpty()
                     prefs.edit().putString("google2_prompt", google2Prompt).apply()
                     if (google2Prompt.isBlank()) toast("Сначала введи промпт.")
                     else {
