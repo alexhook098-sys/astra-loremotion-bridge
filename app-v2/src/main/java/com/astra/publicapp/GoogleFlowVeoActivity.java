@@ -369,12 +369,21 @@ public final class GoogleFlowVeoActivity extends Activity {
     }
 
     @Override protected void onPause() {
-        if (panel != null) panel.onHostPause();
+        if (panel != null) {
+            panel.persistVeoSession("activity-onPause");
+            panel.onHostPause();
+        }
         super.onPause();
+    }
+
+    @Override protected void onStop() {
+        if (panel != null) panel.persistVeoSession("activity-onStop");
+        super.onStop();
     }
 
     @Override protected void onDestroy() {
         if (panel != null) {
+            panel.persistVeoSession("activity-onDestroy");
             panel.dispose();
             panel = null;
         }
