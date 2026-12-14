@@ -2307,18 +2307,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         page.addView(label("ASTRA  /  CREATIVE SPACE", 10, cyan, true))
         page.addView(label("Лаборатория", 29, white, true, 5))
-        page.addView(label("Твои инструменты для изображения, видео и движения.", 13, muted, false, 9))
+        page.addView(label("Твои инструменты для изображения, видео и движения.", 13, muted, false, 4))
         val feature = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(16))
+            setPadding(dp(15), dp(12), dp(15), dp(13))
             background = round(Color.rgb(20, 31, 48), 19)
         }
         feature.addView(label("✦  MOTION LAB", 11, cyan, true))
         feature.addView(label("Превращай исходные кадры в новые визуальные истории.", 17, white, true, 5))
-        feature.addView(label("Монтаж · камера · темп · цвет · вертикальное видео", 11, muted, false, 9))
+        feature.addView(label("Монтаж · камера · темп · цвет · вертикальное видео", 11, muted, false, 5))
         feature.addView(actionButton("ОТКРЫТЬ MOTION REMIX  →", true, 44) {
             startActivity(Intent(this, MotionRemixActivity::class.java))
-        }, LinearLayout.LayoutParams(-1, dp(44)))
+        }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(5) })
         page.addView(feature, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         page.addView(toolTile("Google Flow", "Видео · промпт · результаты") {
             currentTab = "chat"; activeTool = "flow"; scrollChatToBottom = true; flowSection = "prompt"; render()
