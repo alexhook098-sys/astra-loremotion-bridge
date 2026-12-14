@@ -75,6 +75,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var flowPrompt = ""
     private var flowInFlightPrompt = ""
     private var flowPromptInput: EditText? = null
+    private var flowVeoSection = "prompt"
+    private var flowVeoPrompt = ""
+    private var flowVeoPromptInput: EditText? = null
     private var zskySection = "prompt"
     private var zskyPrompt = ""
     private var zskyPromptInput: EditText? = null
@@ -320,6 +323,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } else if (role == "assistant") addAssistantBubble(content)
         }
         if (activeTool == "flow") addFlowPanel(transcript)
+        if (activeTool == "flow_veo") addFlowVeoPanel(transcript)
         // Flow-only V2: ZSky and LoreMotion panels are intentionally not exposed.
         if (activeTool == "perchance") addPerchancePanel(transcript)
         if (activeTool == "bing") addBingPanel(transcript)
@@ -462,6 +466,75 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val taskId = prefs.getString(key, null) ?: return
         SiteGenerationService.complete(this, taskId, uri.toString())
         prefs.edit().remove(key).apply()
+    }
+
+    private fun addFlowVeoPanel(parent: LinearLayout) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(13), dp(14), dp(13), dp(14))
+            background = round(Color.rgb(21, 22, 37), 20)
+        }
+        val title = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        title.addView(label("✧  GOOGLE FLOW VEO", 15, white, true), LinearLayout.LayoutParams(0, -2, 1f))
+        title.addView(label("ВСТРОЕННЫЙ ИНСТРУМЕНТ", 8, green, true))
+        card.addView(title)
+        val tabs = LinearLayout(this).apply { gravity = Gravity.CENTER }
+        listOf("prompt" to "Промпт", "generation" to "Генерация", "videos" to "Мои видео").forEach { (key, name) ->
+            tabs.addView(chip(name, flowVeoSection == key) {
+                if (flowVeoSection == "prompt") flowVeoPrompt = flowVeoPromptInput?.text?.toString().orEmpty()
+                flowVeoSection = key
+                render()
+            }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { rightMargin = dp(4) })
+        }
+        card.addView(tabs, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        when (flowVeoSection) {
+            "prompt" -> {
+                card.addView(label("Соберём сильный запрос", 17, white, true, 15))
+                card.addView(actionButton("Открыть Google Flow VEO внутри ASTRA", false, 44) {
+                    startActivity(Intent(this, GoogleFlowVeoActivity::class.java).putExtra(GoogleFlowVeoActivity.EXTRA_OPEN_BROWSER, true))
+                }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+                val prompt = EditText(this).apply {
+                    setText(flowVeoPrompt)
+                    setTextColor(white); setHintTextColor(muted)
+                    hint = "Опиши сцену, движение камеры, стиль и атмосферу…"
+                    minLines = 4; maxLines = 7; textSize = 14f
+                    gravity = Gravity.TOP
+                    setPadding(dp(12), dp(12), dp(12), dp(12))
+                    background = round(surface2, 14)
+                }
+                flowVeoPromptInput = prompt
+                card.addView(prompt, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+                card.addView(actionButton("Сохранить промпт", true, 44) {
+                    flowVeoPrompt = prompt.text.toString().trim()
+                    prefs.edit().putString("flow_veo_prompt", flowVeoPrompt).apply()
+                    flowVeoSection = "generation"
+                    render()
+                }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(9) })
+            }
+            "generation" -> {
+                card.addView(label(if (flowVeoPrompt.isBlank()) "Сначала подготовим промпт." else flowVeoPrompt, 13, muted, false, 15))
+                card.addView(actionButton("Открыть Google Flow VEO внутри ASTRA", false, 42) {
+                    startActivity(Intent(this, GoogleFlowVeoActivity::class.java).putExtra(GoogleFlowVeoActivity.EXTRA_OPEN_BROWSER, true))
+                }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(10) })
+                card.addView(actionButton("Создать видео", true, 46) {
+                    flowVeoPrompt = flowVeoPromptInput?.text?.toString()?.trim().orEmpty().ifBlank { flowVeoPrompt }
+                    prefs.edit().putString("flow_veo_prompt", flowVeoPrompt).commit()
+                    if (flowVeoPrompt.isBlank()) toast("Сначала введи промпт.")
+                    else startActivity(Intent(this, GoogleFlowVeoActivity::class.java)
+                        .putExtra(GoogleFlowVeoActivity.EXTRA_PROMPT, flowVeoPrompt)
+                        .putExtra(GoogleFlowVeoActivity.EXTRA_AUTOMATE, true))
+                }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+            }
+            else -> {
+                card.addView(label("Готовые видео второго аккаунта Google Flow хранятся отдельно.", 13, muted, false, 14))
+                card.addView(actionButton("Открыть мои видео VEO", false, 44) {
+                    startActivity(Intent(this, GoogleFlowVeoActivity::class.java).putExtra(GoogleFlowVeoActivity.EXTRA_SECTION, "videos"))
+                }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+            }
+        }
+        card.addView(chip("Свернуть инструмент") { activeTool = ""; render() },
+            LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(10) })
+        parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(13) })
     }
 
     private fun ensureFlowPanel(prompt: String = flowPrompt) {
@@ -2323,8 +2396,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         page.addView(toolTile("Google Flow", "Видео · промпт · результаты") {
             currentTab = "chat"; activeTool = "flow"; scrollChatToBottom = true; flowSection = "prompt"; render()
         })
-        page.addView(toolTile("Google Flow VEO", "Второй аккаунт · отдельная сессия · отдельный проект") {
-            startActivity(Intent(this, GoogleFlowVeoActivity::class.java))
+        page.addView(toolTile("Google Flow VEO", "Видео · промпт · результаты · второй аккаунт") {
+            currentTab = "chat"; activeTool = "flow_veo"; scrollChatToBottom = true
+            flowVeoSection = "prompt"; render()
         })
         page.addView(toolTile("Perchance", "Генерация изображений") { currentTab = "chat"; activeTool = "perchance"; scrollChatToBottom = true; render() })
         page.addView(toolTile("Bing Image Creator", "Генерация изображений Microsoft · фоновый режим") { currentTab = "chat"; activeTool = "bing"; scrollChatToBottom = true; render() })
@@ -2605,6 +2679,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         } catch (_: Exception) { history.clear() }
         flowPrompt = prefs.getString("flow_prompt", "") ?: ""
+        flowVeoPrompt = prefs.getString("flow_veo_prompt", "") ?: ""
     }
 
     private fun saveHistory() {
