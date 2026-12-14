@@ -526,10 +526,37 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
             }
             else -> {
-                card.addView(label("Готовые видео второго аккаунта Google Flow хранятся отдельно.", 13, muted, false, 14))
-                card.addView(actionButton("Открыть мои видео VEO", false, 44) {
-                    startActivity(Intent(this, GoogleFlowVeoActivity::class.java).putExtra(GoogleFlowVeoActivity.EXTRA_SECTION, "videos"))
-                }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+                val veoPrefs = getSharedPreferences("google_flow_veo_ui", MODE_PRIVATE)
+                val veoVideos = try { JSONArray(veoPrefs.getString("videos", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
+                if (veoVideos.length() == 0) {
+                    card.addView(label("Готовые видео второго аккаунта Google Flow будут собираться здесь автоматически.", 13, muted, false, 14))
+                    card.addView(label("▣  Пока видео нет", 14, muted, true, 16))
+                } else {
+                    card.addView(label("Сохранённые видео VEO · " + veoVideos.length(), 13, muted, false, 12))
+                    val videoList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                    for (i in veoVideos.length() - 1 downTo 0) {
+                        val uriText = veoVideos.optString(i, "")
+                        if (uriText.isNotBlank()) addMediaCard(videoList, Uri.parse(uriText), "video", 0L, false, flowVeoPrompt, "flow_veo")
+                    }
+                    val videoScroll = ScrollView(this).apply {
+                        isFillViewport = false
+                        isNestedScrollingEnabled = true
+                        clipToPadding = false
+                        overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+                        setVerticalScrollBarEnabled(true)
+                        addView(videoList, FrameLayout.LayoutParams(-1, -2))
+                        setOnTouchListener { view, event ->
+                            when (event.actionMasked) {
+                                android.view.MotionEvent.ACTION_DOWN,
+                                android.view.MotionEvent.ACTION_MOVE -> view.parent?.requestDisallowInterceptTouchEvent(true)
+                                android.view.MotionEvent.ACTION_UP,
+                                android.view.MotionEvent.ACTION_CANCEL -> view.parent?.requestDisallowInterceptTouchEvent(false)
+                            }
+                            false
+                        }
+                    }
+                    card.addView(videoScroll, LinearLayout.LayoutParams(-1, dp(440)).apply { topMargin = dp(2) })
+                }
             }
         }
         card.addView(chip("Свернуть инструмент") { activeTool = ""; render() },
