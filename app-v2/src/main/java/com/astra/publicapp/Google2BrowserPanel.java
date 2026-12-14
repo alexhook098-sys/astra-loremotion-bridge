@@ -32,7 +32,6 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Exact working Google Flow browser/automation chain, bound to the isolated Google 2 profile. */
 public final class Google2BrowserPanel extends LinearLayout implements SiteAdapter {
     public static final String GOOGLE2_PROJECT_URL = "https://flow.google.com/u/2/project/4daa2354-7afc-44e5-b51d-1652eb4aaaac";
     public static final String EXTRA_AUTOMATE = "astra_flow_automate";
@@ -188,7 +187,7 @@ public final class Google2BrowserPanel extends LinearLayout implements SiteAdapt
 PowerManager powerManager = (PowerManager) host.getSystemService(android.content.Context.POWER_SERVICE);
         if (powerManager != null) {
             flowWakeLock = powerManager.newWakeLock(
-                PowerManager.PARTIAL_WAKE_LOCK, "ASTRA:Google2Generation"
+                PowerManager.PARTIAL_WAKE_LOCK, "ASTRA:FlowGeneration"
             );
             flowWakeLock.setReferenceCounted(false);
             flowWakeLock.acquire();
@@ -227,17 +226,6 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         root.addView(status);
 
         webView = new WebView(host);
-        // Select the isolated profile before the WebView is attached, navigated or configured.
-        try {
-            SiteWebViewFactory.configureIsolated(webView, SiteProfile.google2(), "astra_google_2");
-        } catch (Throwable profileError) {
-            Log.e("ASTRA-GOOGLE2", "Isolated WebView profiles are unavailable; refusing to share the first Flow session", profileError);
-            webView.destroy();
-            webView = null;
-            status.setText("Google 2: эта версия Android System WebView не поддерживает отдельные профили. Первый Google Flow не затронут.");
-            addView(root, new LinearLayout.LayoutParams(-1, -1));
-            return;
-        }
         videoCaptureBridge = new FlowVideoCaptureBridge();
         webView.addJavascriptInterface(videoCaptureBridge, "ASTRAFlowVideo");
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
@@ -252,6 +240,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         root.addView(webView, new LinearLayout.LayoutParams(-1, 0, 1f));
         addView(root, new LinearLayout.LayoutParams(-1, -1));
 
+        SiteWebViewFactory.configureIsolated(webView, SiteProfile.google2(), "astra_google_2");
         flowUserAgent = webView.getSettings().getUserAgentString();
 
         webView.setWebChromeClient(new WebChromeClient());
@@ -267,8 +256,8 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 DownloadManager manager = (DownloadManager) host.getSystemService(android.content.Context.DOWNLOAD_SERVICE);
                 if (manager == null) throw new IllegalStateException("DownloadManager unavailable");
                 DownloadManager.Request request = new DownloadManager.Request(Uri.parse(downloadUrl));
-                request.setTitle("ASTRA · Google 2 video");
-                request.setDescription("Сохранение результата Google 2");
+                request.setTitle("ASTRA · Google Flow video");
+                request.setDescription("Сохранение результата Google Flow");
                 request.setMimeType(mimeType == null ? "video/mp4" : mimeType);
                 request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
                 request.setDestinationInExternalPublicDir(Environment.DIRECTORY_MOVIES,
@@ -277,7 +266,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 if (downloadCookies != null && !downloadCookies.isEmpty()) request.addRequestHeader("Cookie", downloadCookies);
                 if (userAgent != null && !userAgent.isEmpty()) request.addRequestHeader("User-Agent", userAgent);
                 manager.enqueue(request);
-                status.setText("ASTRA Google 2: загрузка видео в Movies/ASTRA/Flow");
+                status.setText("ASTRA Google 2: загрузка видео в Movies/ASTRA/Google2");
                 Log.i("ASTRA-GOOGLE2-DOWNLOAD", "Download queued; mime=" + mimeType + ", bytes=" + contentLength);
             } catch (Exception e) {
                 Log.e("ASTRA-GOOGLE2-DOWNLOAD", "Could not queue video download", e);
@@ -443,10 +432,8 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         String quoted = org.json.JSONObject.quote(prompt);
         if (clickGenerate) {
             return "(function(){try{"
-                + "const buttons=Array.from(document.querySelectorAll('button,[role=button]'));"
-                + "const labels=['начать генерацию','generate','create','send','submit'];"
-                + "const b=buttons.find(x=>{const s=[x.getAttribute('aria-label'),x.getAttribute('title'),x.getAttribute('data-tooltip'),x.innerText].filter(Boolean).join(' ').toLowerCase();return labels.some(k=>s.includes(k))&&x.getClientRects().length>0;});"
-                + "if(!b)return 'GENERATE_BUTTON_NOT_FOUND:'+buttons.filter(x=>x.getClientRects().length>0).map(x=>(x.getAttribute('aria-label')||x.innerText||x.getAttribute('title')||'button').trim().slice(0,50)).slice(-12).join('|');"
+                + "const b=Array.from(document.querySelectorAll('button,[role=button]')).find(x=>x.getAttribute('aria-label')==='Начать генерацию');"
+                + "if(!b)return 'GENERATE_BUTTON_NOT_FOUND';"
                 + "if(b.disabled||b.getAttribute('aria-disabled')==='true')return 'GENERATE_BUTTON_DISABLED';"
                 + "const roots=[],seen=new Set();function collect(r){if(!r||seen.has(r))return;seen.add(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)collect(f.contentDocument);}catch(e){}});}catch(e){}}collect(document);window.__astraFlowBaselineTiles=roots.reduce((n,r)=>{try{return n+r.querySelectorAll('flow-grid-tile-container flow-video-tile,flow-video-tile').length;}catch(e){return n;}},0);"
                 + "b.click();return 'GENERATE_CLICKED';"
@@ -640,7 +627,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 values.put(MediaStore.Video.Media.MIME_TYPE, "video/mp4");
                 if (Build.VERSION.SDK_INT >= 29) {
                     values.put(MediaStore.Video.Media.RELATIVE_PATH,
-                            Environment.DIRECTORY_MOVIES + "/ASTRA/Flow");
+                            Environment.DIRECTORY_MOVIES + "/ASTRA/Google2");
                     values.put(MediaStore.Video.Media.IS_PENDING, 1);
                 }
                 target = host.getContentResolver().insert(
@@ -689,7 +676,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 Log.i("ASTRA-GOOGLE2-DOWNLOAD", "Direct MP4 saved: " + target + " bytes=" + written);
                 if (resultListener != null) resultListener.onFlowVideoReady(target);
                 reportVideoDownloadResult(videoUrl, true);
-                publishFlowDownloadProgress("Готово · MP4 сохранён в Movies/ASTRA/Flow и отправлен в чат");
+                publishFlowDownloadProgress("Готово · MP4 сохранён в Movies/ASTRA/Google2 и отправлен в чат");
                 // Return Flow to its project composer after capture so the next prompt can run
                 // in the same authenticated WebView without closing or recreating the chat.
                 main.postDelayed(Google2BrowserPanel.this::restoreFlowProjectComposer, 1800L);
@@ -729,7 +716,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 values.put(MediaStore.Video.Media.DISPLAY_NAME, safeName);
                 values.put(MediaStore.Video.Media.MIME_TYPE, cleanMime);
                 if (Build.VERSION.SDK_INT >= 29) {
-                    values.put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/ASTRA/Flow");
+                    values.put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/ASTRA/Google2");
                     values.put(MediaStore.Video.Media.IS_PENDING, 1);
                 }
                 target = host.getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values);
@@ -1140,11 +1127,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
 
     public void onHostPause() {
         lastLifecycleEvent = "onPause";
-        if (webView != null) {
-            try { androidx.webkit.WebViewCompat.getProfile(webView).getCookieManager().flush(); }
-            catch (Throwable e) { Log.w("ASTRA-GOOGLE2", "Could not flush isolated session cookies", e); }
-            webView.onPause();
-        }
+        if (webView != null) webView.onPause();
     }
     public void onHostResume() {
         lastLifecycleEvent = "onResume";
@@ -1152,10 +1135,6 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
     }
     public void dispose() {
         lastLifecycleEvent = "onDestroy";
-        if (webView != null) {
-            try { androidx.webkit.WebViewCompat.getProfile(webView).getCookieManager().flush(); }
-            catch (Throwable e) { Log.w("ASTRA-GOOGLE2", "Could not flush isolated session cookies on dispose", e); }
-        }
         main.removeCallbacks(diagPoll);
         main.removeCallbacks(generationObserver);
         if (flowWakeLock != null && flowWakeLock.isHeld()) flowWakeLock.release();
