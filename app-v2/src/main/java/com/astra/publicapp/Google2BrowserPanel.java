@@ -1169,12 +1169,40 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         if (webView != null) {
             try { androidx.webkit.WebViewCompat.getProfile(webView).getCookieManager().flush(); }
             catch (Throwable e) { Log.w("ASTRA-GOOGLE2", "Could not flush isolated session cookies", e); }
-            webView.onPause();
+            // Keep the hidden WebView alive while a generation is running or its
+            // result tile is waiting to be opened/downloaded. Pausing Chromium here
+            // throttles evaluateJavascript callbacks until the user opens Google 2.
+            boolean generationNeedsWebView = generationStartedAt > 0L
+                    && !autoOpenCompleted
+                    && !"failed".equals(generationState)
+                    && !"card_open_failed".equals(generationState);
+            if (generationNeedsWebView) {
+                webView.onResume();
+                webView.resumeTimers();
+                Log.i("ASTRA-GOOGLE2-LIFECYCLE",
+                        "Keeping hidden WebView active; generationState=" + generationState);
+            } else {
+                webView.onPause();
+            }
         }
     }
     public void onHostResume() {
         lastLifecycleEvent = "onResume";
-        if (webView != null) { webView.onResume(); webView.resumeTimers(); }
+        if (webView != null) {
+            webView.onResume();
+            webView.resumeTimers();
+            if (generationStartedAt > 0L && !autoOpenCompleted
+                    && !"failed".equals(generationState)) {
+                Log.i("ASTRA-GOOGLE2-LIFECYCLE",
+                        "Resuming generation observer after host resume; state=" + generationState);
+                webView.evaluateJavascript(videoCaptureScanScript(), null);
+                main.removeCallbacks(generationObserver);
+                main.postDelayed(generationObserver, 500L);
+                if ("completed_waiting_for_card".equals(generationState)) {
+                    main.postDelayed(Google2BrowserPanel.this::tryAutoOpenLatestFlowVideo, 700L);
+                }
+            }
+        }
     }
     public void dispose() {
         lastLifecycleEvent = "onDestroy";
