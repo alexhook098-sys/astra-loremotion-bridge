@@ -209,7 +209,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         flowHeading.setTypeface(null, android.graphics.Typeface.BOLD);
         flowTop.addView(flowHeading, new LinearLayout.LayoutParams(0, -2, 1f));
         TextView returnButton = new TextView(host);
-        returnButton.setText("←  В ЧАТ");
+        returnButton.setText("←  В МЕНЮ");
         returnButton.setTextColor(android.graphics.Color.WHITE);
         returnButton.setTextSize(14);
         returnButton.setTypeface(null, android.graphics.Typeface.BOLD);
@@ -266,7 +266,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 if (downloadCookies != null && !downloadCookies.isEmpty()) request.addRequestHeader("Cookie", downloadCookies);
                 if (userAgent != null && !userAgent.isEmpty()) request.addRequestHeader("User-Agent", userAgent);
                 manager.enqueue(request);
-                status.setText("ASTRA Flow VEO: загрузка видео в Movies/ASTRA/Flow");
+                status.setText("ASTRA Flow VEO: загрузка видео в Movies/ASTRA/GoogleFlowVEO");
                 Log.i("ASTRA-FLOW-VEO-DOWNLOAD", "Download queued; mime=" + mimeType + ", bytes=" + contentLength);
             } catch (Exception e) {
                 Log.e("ASTRA-FLOW-VEO-DOWNLOAD", "Could not queue video download", e);
@@ -627,7 +627,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 values.put(MediaStore.Video.Media.MIME_TYPE, "video/mp4");
                 if (Build.VERSION.SDK_INT >= 29) {
                     values.put(MediaStore.Video.Media.RELATIVE_PATH,
-                            Environment.DIRECTORY_MOVIES + "/ASTRA/Flow");
+                            Environment.DIRECTORY_MOVIES + "/ASTRA/GoogleFlowVEO");
                     values.put(MediaStore.Video.Media.IS_PENDING, 1);
                 }
                 target = host.getContentResolver().insert(
@@ -676,7 +676,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 Log.i("ASTRA-FLOW-VEO-DOWNLOAD", "Direct MP4 saved: " + target + " bytes=" + written);
                 if (resultListener != null) resultListener.onFlowVideoReady(target);
                 reportVideoDownloadResult(videoUrl, true);
-                publishFlowDownloadProgress("Готово · MP4 сохранён в Movies/ASTRA/Flow и отправлен в чат");
+                publishFlowDownloadProgress("Готово · MP4 сохранён в Movies/ASTRA/GoogleFlowVEO и отправлен в чат");
                 // Return Flow to its project composer after capture so the next prompt can run
                 // in the same authenticated WebView without closing or recreating the chat.
                 main.postDelayed(GoogleFlowVeoPanel.this::restoreFlowProjectComposer, 1800L);
@@ -716,7 +716,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 values.put(MediaStore.Video.Media.DISPLAY_NAME, safeName);
                 values.put(MediaStore.Video.Media.MIME_TYPE, cleanMime);
                 if (Build.VERSION.SDK_INT >= 29) {
-                    values.put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/ASTRA/Flow");
+                    values.put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/ASTRA/GoogleFlowVEO");
                     values.put(MediaStore.Video.Media.IS_PENDING, 1);
                 }
                 target = host.getContentResolver().insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values);
@@ -1120,7 +1120,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
     /** Return to ASTRA without destroying the authenticated Flow session. */
     private void hideForChat() {
         if (host instanceof GoogleFlowVeoActivity) {
-            host.finish();
+            ((GoogleFlowVeoActivity) host).showControlMenu();
             return;
         }
         if (webView != null) webView.evaluateJavascript(
