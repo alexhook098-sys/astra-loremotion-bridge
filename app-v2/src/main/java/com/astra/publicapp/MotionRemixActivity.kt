@@ -43,34 +43,62 @@ class MotionRemixActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = ink
+        window.navigationBarColor = ink
         val page = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(18))
+            setPadding(dp(18), dp(14), dp(18), dp(22))
             setBackgroundColor(ink)
         }
-        page.addView(text("ASTRA · MOTION REMIX", 23, white, true))
-        page.addView(text("Локальная мастерская видео · монтаж выполняется на телефоне", 13, muted).apply {
-            setPadding(0, dp(5), 0, dp(12))
-        })
-        chooseButton = button("ВЫБРАТЬ ВИДЕО") { pickVideo() }
-        page.addView(chooseButton, match(dp(48), dp(8)))
-        player = VideoView(this).apply { setBackgroundColor(0xFF000000.toInt()) }
-        page.addView(player, match(dp(210), dp(10)))
-        page.addView(text("ДВИЖЕНИЕ КАМЕРЫ", 12, cyan, true).padTop(14))
-        page.addView(choiceRow(listOf("Без движения" to "none", "Плавный наезд" to "push", "Отъезд" to "pull")) { camera = it })
-        page.addView(text("СКОРОСТЬ", 12, cyan, true).padTop(12))
+        page.addView(text("ASTRA  /  CREATIVE LAB", 11, cyan, true))
+        page.addView(text("Motion Remix", 29, white, true).padTop(5))
+        page.addView(text("Преобразуй настроение и ритм своего видео.", 14, muted).padTop(4))
+        val intro = panel()
+        intro.addView(text("01  ·  SOURCE VIDEO", 11, cyan, true))
+        intro.addView(text("Твоя сцена — основа нового монтажа.", 14, white, true).padTop(5))
+        chooseButton = button("＋   ВЫБРАТЬ ВИДЕО") { pickVideo() }
+        intro.addView(chooseButton, match(dp(48), dp(13)))
+        player = VideoView(this).apply { setBackgroundColor(0xFF05070C.toInt()) }
+        intro.addView(player, match(dp(210), dp(12)))
+        page.addView(intro, match(-2, dp(18)))
+
+        addSection(page, "02  ·  CAMERA MOVE", "Задай характер движения камеры.")
+        page.addView(choiceRow(listOf("Статика" to "none", "Наезд" to "push", "Отъезд" to "pull")) { camera = it })
+        addSection(page, "03  ·  RHYTHM", "Управляй темпом сцены.")
         page.addView(choiceRow(listOf("0.75×" to "0.75", "1×" to "1.0", "1.25×" to "1.25")) { speed = it.toDouble() })
-        page.addView(text("ЦВЕТОВОЙ ОБРАЗ", 12, cyan, true).padTop(12))
-        page.addView(choiceRow(listOf("Оригинал" to "normal", "Кино" to "cinema", "Тёплый" to "warm", "Холодный" to "cool")) { color = it })
-        page.addView(text("ФОРМАТ", 12, cyan, true).padTop(12))
-        page.addView(choiceRow(listOf("Оригинал" to "original", "Вертикальный 9:16" to "9:16")) { aspect = it })
-        exportButton = button("СОЗДАТЬ ВЕРСИЮ") { export() }.apply { isEnabled = false }
-        page.addView(exportButton, match(dp(50), dp(14)))
-        status = text("Выбери ролик. Можно комбинировать движение, скорость, цвет и формат.", 13, muted).apply {
-            setPadding(0, dp(12), 0, 0); setTextIsSelectable(true)
+        addSection(page, "04  ·  COLOR MOOD", "Выбери цветовое настроение.")
+        page.addView(choiceRow(listOf("Original" to "normal", "Cinema" to "cinema", "Warm" to "warm", "Cool" to "cool")) { color = it })
+        addSection(page, "05  ·  FRAME", "Подготовь кадр для нужной площадки.")
+        page.addView(choiceRow(listOf("Исходный" to "original", "Вертикаль 9:16" to "9:16")) { aspect = it })
+
+        val exportPanel = panel()
+        exportPanel.addView(text("ГОТОВА СОЗДАТЬ НОВУЮ ВЕРСИЮ?", 12, cyan, true))
+        exportPanel.addView(text("Оригинал останется нетронутым. Результат появится в Movies/ASTRA.", 13, muted).padTop(5))
+        exportButton = button("СОЗДАТЬ ВЕРСИЮ  →") { export() }.apply { isEnabled = false }
+        exportPanel.addView(exportButton, match(dp(52), dp(13)))
+        status = text("Выбери ролик, затем настрой движение, темп и цвет.", 12, muted).padTop(10)
+        exportPanel.addView(status)
+        page.addView(exportPanel, match(-2, dp(18)))
+        setContentView(ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            setBackgroundColor(ink)
+            addView(page)
+        })
+    }
+
+    private fun panel() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(15), dp(15), dp(15), dp(15))
+        background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(surface); cornerRadius = dp(19).toFloat()
+            setStroke(dp(1), 0xFF29364A.toInt())
         }
-        page.addView(status)
-        setContentView(ScrollView(this).apply { isFillViewport = true; addView(page) })
+    }
+
+    private fun addSection(parent: LinearLayout, title: String, subtitle: String) {
+        parent.addView(text(title, 11, cyan, true).padTop(18))
+        parent.addView(text(subtitle, 13, muted).padTop(3))
     }
 
     private fun pickVideo() {
@@ -180,19 +208,28 @@ class MotionRemixActivity : Activity() {
         options.forEach { (title, value) ->
             val item = TextView(this).apply {
                 text = title; textSize = 11f; gravity = Gravity.CENTER
-                setTextColor(white); setPadding(dp(9), dp(10), dp(9), dp(10))
-                setBackgroundColor(surface)
-                setOnClickListener { select(value); status.text = "Выбрано: $title" }
+                setTextColor(white); setPadding(dp(5), dp(11), dp(5), dp(11))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(0xFF222A3B.toInt()); cornerRadius = dp(12).toFloat()
+                    setStroke(dp(1), 0xFF34445B.toInt())
+                }
+                setOnClickListener { select(value); status.text = "Выбрано · $title" }
             }
-            row.addView(item, LinearLayout.LayoutParams(0, dp(42), 1f).apply {
-                marginEnd = dp(4); topMargin = dp(4)
+            row.addView(item, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
+                marginEnd = dp(5); topMargin = dp(8)
             })
         }
         return row
     }
 
     private fun button(title: String, action: () -> Unit) = Button(this).apply {
-        text = title; setOnClickListener { action() }
+        text = title; textSize = 13f; isAllCaps = false
+        setTextColor(0xFF07121B.toInt())
+        background = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(cyan, 0xFF7FE7D3.toInt())
+        ).apply { cornerRadius = dp(14).toFloat() }
+        setOnClickListener { action() }
     }
     private fun text(value: String, size: Int, color: Int, bold: Boolean = false) = TextView(this).apply {
         text = value; textSize = size.toFloat(); setTextColor(color)
