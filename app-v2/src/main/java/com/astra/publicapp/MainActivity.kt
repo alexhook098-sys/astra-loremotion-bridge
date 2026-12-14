@@ -2323,6 +2323,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         page.addView(toolTile("Google Flow", "Видео · промпт · результаты") {
             currentTab = "chat"; activeTool = "flow"; scrollChatToBottom = true; flowSection = "prompt"; render()
         })
+        page.addView(toolTile("Google Flow VEO", "Второй аккаунт · отдельная сессия · отдельный проект") {
+            startActivity(Intent(this, GoogleFlowVeoActivity::class.java))
+        })
         page.addView(toolTile("Perchance", "Генерация изображений") { currentTab = "chat"; activeTool = "perchance"; scrollChatToBottom = true; render() })
         page.addView(toolTile("Bing Image Creator", "Генерация изображений Microsoft · фоновый режим") { currentTab = "chat"; activeTool = "bing"; scrollChatToBottom = true; render() })
         page.addView(toolTile("Alice · оживление картин", "Фото → анимация → видео") { currentTab = "chat"; activeTool = "alice"; scrollChatToBottom = true; render() })
