@@ -33,6 +33,7 @@ class MotionRemixActivity : Activity() {
     private var color = "normal"
     private var aspect = "original"
     private lateinit var player: VideoView
+    private lateinit var playerFrame: FrameLayout
     private lateinit var status: TextView
     private lateinit var exportButton: Button
     private lateinit var chooseButton: Button
@@ -61,7 +62,7 @@ class MotionRemixActivity : Activity() {
         intro.addView(text("Твоя сцена — основа нового монтажа.", 14, white, true).padTop(5))
         chooseButton = button("＋   ВЫБРАТЬ ВИДЕО") { pickVideo() }
         intro.addView(chooseButton, match(dp(48), dp(13)))
-        val playerFrame = FrameLayout(this).apply {
+        playerFrame = FrameLayout(this).apply {
             setBackgroundColor(0xFF05070C.toInt())
         }
         player = VideoView(this).apply {
@@ -71,7 +72,7 @@ class MotionRemixActivity : Activity() {
                 true
             }
         }
-        val mediaController = MediaController(this).apply { setAnchorView(player) }
+        val mediaController = MediaController(this).apply { setAnchorView(playerFrame) }
         player.setMediaController(mediaController)
         playerFrame.addView(player, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER
@@ -143,8 +144,22 @@ class MotionRemixActivity : Activity() {
         player.setOnPreparedListener { media ->
             media.isLooping = true
             media.setVolume(1f, 1f)
-            player.seekTo(1)
-            player.start()
+            playerFrame.post {
+                val vw = media.videoWidth.coerceAtLeast(1)
+                val vh = media.videoHeight.coerceAtLeast(1)
+                val scale = minOf(
+                    playerFrame.width.toFloat() / vw.toFloat(),
+                    playerFrame.height.toFloat() / vh.toFloat()
+                )
+                val fittedWidth = (vw * scale).toInt().coerceAtLeast(1)
+                val fittedHeight = (vh * scale).toInt().coerceAtLeast(1)
+                player.layoutParams = FrameLayout.LayoutParams(
+                    fittedWidth, fittedHeight, Gravity.CENTER
+                )
+                player.requestLayout()
+                player.seekTo(1)
+                player.start()
+            }
             status.text = "Предпросмотр запущен. Настрой параметры и создай новую версию."
         }
         player.setVideoURI(uri)
