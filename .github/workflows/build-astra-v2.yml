@@ -18,6 +18,7 @@ on:
       - feature/v2-realsr-jni
       - feature/v2-video-enhance
       - feature/v2-motion-remix
+      - feature/google-2-flow
       - fix/astra-v2-pillow-esrgan-97
       - fix/astra-v2-video-export-stability
       - feature/astra-v2-zsky-embedded
