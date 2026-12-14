@@ -2305,9 +2305,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             isVerticalScrollBarEnabled = true
             setPadding(0, 0, 0, dp(8))
         }
-        page.addView(label("ТВОРЧЕСКИЙ ЦЕХ", 10, violet, true))
-        page.addView(label("Лаборатория", 27, white, true, 5))
-        page.addView(label("Инструменты, которые можно вызвать прямо из диалога.", 13, muted, false, 4))
+        page.addView(label("ASTRA  /  CREATIVE SPACE", 10, cyan, true))
+        page.addView(label("Лаборатория", 29, white, true, 5))
+        page.addView(label("Твои инструменты для изображения, видео и движения.", 13, muted, false, 9))
+        val feature = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            background = round(Color.rgb(20, 31, 48), 19)
+        }
+        feature.addView(label("✦  MOTION LAB", 11, cyan, true))
+        feature.addView(label("Превращай исходные кадры в новые визуальные истории.", 17, white, true, 5))
+        feature.addView(label("Монтаж · камера · темп · цвет · вертикальное видео", 11, muted, false, 9))
+        feature.addView(actionButton("ОТКРЫТЬ MOTION REMIX  →", true, 44) {
+            startActivity(Intent(this, MotionRemixActivity::class.java))
+        }, LinearLayout.LayoutParams(-1, dp(44)))
+        page.addView(feature, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         page.addView(toolTile("Google Flow", "Видео · промпт · результаты") {
             currentTab = "chat"; activeTool = "flow"; scrollChatToBottom = true; flowSection = "prompt"; render()
         })
@@ -2382,14 +2394,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun toolTile(title: String, subtitle: String, click: () -> Unit): View {
         val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(15), dp(14), dp(15), dp(14))
-            background = round(surface, 17)
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(15), dp(13), dp(13), dp(13))
+            background = round(Color.rgb(20, 26, 40), 16)
             setOnClickListener { click() }
         }
-        box.addView(label(title, 16, white, true))
-        box.addView(label(subtitle, 11, muted, false, 4))
-        return box.apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) } }
+        val accent = View(this).apply { setBackgroundColor(cyan) }
+        box.addView(accent, LinearLayout.LayoutParams(dp(3), dp(38)))
+        val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(6), 0) }
+        copy.addView(label(title, 15, white, true))
+        copy.addView(label(subtitle, 11, muted, false, 3))
+        box.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
+        box.addView(label("›", 25, cyan, true))
+        return box.apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(9) } }
     }
 
     private fun sendChat() {
