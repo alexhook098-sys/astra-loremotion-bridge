@@ -219,15 +219,16 @@ class MotionRemixActivity : Activity() {
         options.forEach { (title, value) ->
             val item = TextView(this).apply {
                 text = title; textSize = 11f; gravity = Gravity.CENTER
-                setTextColor(white); setPadding(dp(5), dp(11), dp(5), dp(11))
+                includeFontPadding = false
+                setTextColor(white); setPadding(dp(5), dp(8), dp(5), dp(8))
                 background = android.graphics.drawable.GradientDrawable().apply {
                     setColor(0xFF222A3B.toInt()); cornerRadius = dp(12).toFloat()
                     setStroke(dp(1), 0xFF34445B.toInt())
                 }
                 setOnClickListener { select(value); status.text = "Выбрано · $title" }
             }
-            row.addView(item, LinearLayout.LayoutParams(0, dp(44), 1f).apply {
-                marginEnd = dp(5); topMargin = dp(8)
+            row.addView(item, LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+                marginEnd = dp(5); topMargin = dp(6)
             })
         }
         return row
