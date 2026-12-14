@@ -297,6 +297,9 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 super.onPageFinished(view, url);
                 status.setText("ASTRA Flow VEO: " + url);
                 pageLoaded = true;
+                // Persist Google sign-in cookies after every completed redirect/page load.
+                persistVeoSession("page-finished");
+
                 main.postDelayed(GoogleFlowVeoPanel.this::diagnoseFlowPage, 700L);
                 main.postDelayed(GoogleFlowVeoPanel.this::installVideoCapture, 1400L);
                 main.postDelayed(GoogleFlowVeoPanel.this::installNetworkDiagnostics, 1700L);
@@ -1129,8 +1132,39 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         onHostPause();
     }
 
+    /**
+     * Commit this isolated WebView profile's cookies to persistent storage.
+     * Only cookie names/counts are logged; authentication values are never logged or copied.
+     */
+    public void persistVeoSession(String reason) {
+        try {
+            CookieManager cookies = CookieManager.getInstance();
+            cookies.setAcceptCookie(true);
+            cookies.flush();
+            String flowCookies = cookies.getCookie("https://flow.google.com/");
+            String accountCookies = cookies.getCookie("https://accounts.google.com/");
+            Log.i("ASTRA-FLOW-VEO-SESSION",
+                    "VEO cookie store flushed reason=" + reason
+                    + " flowCookieCount=" + cookieCount(flowCookies)
+                    + " accountsCookieCount=" + cookieCount(accountCookies)
+                    + " profile=google_flow_veo");
+        } catch (Throwable error) {
+            Log.e("ASTRA-FLOW-VEO-SESSION", "Could not persist isolated VEO cookies reason=" + reason, error);
+        }
+    }
+
+    private int cookieCount(String raw) {
+        if (raw == null || raw.trim().isEmpty()) return 0;
+        int count = 0;
+        for (String item : raw.split(";")) {
+            if (item.contains("=")) count++;
+        }
+        return count;
+    }
+
     public void onHostPause() {
         lastLifecycleEvent = "onPause";
+        persistVeoSession("webview-pause");
         if (webView != null) webView.onPause();
     }
     public void onHostResume() {
@@ -1139,11 +1173,16 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
     }
     public void dispose() {
         lastLifecycleEvent = "onDestroy";
+        persistVeoSession("panel-dispose");
         main.removeCallbacks(diagPoll);
         main.removeCallbacks(generationObserver);
         if (flowWakeLock != null && flowWakeLock.isHeld()) flowWakeLock.release();
         flowWakeLock = null;
-        if (webView != null) { webView.stopLoading(); webView.destroy(); webView = null; }
+        if (webView != null) {
+            webView.stopLoading();
+            webView.destroy();
+            webView = null;
+        }
         flowDownloadExecutor.shutdown();
         setVisibility(View.GONE);
     }
