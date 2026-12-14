@@ -103,15 +103,26 @@ class RealSrVideoActivity : Activity() {
                 val param = File(modelDir, "x2.param")
                 val weights = File(modelDir, "x2.bin")
                 check(RealSrModelInstaller.isInstalled(this)) { "Модели RealSR не установлены." }
-                val outputDir = File(work, "upscaled").apply { mkdirs() }
+                val outputDir = File(work, "upscaled")
+                check((outputDir.mkdirs() || outputDir.isDirectory) && outputDir.canWrite()) {
+                    "Не удалось создать папку кадров результата: ${outputDir.absolutePath}"
+                }
                 var handle = 0L
                 try {
                     check(RealSrNative.nativeGpuCount() > 0) { "Vulkan GPU не обнаружен." }
                     handle = RealSrNative.nativeCreate(param.absolutePath, weights.absolutePath, 2, 128, false)
                     check(handle != 0L) { "Не удалось создать RealSR-сессию." }
                     list.forEachIndexed { index, frame ->
+                        check(frame.isFile && frame.length() > 0L) {
+                            "Исходный кадр ${index + 1} отсутствует или пуст: ${frame.name}"
+                        }
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeFile(frame.absolutePath, bounds)
+                        check(bounds.outWidth > 0 && bounds.outHeight > 0) {
+                            "Кадр ${index + 1} повреждён или не PNG (${frame.length()} байт): ${frame.name}"
+                        }
                         val bitmap = BitmapFactory.decodeFile(frame.absolutePath)
-                            ?: error("Не удалось прочитать кадр ${index + 1}.")
+                            ?: error("Не удалось декодировать кадр ${index + 1} (${bounds.outWidth}×${bounds.outHeight}, ${frame.length()} байт).")
                         var out: Bitmap? = null
                         try {
                             require(bitmap.width.toLong() * bitmap.height <= 3_000_000L) {
@@ -119,9 +130,18 @@ class RealSrVideoActivity : Activity() {
                             }
                             out = Bitmap.createBitmap(bitmap.width * 2, bitmap.height * 2, Bitmap.Config.ARGB_8888)
                             check(RealSrNative.nativeUpscale(handle, bitmap, out)) { "Ошибка RealSR на кадре ${index + 1}." }
-                            val target = File(outputDir, frame.name)
-                            FileOutputStream(target).use { stream ->
-                                check(out.compress(Bitmap.CompressFormat.PNG, 100, stream))
+                            val target = File(outputDir, "frame_%08d.png".format(java.util.Locale.US, index + 1))
+                            check(outputDir.isDirectory && outputDir.canWrite()) {
+                                "Папка результата стала недоступна: ${outputDir.absolutePath}"
+                            }
+                            FileOutputStream(target, false).use { stream ->
+                                check(out.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
+                                    "Не удалось записать PNG кадра ${index + 1}."
+                                }
+                                stream.flush()
+                            }
+                            check(target.isFile && target.length() > 0L) {
+                                "Файл результата кадра ${index + 1} не создан."
                             }
                         } finally {
                             bitmap.recycle(); out?.recycle()
@@ -170,6 +190,10 @@ class RealSrVideoActivity : Activity() {
 
     private fun runFfmpeg(command: String): Boolean {
         val session = FFmpegKit.execute(command)
+        if (!ReturnCode.isSuccess(session.returnCode)) {
+            val detail = session.failStackTrace ?: session.allLogsAsString
+            runOnUiThread { status.text = "FFmpeg: ${detail.takeLast(900)}" }
+        }
         return ReturnCode.isSuccess(session.returnCode)
     }
 
