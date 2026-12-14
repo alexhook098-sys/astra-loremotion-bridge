@@ -226,6 +226,8 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         root.addView(status);
 
         webView = new WebView(host);
+        // Select the isolated profile before the WebView is attached, navigated or configured.
+        SiteWebViewFactory.configureIsolated(webView, SiteProfile.google2(), "astra_google_2");
         videoCaptureBridge = new FlowVideoCaptureBridge();
         webView.addJavascriptInterface(videoCaptureBridge, "ASTRAFlowVideo");
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
@@ -240,7 +242,6 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         root.addView(webView, new LinearLayout.LayoutParams(-1, 0, 1f));
         addView(root, new LinearLayout.LayoutParams(-1, -1));
 
-        SiteWebViewFactory.configureIsolated(webView, SiteProfile.google2(), "astra_google_2");
         flowUserAgent = webView.getSettings().getUserAgentString();
 
         webView.setWebChromeClient(new WebChromeClient());
