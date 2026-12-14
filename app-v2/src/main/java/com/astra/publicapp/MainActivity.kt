@@ -75,6 +75,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var flowPrompt = ""
     private var flowInFlightPrompt = ""
     private var flowPromptInput: EditText? = null
+    private var google2Panel: Google2BrowserPanel? = null
+    private var google2Section = "prompt"
+    private var google2Prompt = ""
+    private var google2PromptInput: EditText? = null
     private var zskySection = "prompt"
     private var zskyPrompt = ""
     private var zskyPromptInput: EditText? = null
@@ -201,6 +205,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         videoStudioPlayer = null
         if (::tts.isInitialized) tts.shutdown()
         flowPanel?.dispose(); flowPanel = null
+        google2Panel?.dispose(); google2Panel = null
         zskyPanel?.dispose(); zskyPanel = null
         loreMotionPanel?.dispose(); loreMotionPanel = null
         perchancePanel?.dispose(); perchancePanel = null
@@ -320,6 +325,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             } else if (role == "assistant") addAssistantBubble(content)
         }
         if (activeTool == "flow") addFlowPanel(transcript)
+        if (activeTool == "google2") addGoogle2Panel(transcript)
         // Flow-only V2: ZSky and LoreMotion panels are intentionally not exposed.
         if (activeTool == "perchance") addPerchancePanel(transcript)
         if (activeTool == "bing") addBingPanel(transcript)
@@ -470,6 +476,39 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             workerHost.addView(flowPanel, FrameLayout.LayoutParams(-1, -1))
         }
         flowPanel?.onHostResume()
+    }
+
+    private fun ensureGoogle2Panel(prompt: String = google2Prompt) {
+        if (google2Panel == null) {
+            google2Panel = SiteAdapterRegistry.create("google_2", this, prompt, google2Listener) as Google2BrowserPanel
+            workerHost.addView(google2Panel, FrameLayout.LayoutParams(-1, -1))
+        }
+        google2Panel?.onHostResume()
+    }
+
+    private val google2Listener = object : GeneratorResultListener {
+        override fun onFlowProgress(message: String) {
+            prefs.edit().putString("google2_last_status", message).apply()
+            main.post { if (!isFinishing && !isDestroyed) toast("Google 2: $message") }
+        }
+        override fun onFlowVideoReady(uri: Uri) {
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                val completedPrompt = prefs.getString("google2_inflight_prompt", google2Prompt).orEmpty()
+                if (saveGeneratedMedia(uri, "video", completedPrompt, "google2")) {
+                    history.add(JSONObject().put("role", "assistant")
+                        .put("content", "Видео Google 2 готово")
+                        .put("mediaUri", uri.toString()).put("mediaType", "video")
+                        .put("mediaSource", "google2").put("prompt", completedPrompt)
+                        .put("created", System.currentTimeMillis()))
+                    saveHistory()
+                    toast("Google 2: видео готово · результат добавлен в чат")
+                    if (currentTab == "chat") { scrollChatToBottom = true; render() }
+                }
+                prefs.edit().remove("google2_inflight_prompt").apply()
+            }
+        }
+        override fun onPerchanceImageReady(uri: Uri) { }
     }
 
     private fun ensureBingPanel(prompt: String = "") {
@@ -857,6 +896,91 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
 
+
+    private fun addGoogle2Panel(parent: LinearLayout) {
+        google2Prompt = prefs.getString("google2_prompt", google2Prompt).orEmpty()
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(13), dp(14), dp(13), dp(14))
+            background = round(Color.rgb(21, 22, 37), 20)
+        }
+        val title = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        title.addView(label("✧  GOOGLE 2", 15, white, true), LinearLayout.LayoutParams(0, -2, 1f))
+        title.addView(label("ВСТРОЕННЫЙ ИНСТРУМЕНТ", 8, green, true))
+        card.addView(title)
+        val tabs = LinearLayout(this).apply { gravity = Gravity.CENTER }
+        listOf("prompt" to "Промпт", "generation" to "Генерация", "videos" to "Мои видео").forEach { (key, name) ->
+            tabs.addView(chip(name, google2Section == key) {
+                if (google2Section == "prompt") google2Prompt = google2PromptInput?.text?.toString().orEmpty()
+                google2Section = key
+                render()
+            }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { rightMargin = dp(4) })
+        }
+        card.addView(tabs, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        when (google2Section) {
+            "prompt" -> {
+                card.addView(label("Тот же Google Flow · второй аккаунт", 17, white, true, 15))
+                card.addView(actionButton("Открыть Google 2 внутри ASTRA", false, 44) {
+                    ensureGoogle2Panel()
+                    google2Panel?.showForLogin()
+                }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+                val prompt = EditText(this).apply {
+                    setText(google2Prompt)
+                    setTextColor(white); setHintTextColor(muted)
+                    hint = "Опиши сцену, движение камеры, стиль и атмосферу…"
+                    minLines = 4; maxLines = 7; textSize = 14f; gravity = Gravity.TOP
+                    setPadding(dp(12), dp(12), dp(12), dp(12)); background = round(surface2, 14)
+                }
+                google2PromptInput = prompt
+                card.addView(prompt, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+                card.addView(actionButton("Сохранить промпт", true, 44) {
+                    google2Prompt = prompt.text.toString().trim()
+                    prefs.edit().putString("google2_prompt", google2Prompt).apply()
+                    google2Section = "generation"; render()
+                }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(9) })
+            }
+            "generation" -> {
+                card.addView(label(if (google2Prompt.isBlank()) "Сначала подготовим промпт." else google2Prompt, 13, muted, false, 15))
+                card.addView(actionButton("Открыть Google 2 / войти во второй аккаунт", false, 44) {
+                    ensureGoogle2Panel(); google2Panel?.showForLogin()
+                }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+                card.addView(actionButton("Создать видео", true, 46) {
+                    google2Prompt = google2PromptInput?.text?.toString()?.trim().orEmpty().ifBlank { google2Prompt }
+                    prefs.edit().putString("google2_prompt", google2Prompt).apply()
+                    if (google2Prompt.isBlank()) toast("Сначала введи промпт.")
+                    else {
+                        ensureGoogle2Panel()
+                        prefs.edit().putString("google2_inflight_prompt", google2Prompt).commit()
+                        google2Panel?.submitPrompt(google2Prompt)
+                        toast("Передаю запрос Google 2…")
+                    }
+                }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+            }
+            else -> {
+                val media = try { JSONArray(prefs.getString("generated_media", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
+                val videos = (0 until media.length()).mapNotNull { media.optJSONObject(it) }.filter { it.optString("type") == "video" && it.optString("source") == "google2" }
+                if (videos.isEmpty()) card.addView(label("Готовые видео Google 2 будут собираться здесь автоматически.", 13, muted, false, 14))
+                else {
+                    card.addView(label("Сохранённые видео · ${videos.size}", 13, muted, false, 12))
+                    val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                    videos.asReversed().forEach { item ->
+                        addMediaCard(list, Uri.parse(item.optString("uri")), "video", item.optLong("created"), false, item.optString("prompt"), "google2")
+                    }
+                    val scroll = ScrollView(this).apply {
+                        isFillViewport = false; isNestedScrollingEnabled = true
+                        addView(list, FrameLayout.LayoutParams(-1, -2))
+                    }
+                    card.addView(scroll, LinearLayout.LayoutParams(-1, dp(440)))
+                }
+                card.addView(actionButton("Вернуться в чат", true, 42) {
+                    google2Section = "prompt"; currentTab = "chat"; activeTool = ""; render()
+                }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(10) })
+            }
+        }
+        card.addView(chip("Свернуть инструмент") { google2Panel?.hideForChat(); activeTool = ""; render() },
+            LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(10) })
+        parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(13) })
+    }
 
     private fun addAlicePanel(parent: LinearLayout) {
         val card = LinearLayout(this).apply {
@@ -2323,6 +2447,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         page.addView(toolTile("Google Flow", "Видео · промпт · результаты") {
             currentTab = "chat"; activeTool = "flow"; scrollChatToBottom = true; flowSection = "prompt"; render()
         })
+        page.addView(toolTile("Google 2", "Второй аккаунт · отдельная сессия · тот же Google Flow") {
+            currentTab = "chat"; activeTool = "google2"; scrollChatToBottom = true; google2Section = "prompt"; render()
+        })
         page.addView(toolTile("Perchance", "Генерация изображений") { currentTab = "chat"; activeTool = "perchance"; scrollChatToBottom = true; render() })
         page.addView(toolTile("Bing Image Creator", "Генерация изображений Microsoft · фоновый режим") { currentTab = "chat"; activeTool = "bing"; scrollChatToBottom = true; render() })
         page.addView(toolTile("Alice · оживление картин", "Фото → анимация → видео") { currentTab = "chat"; activeTool = "alice"; scrollChatToBottom = true; render() })
@@ -2418,6 +2545,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         history.add(JSONObject().put("role", "user").put("content", text))
         saveHistory()
         val lower = text.lowercase()
+        if (lower.contains("google 2") || lower.contains("google2") || lower.contains("гугл 2") || lower.contains("второй flow") || lower.contains("второй флоу")) {
+            activeTool = "google2"; scrollChatToBottom = true; google2Section = "prompt"
+            google2Prompt = prefs.getString("google2_prompt", google2Prompt).orEmpty()
+            ensureGoogle2Panel()
+            history.add(JSONObject().put("role", "assistant").put("content", "Открываю Google 2 — отдельную сессию второго аккаунта Google Flow. 💜"))
+            saveHistory(); render(); return
+        }
         if (lower.contains("flow") || lower.contains("флоу")) {
             activeTool = "flow"; scrollChatToBottom = true; flowSection = "prompt"; ensureFlowPanel()
             history.add(JSONObject().put("role", "assistant").put("content", "Открываю Google Flow прямо здесь. Давай подготовим запрос вместе. 💜")); saveHistory()
