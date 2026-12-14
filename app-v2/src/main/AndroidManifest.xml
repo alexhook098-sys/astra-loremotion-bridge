@@ -26,6 +26,13 @@
             android:name=".VideoStudioActivity"
             android:exported="false"
             android:hardwareAccelerated="true" />
+        <!-- Independent process/profile so Google Flow VEO never shares first Flow cookies or storage. -->
+        <activity
+            android:name=".GoogleFlowVeoActivity"
+            android:exported="false"
+            android:process=":flowveo"
+            android:launchMode="singleTask"
+            android:hardwareAccelerated="true" />
         <activity
             android:name=".RadioActivity"
             android:exported="false"
