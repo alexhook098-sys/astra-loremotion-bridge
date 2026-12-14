@@ -23,7 +23,7 @@
             android:name=".RealSrPhotoActivity"
             android:exported="false" />
         <activity
-            android:name=".MotionRemixActivity"
+            android:name=".VideoStudioActivity"
             android:exported="false"
             android:hardwareAccelerated="true" />
         <activity
