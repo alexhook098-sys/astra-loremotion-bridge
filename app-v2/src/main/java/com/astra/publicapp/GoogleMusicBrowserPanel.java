@@ -368,7 +368,45 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
 
     @Override public boolean observeTask(String providerTaskId) { return false; }
     @Override public void onHostResume() {
-        if (webView != null) { webView.onResume(); webView.resumeTimers(); if (pendingPrompt != null) mainHandler.postDelayed(() -> attemptPendingPrompt(), 500); }
+        if (webView != null) {
+            webView.onResume();
+            webView.resumeTimers();
+            // Flow Music sometimes restores only the Producer shell after Android
+            // recreates/resumes the host. A Library -> Chat tab cycle forces the
+            // site's SPA to hydrate its conversation list without discarding login.
+            mainHandler.postDelayed(() -> recoverProducerScreen(), 1600);
+            if (pendingPrompt != null) mainHandler.postDelayed(() -> attemptPendingPrompt(), 2200);
+        }
+    }
+
+    private void recoverProducerScreen() {
+        if (disposed || webView == null || !pageLoaded) return;
+        String js = "(function(){try{"
+                + "const norm=s=>(s||'').replace(/\\s+/g,' ').trim().toLowerCase();"
+                + "const vis=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden'};"
+                + "const body=norm(document.body?document.body.innerText:'');"
+                + "const hasContent=[...document.querySelectorAll('article,[role=article],[data-testid*=message],audio,button')].some(e=>vis(e)&&norm(e.innerText||e.getAttribute('aria-label')).length>12);"
+                + "const composer=[...document.querySelectorAll('textarea,[contenteditable=true],[role=textbox]')].some(vis);"
+                + "const blankProducer=body.includes('producer')&&composer&&!hasContent&&body.length<260;"
+                + "if(!blankProducer)return 'healthy';"
+                + "const tabs=[...document.querySelectorAll('button,[role=tab],[role=button],a')].filter(vis);"
+                + "const lib=tabs.find(e=>/^(library|библиотека)$/.test(norm(e.innerText||e.getAttribute('aria-label'))));"
+                + "const chat=tabs.find(e=>/^(chat|чат)$/.test(norm(e.innerText||e.getAttribute('aria-label'))));"
+                + "if(!lib||!chat)return 'blank_tabs_missing';"
+                + "lib.click();setTimeout(()=>{try{const fresh=[...document.querySelectorAll('button,[role=tab],[role=button],a')].filter(vis);"
+                + "const c=fresh.find(e=>/^(chat|чат)$/.test(norm(e.innerText||e.getAttribute('aria-label'))));if(c)c.click();}catch(e){}},650);"
+                + "return 'recovered';"
+                + "}catch(e){return 'error';}})()";
+        webView.evaluateJavascript(js, value -> {
+            if (disposed || status == null || value == null) return;
+            if (value.contains("recovered")) {
+                status.setText("Google Music восстановил экран Producer · проверяю появление новых песен…");
+                mainHandler.postDelayed(() -> { if (!disposed && webView != null) installTrackObserver(webView); }, 1100);
+            } else if (value.contains("blank_tabs_missing")) {
+                status.setText("Google Music открыл Producer, но чат ещё не готов. Обновляю страницу…");
+                webView.postDelayed(() -> { if (!disposed && webView != null) webView.reload(); }, 900);
+            }
+        });
     }
     private void flushMusicSession() {
         try {
