@@ -271,7 +271,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "chat" -> root.addView(buildChat(), LinearLayout.LayoutParams(-1, 0, 1f))
             "gallery" -> root.addView(buildGallery(), LinearLayout.LayoutParams(-1, 0, 1f))
             "memory" -> root.addView(buildMemory(), LinearLayout.LayoutParams(-1, 0, 1f))
-            else -> root.addView(buildLab(), LinearLayout.LayoutParams(-1, 0, 1f))
+            "studio" -> root.addView(buildStudio(), LinearLayout.LayoutParams(-1, 0, 1f))
+            "lab" -> root.addView(buildLab(), LinearLayout.LayoutParams(-1, 0, 1f))
+            else -> root.addView(buildChat(), LinearLayout.LayoutParams(-1, 0, 1f))
         }
         root.addView(buildNavigation(), LinearLayout.LayoutParams(-1, dp(68)))
         visibleRoot = root
@@ -2501,6 +2503,119 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return page
     }
 
+    private fun buildStudio(): View {
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            isVerticalScrollBarEnabled = false
+        }
+        val page = pageColumn()
+        page.setPadding(dp(3), dp(10), dp(3), dp(16))
+
+        val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        titles.addView(label("ASTRA CREATIVE WORKSPACE", 10, cyan, true))
+        titles.addView(label("Твоя студия", 25, white, true, 2))
+        head.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
+        head.addView(iconButton("⋯") { openStudioMenu() })
+        page.addView(head, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
+
+        val workspace = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(15), dp(15), dp(15), dp(15))
+            background = gradient(Color.rgb(24, 49, 69), Color.rgb(17, 31, 49), 22)
+        }
+        workspace.addView(label("РАБОЧАЯ ОБЛАСТЬ", 10, cyan, true, 5))
+        workspace.addView(label("Новый творческий проект", 20, white, true, 5))
+        workspace.addView(label("Выбери материал или начни с идеи. Здесь будет собираться твоя работа — от первого кадра до готового результата.", 12, muted, false, 12))
+        val canvas = FrameLayout(this).apply {
+            background = round(Color.rgb(11, 23, 38), 18)
+            minimumHeight = dp(170)
+        }
+        val canvasContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+        }
+        val mediaCount = try { JSONArray(prefs.getString("generated_media", "[]") ?: "[]").length() } catch (_: Exception) { 0 }
+        canvasContent.addView(label("✧", 34, cyan, true).apply { gravity = Gravity.CENTER })
+        canvasContent.addView(label(if (mediaCount > 0) "Твои материалы готовы к работе" else "Холст пока свободен", 15, white, true, 4).apply { gravity = Gravity.CENTER })
+        canvasContent.addView(label(if (mediaCount > 0) "В галерее сохранено материалов: $mediaCount" else "Добавь изображение, видео или опиши идею Лире.", 11, muted, false, 2).apply { gravity = Gravity.CENTER })
+        canvas.addView(canvasContent, FrameLayout.LayoutParams(-1, -1))
+        workspace.addView(canvas)
+        val canvasActions = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        canvasActions.addView(actionButton("＋  Добавить материал", false, 42) { pickVideoFromPhone() },
+            LinearLayout.LayoutParams(0, dp(42), 1f).apply { rightMargin = dp(6); topMargin = dp(9) })
+        canvasActions.addView(actionButton("Галерея", false, 42) {
+            currentTab = "gallery"; render()
+        }, LinearLayout.LayoutParams(dp(94), dp(42)).apply { topMargin = dp(9) })
+        workspace.addView(canvasActions)
+        page.addView(workspace, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
+
+        val assistant = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(15), dp(14), dp(15), dp(14))
+            background = round(Color.rgb(22, 43, 56), 20)
+        }
+        val assistantHead = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        assistantHead.addView(label("✦", 23, cyan, true), LinearLayout.LayoutParams(dp(36), -2))
+        val assistantTitle = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        assistantTitle.addView(label("Лира · творческий помощник", 15, white, true))
+        assistantTitle.addView(label("Помогу придумать и собрать рабочий процесс", 10, muted, false, 1))
+        assistantHead.addView(assistantTitle, LinearLayout.LayoutParams(0, -2, 1f))
+        assistant.addView(assistantHead)
+        val idea = EditText(this).apply {
+            hint = "Опиши, что хочешь создать…"
+            setTextColor(white); setHintTextColor(muted); textSize = 14f
+            minLines = 2; maxLines = 4; background = round(Color.rgb(13, 29, 43), 13)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+        }
+        assistant.addView(idea, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(11) })
+        assistant.addView(actionButton("Обсудить с Лирой  →", true, 46) {
+            val prompt = idea.text?.toString()?.trim().orEmpty()
+            currentTab = "chat"; render()
+            if (prompt.isNotEmpty()) composer?.setText(prompt)
+        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(9) })
+        page.addView(assistant, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
+
+        page.addView(label("БЫСТРЫЙ СТАРТ", 10, cyan, true, 5))
+        val quick = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        quick.addView(toolTile("Создать изображение", "Открыть генератор изображений") {
+            currentTab = "chat"; activeTool = "bing"; render()
+        })
+        quick.addView(toolTile("Создать видео", "Открыть видеостудию ASTRA") {
+            startActivity(Intent(this, VideoStudioActivity::class.java))
+        })
+        quick.addView(toolTile("Создать музыку", "Открыть Google Music") {
+            currentTab = "chat"; activeTool = "google_music"; render()
+        })
+        quick.addView(toolTile("Оживить фотографию", "Открыть Alice") {
+            currentTab = "chat"; activeTool = "alice"; render()
+        })
+        page.addView(quick, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+        page.addView(actionButton("Все инструменты и сервисы  →", false, 44) {
+            currentTab = "lab"; render()
+        }, LinearLayout.LayoutParams(-1, dp(44)))
+        scroll.addView(page, ViewGroup.LayoutParams(-1, -2))
+        return scroll
+    }
+
+    private fun openStudioMenu() {
+        val options = arrayOf("Все инструменты", "Открыть галерею проектов", "Новый чат с Лирой")
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Рабочая студия")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> { currentTab = "lab"; render() }
+                    1 -> { currentTab = "gallery"; render() }
+                    2 -> { currentTab = "chat"; newChat() }
+                }
+            }
+            .setNegativeButton("Закрыть", null)
+            .show()
+    }
+
     private fun buildLab(): View {
         // A focused tool workspace: no duplicate brand header or decorative READY tiles.
         val scroll = ScrollView(this).apply {
@@ -2603,8 +2718,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             background = round(surface, 21)
             setPadding(dp(5), dp(5), dp(5), dp(5))
         }
-        listOf(Triple("chat", "◉", "Чат"), Triple("gallery", "▧", "Галерея"),
-            Triple("memory", "◇", "Память"), Triple("lab", "⌘", "Лаборатория")).forEach { (key, glyph, title) ->
+        listOf(Triple("chat", "◉", "Чат"), Triple("gallery", "▧", "Проекты"),
+            Triple("memory", "◇", "Память"), Triple("studio", "✦", "Студия")).forEach { (key, glyph, title) ->
             val selected = currentTab == key
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
