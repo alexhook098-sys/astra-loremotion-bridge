@@ -2545,7 +2545,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         canvas.addView(canvasContent, FrameLayout.LayoutParams(-1, -1))
         workspace.addView(canvas)
         val canvasActions = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        canvasActions.addView(actionButton("＋  Добавить материал", false, 42) { pickVideoFromPhone() },
+        canvasActions.addView(actionButton("＋  Добавить видео", false, 42) { pickVideoFromPhone() },
             LinearLayout.LayoutParams(0, dp(42), 1f).apply { rightMargin = dp(6); topMargin = dp(9) })
         canvasActions.addView(actionButton("Галерея", false, 42) {
             currentTab = "gallery"; render()
