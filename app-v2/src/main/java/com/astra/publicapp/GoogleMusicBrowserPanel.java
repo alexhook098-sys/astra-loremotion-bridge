@@ -27,6 +27,9 @@ import android.widget.Button;
 import android.graphics.Color;
 import org.json.JSONObject;
 import android.widget.Toast;
+import android.app.AlertDialog;
+import android.content.ClipboardManager;
+import android.content.ClipData;
 
 import java.util.Locale;
 
@@ -43,6 +46,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
     private final java.util.Set<String> capturedTracks = new java.util.HashSet<>();
     private WebView webView;
     private TextView status;
+    private final java.util.ArrayDeque<String> diagnosticLines = new java.util.ArrayDeque<>();
     private boolean disposed;
     private boolean producerOpenRequested;
     private boolean pageLoaded;
@@ -85,7 +89,17 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         status.setTextColor(android.graphics.Color.rgb(155, 163, 187));
         status.setTextSize(11);
         status.setPadding(14, 7, 14, 7);
-        addView(status, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        LinearLayout statusRow = new LinearLayout(host);
+        statusRow.setOrientation(HORIZONTAL);
+        statusRow.setGravity(Gravity.CENTER_VERTICAL);
+        statusRow.addView(status, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+        Button diagButton = new Button(host);
+        diagButton.setText("Диагностика");
+        diagButton.setTextSize(9);
+        diagButton.setOnClickListener(v -> showDiagnostics());
+        statusRow.addView(diagButton, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
+        addView(statusRow, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        diag("panel_created", "Google Music panel initialized");
 
         // The prompt editor lives in ASTRA chat. This surface is only the
         // authenticated Google Music workspace; do not duplicate the form here.
@@ -103,12 +117,15 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         webView.addJavascriptInterface(new MusicBlobBridge(), "ASTRAMusicBridge");
         webView.setWebViewClient(new WebViewClient() {
             @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
-                if (status != null) status.setText("Google Music · загружается…");
+                diag("page_started", url);
+                pageLoaded = false;
+                if (status != null status.setText("Google Music · загружается…");
             }
             @Override public void onPageFinished(WebView view, String url) {
                 if (status != null && !disposed) {
                     status.setText("Google Music · отдельная сессия · готово к работе");
                     pageLoaded = true;
+                    diag("page_finished", url);
                     installTrackObserver(view);
                     if (pendingPrompt != null) mainHandler.postDelayed(() -> attemptPendingPrompt(), 700);
                     // Do not guess or click through onboarding/login screens.
@@ -124,9 +141,39 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         webView.loadUrl(profile().startUrl);
     }
 
+    private synchronized void diag(String event, String detail) {
+        String line = new java.text.SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new java.util.Date())
+                + " [" + event + "] " + (detail == null ? "" : detail.replace('\n', ' '));
+        while (diagnosticLines.size() >= 150) diagnosticLines.removeFirst();
+        diagnosticLines.addLast(line);
+        StringBuilder all = new StringBuilder();
+        for (String item : diagnosticLines) all.append(item).append('\n');
+        host.getSharedPreferences("astra_v2", Context.MODE_PRIVATE).edit()
+                .putString("google_music_diagnostics", all.toString()).apply();
+    }
+
+    private void showDiagnostics() {
+        StringBuilder report = new StringBuilder("ASTRA Google Music diagnostics\n")
+                .append("Page loaded: ").append(pageLoaded).append("\n")
+                .append("WebView: ").append(webView != null).append("\n")
+                .append("Pending prompt: ").append(pendingPrompt != null).append("\n")
+                .append("Last song URL: ").append(host.getSharedPreferences("astra_v2", Context.MODE_PRIVATE)
+                        .getString("google_music_last_song_url", "—")).append("\n\n");
+        synchronized (this) { for (String line : diagnosticLines) report.append(line).append('\n'); }
+        new AlertDialog.Builder(host).setTitle("Диагностика Google Music")
+                .setMessage(report.toString()).setNegativeButton("Закрыть", null)
+                .setPositiveButton("Копировать", (d, w) -> {
+                    ClipboardManager cm = (ClipboardManager) host.getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("ASTRA Google Music diagnostics", report.toString()));
+                    Toast.makeText(host, "Диагностика скопирована", Toast.LENGTH_SHORT).show();
+                }).show();
+    }
+
     private final class MusicBlobBridge {
+        @JavascriptInterface public void onDiagnostic(String event, String detail) { diag("web_" + event, detail); }
         @JavascriptInterface public void onTrackDetected(String title, String duration, String description, String coverUrl) {
             if (disposed) return;
+            diag("song_detected", "title=" + title + " duration=" + duration);
             mainHandler.post(() -> {
                 if (!disposed && status != null)
                     status.setText("Найдена новая песня: " + (title == null ? "Google Music" : title) + " · запускаю сохранение…");
@@ -150,7 +197,8 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
             });
         }
         @JavascriptInterface public void onTrack(String audioBase64, String title, String coverBase64, String mimeType) {
-            if (disposed || audioBase64 == null || audioBase64.isEmpty()) return;
+            if (disposed || audioBase64 == null || audioBase64.isEmpty()) { diag("audio_bridge_empty", "base64 missing"); return; }
+            diag("audio_bridge_received", "title=" + title + " chars=" + audioBase64.length() + " mime=" + mimeType);
             new Thread(() -> {
                 try {
                     byte[] audio = Base64.decode(audioBase64, Base64.DEFAULT);
@@ -162,6 +210,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
                     String ext = mimeType != null && mimeType.toLowerCase(Locale.ROOT).contains("wav") ? ".wav" : mimeType != null && (mimeType.toLowerCase(Locale.ROOT).contains("mp4") || mimeType.toLowerCase(Locale.ROOT).contains("m4a")) ? ".m4a" : mimeType != null && mimeType.toLowerCase(Locale.ROOT).contains("ogg") ? ".ogg" : mimeType != null && mimeType.toLowerCase(Locale.ROOT).contains("mpeg") ? ".mp3" : ".audio";
                     File audioFile = new File(dir, safe + "_" + System.currentTimeMillis() + ext);
                     try (FileOutputStream out = new FileOutputStream(audioFile)) { out.write(audio); }
+                    diag("audio_saved", audioFile.getAbsolutePath() + " bytes=" + audio.length);
                     String coverPath = "";
                     if (coverBase64 != null && !coverBase64.isEmpty()) {
                         byte[] cover = Base64.decode(coverBase64, Base64.DEFAULT);
@@ -174,10 +223,13 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
                     final String name = safe;
                     final String art = coverPath;
                     host.runOnUiThread(() -> {
-                        if (!disposed && resultListener != null)
+                        if (!disposed && resultListener != null) {
                             resultListener.onGoogleMusicTrackReady(Uri.fromFile(audioFile), name, art);
+                            diag("result_delivered", audioFile.getName());
+                        } else diag("result_not_delivered", "disposed=" + disposed + " listener=" + (resultListener != null));
                     });
                 } catch (Exception e) {
+                    diag("audio_save_error", e.toString());
                     host.runOnUiThread(() -> { if (status != null) status.setText("Не удалось сохранить песню: " + e.getMessage()); });
                 }
             }).start();
@@ -236,7 +288,8 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
     }
 
     private void enqueueAudioDownload(String rawUrl, String userAgent, String mimeType) {
-        if (rawUrl == null || rawUrl.trim().isEmpty()) return;
+        if (rawUrl == null || rawUrl.trim().isEmpty()) { diag("download_callback_empty", "url missing"); return; }
+        diag("download_callback", rawUrl.substring(0, Math.min(140, rawUrl.length())) + " mime=" + mimeType);
         if (rawUrl.startsWith("blob:")) {
             // DownloadListener may intercept the site's blob download before
             // the DOM click observer sees it. Fetch it inside the originating page.
@@ -345,6 +398,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
             return;
         }
         promptAttemptRunning = true;
+        diag("prompt_attempt", "length=" + pendingPrompt.length());
         submitPromptNow(pendingPrompt);
     }
 
@@ -378,6 +432,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
                 Object decoded = new org.json.JSONTokener(raw).nextValue();
                 JSONObject result = decoded instanceof JSONObject ? (JSONObject) decoded : new JSONObject(String.valueOf(decoded));
                 String state = result.optString("state", "unknown");
+                diag("prompt_result", state);
                 promptAttemptRunning = false;
                 if ("clicked".equals(state) || "form_submitted".equals(state)) {
                     pendingPrompt = null;
@@ -401,6 +456,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
 
     @Override public boolean observeTask(String providerTaskId) { return false; }
     @Override public void onHostResume() {
+        diag("host_resume", "pageLoaded=" + pageLoaded + " url=" + (webView == null ? "null" : webView.getUrl()));
         if (webView != null) {
             webView.onResume();
             webView.resumeTimers();
@@ -459,6 +515,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
     }
 
     @Override public void onHostPause() {
+        diag("host_pause", "url=" + (webView == null ? "null" : webView.getUrl()));
         flushMusicSession();
         if (webView != null) webView.onPause();
     }
