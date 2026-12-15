@@ -28,6 +28,7 @@ on:
       - feature/astra-v2-loremotion-chat-integration
       - feature/astra-universal-site-engine
       - feature/astra-v2-flow-only
+      - feature/v2-universal-service-inspector
       - fix/astra-v2-chat-scroll-and-composer
       - feature/astra-v2-modular-site-adapters
       - feature/astra-v2-clean-no-leonardo
