@@ -104,6 +104,11 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         inspectButton.setTextSize(10);
         inspectButton.setOnClickListener(v -> inspectServicePage());
         addView(inspectButton, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        Button accessibilityButton = new Button(host);
+        accessibilityButton.setText("ИССЛЕДОВАТЬ ANDROID ACCESSIBILITY");
+        accessibilityButton.setTextSize(10);
+        accessibilityButton.setOnClickListener(v -> inspectAccessibilityTree());
+        addView(accessibilityButton, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         diag("panel_created", "Google Music panel initialized");
 
         // The prompt editor lives in ASTRA chat. This surface is only the
@@ -217,6 +222,37 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
                         .setMessage(message).setPositiveButton("Закрыть", null).show();
             }
         });
+    }
+
+    private void inspectAccessibilityTree() {
+        if (!UniversalAccessibilityInspector.isConnected()) {
+            new AlertDialog.Builder(host)
+                    .setTitle("Нужно разрешить Accessibility")
+                    .setMessage("Включи «ASTRA Universal Inspector» в настройках специальных возможностей Android. Сервис только читает дерево окон и элементов: он не нажимает кнопки и не вводит текст.")
+                    .setNegativeButton("Отмена", null)
+                    .setPositiveButton("Открыть настройки", (d, w) -> {
+                        try {
+                            host.startActivity(new android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                        } catch (Exception e) {
+                            Toast.makeText(host, "Не удалось открыть настройки", Toast.LENGTH_SHORT).show();
+                        }
+                    }).show();
+            return;
+        }
+        JSONObject snapshot = UniversalAccessibilityInspector.capture(host.getPackageName());
+        diag("accessibility_inspection", snapshot.toString().substring(0, Math.min(1200, snapshot.toString().length())));
+        String report = "ASTRA ACCESSIBILITY SNAPSHOT\\n"
+                + "Только окна ASTRA · без действий над элементами\\n\\n"
+                + snapshot.toString();
+        new AlertDialog.Builder(host)
+                .setTitle("Дерево Android-интерфейса")
+                .setMessage(report)
+                .setNegativeButton("Закрыть", null)
+                .setPositiveButton("Копировать", (d, w) -> {
+                    ClipboardManager cm = (ClipboardManager) host.getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("ASTRA Accessibility snapshot", report));
+                    Toast.makeText(host, "Дерево скопировано", Toast.LENGTH_SHORT).show();
+                }).show();
     }
 
     private void compareInspection(JSONObject after) {
