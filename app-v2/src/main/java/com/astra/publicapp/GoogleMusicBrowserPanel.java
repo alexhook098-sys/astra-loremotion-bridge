@@ -279,7 +279,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
             + "setTimeout(()=>{for(const x of document.querySelectorAll('a[download][href^=\"blob:\"]'))fetchBlob(x.href,d.title);},350);}"
             + "}catch(x){try{b.onDiagnostic(\"download_exception\",String(x));b.onDownloadState(d.title,'download_error');}catch(y){}}};"
             + "const scan=()=>{route();const found=cards();for(const x of found){const d=x.d;if(!baseline.has(d.key)){if(!reported.has(d.key)){reported.add(d.key);activeTitle=d.title;"
-            + "try{b.onTrackDetected(d.title,d.duration,d.text,d.cover);b.onDiagnostic(\\\"new_song_card\\\",d.title+\\\" \\"+d.duration+\\\" link=\\\"+d.link);}catch(e){}download(x.e,d);}}}"
+            + "try{b.onTrackDetected(d.title,d.duration,d.text,d.cover);b.onDiagnostic(\"new_song_card\",d.title+\" \"+d.duration+\" link=\"+d.link);}catch(e){}download(x.e,d);}}}"
             + "for(const a of document.querySelectorAll('audio,audio source,source[src],a[download][href^=\"blob:\"]')){const u=a.currentSrc||a.src||a.href||a.getAttribute('src')||'';if(u.startsWith('blob:'))fetchBlob(u,activeTitle);}};"
             + "for(const x of cards())baseline.add(x.d.key);"
             + "document.addEventListener('click',e=>{const a=e.target&&e.target.closest('a[download],a[href^=\"blob:\"]');if(a){const u=a.href||a.getAttribute('href')||'';if(u.startsWith('blob:'))fetchBlob(u,activeTitle);}},true);"
