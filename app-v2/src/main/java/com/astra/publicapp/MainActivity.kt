@@ -392,7 +392,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(dp(6), dp(10), dp(5), dp(10))
             isEnabled = !busy
         }
-        val plusButton = actionButton("＋", false, 48) { showComposerActions(composerRow.getChildAt(1)) }.apply {
+        val plusButton = actionButton("＋", false, 48) { showComposerActions(composerRow.getChildAt(0)) }.apply {
             textSize = 24f; setTextColor(cyan); background = round(Color.rgb(28, 61, 70), 15)
         }
         composerRow.addView(plusButton, LinearLayout.LayoutParams(dp(46), dp(48)))
