@@ -2556,7 +2556,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         tools.addView(toolTile("ASTRA VIDEO", "Плеер · эффекты · камера · монтажная шкала · MP4") { startActivity(Intent(this, VideoStudioActivity::class.java)) })
         tools.addView(toolTile("LIRA Motion Studio", "GIF · VIDEO · MOTION") { toast("Откроем LIRA Motion Studio отдельной встроенной панелью.") })
         page.addView(tools)
-        scroll.addView(page, ScrollView.LayoutParams(
+        scroll.addView(page, ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
         return scroll
