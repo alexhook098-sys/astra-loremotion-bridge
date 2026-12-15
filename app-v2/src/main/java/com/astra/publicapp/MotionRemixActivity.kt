@@ -55,8 +55,8 @@ class MotionRemixActivity : Activity() {
             setBackgroundColor(ink)
         }
         page.addView(text("ASTRA  /  CREATIVE LAB", 11, cyan, true))
-        page.addView(text("Motion Remix", 29, white, true).padTop(5))
-        page.addView(text("Преобразуй настроение и ритм своего видео.", 14, muted).padTop(4))
+        page.addView(text("LIRA Motion Studio", 29, white, true).padTop(5))
+        page.addView(text("Локальная обработка движения и монтаж видео без облачной генерации.", 14, muted).padTop(4))
         val intro = panel()
         intro.addView(text("01  ·  SOURCE VIDEO", 11, cyan, true))
         intro.addView(text("Твоя сцена — основа нового монтажа.", 14, white, true).padTop(5))
