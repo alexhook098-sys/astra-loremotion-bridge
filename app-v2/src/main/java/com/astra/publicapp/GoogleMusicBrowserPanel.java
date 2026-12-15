@@ -133,7 +133,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
             request.setAllowedOverRoaming(true);
             request.setDestinationInExternalPublicDir(Environment.DIRECTORY_MUSIC, "ASTRA/Music/" + name);
             if (userAgent != null && !userAgent.isEmpty()) request.addRequestHeader("User-Agent", userAgent);
-            String cookie = CookieManager.getInstance().getCookie(rawUrl);
+            String cookie = androidx.webkit.WebViewCompat.getProfile(webView).getCookieManager().getCookie(rawUrl);
             if (cookie != null && !cookie.isEmpty()) request.addRequestHeader("Cookie", cookie);
             manager.enqueue(request);
             status.setText("Загрузка аудио запущена · Музыка/ASTRA/Music");
