@@ -167,7 +167,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
             + "const scan=async()=>{for(const a of document.querySelectorAll('audio')){const u=a.currentSrc||a.src;if(!u||!u.startsWith('blob:')||sent.has(u)||busy.has(u))continue;busy.add(u);"
             + "const root=a.closest('[data-testid],article,section,[role=article]')||a.parentElement?.parentElement||document.body;"
             + "const title=(root.innerText||'').split('\\n').map(x=>x.trim()).filter(Boolean).find(x=>x.length>2&&x.length<100)||'Google Music';"
-            + "const img=root.querySelector('img');const cover=img&&img.src?await data(img.src):'';const audio=await data(u);if(audio&&audio.base64){b.onTrack(audio.base64,title,cover,audio.mime);sent.add(u);}busy.delete(u);"
+            + "const img=root.querySelector('img');const coverData=img&&img.src?await data(img.src):null;const cover=coverData&&coverData.base64?coverData.base64:'';const audio=await data(u);if(audio&&audio.base64){b.onTrack(audio.base64,title,cover,audio.mime);sent.add(u);}busy.delete(u);"
             + "}};scan();new MutationObserver(scan).observe(document.documentElement,{childList:true,subtree:true,attributes:true});setInterval(scan,2500);})();";
         view.evaluateJavascript(js, null);
     }
