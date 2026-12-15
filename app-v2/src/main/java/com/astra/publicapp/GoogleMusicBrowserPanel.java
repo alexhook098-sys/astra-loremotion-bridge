@@ -222,7 +222,8 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
             createButton.setEnabled(true);
             String raw = value == null ? "" : value;
             try {
-                JSONObject result = new JSONObject(raw.replaceAll("^\"|\"$", ""));
+                Object decoded = new org.json.JSONTokener(raw).nextValue();
+                JSONObject result = decoded instanceof JSONObject ? (JSONObject) decoded : new JSONObject(String.valueOf(decoded));
                 String state = result.optString("state", "unknown");
                 if ("clicked".equals(state)) status.setText("Команда создания отправлена. Проверяю появление результата на странице.");
                 else if ("field_missing".equals(state)) status.setText("Не нашла поле Producer. Нажми Producer на сайте и повтори.");
