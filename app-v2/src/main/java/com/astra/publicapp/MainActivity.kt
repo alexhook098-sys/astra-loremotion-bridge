@@ -2509,21 +2509,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return buildLab()
     }
 
-    private fun openStudioMenu() {
-        val options = arrayOf("Все инструменты", "Открыть галерею проектов", "Новый чат с Лирой")
-        android.app.AlertDialog.Builder(this)
-            .setTitle("Рабочая студия")
-            .setItems(options) { _, which ->
-                when (which) {
-                    0 -> { currentTab = "lab"; render() }
-                    1 -> { currentTab = "gallery"; render() }
-                    2 -> { currentTab = "chat"; newChat() }
-                }
-            }
-            .setNegativeButton("Закрыть", null)
-            .show()
-    }
-
     private fun buildLab(): View {
         // A focused tool workspace: no duplicate brand header or decorative READY tiles.
         val scroll = ScrollView(this).apply {
