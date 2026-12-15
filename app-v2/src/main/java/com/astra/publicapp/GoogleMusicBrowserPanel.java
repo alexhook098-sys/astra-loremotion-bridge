@@ -208,7 +208,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         String js = "(function(){try{"
             + "const p=" + quoted + ";const norm=s=>(s||'').replace(/\\s+/g,' ').trim().toLowerCase();"
             + "const visible=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'};"
-            + "const fields=[...document.querySelectorAll('textarea,input:not([type]),input[type=text],[contenteditable=true],[role=textbox]')].filter(visible);"
+            + "const fields=[...document.querySelectorAll('textarea,[contenteditable=true],[role=textbox]')].filter(visible);"
             + "const score=e=>{const s=norm([e.getAttribute('placeholder'),e.getAttribute('aria-label'),e.getAttribute('data-placeholder'),e.getAttribute('name')].join(' '));return (/song|music|describe|prompt|напиши|опиши|песня|музык/.test(s)?10:0)+(e.isContentEditable?1:0)};"
             + "fields.sort((a,b)=>score(b)-score(a));if(!fields.length)return JSON.stringify({state:'field_missing'});"
             + "const f=fields[0];f.focus();if(f.isContentEditable)f.textContent=p;else{const setter=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(f),'value')?.set;if(setter)setter.call(f,p);else f.value=p;}"
