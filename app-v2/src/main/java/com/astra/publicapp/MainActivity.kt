@@ -51,12 +51,12 @@ import com.chaquo.python.android.AndroidPlatform
 
 // Build trigger: updated chat auto-scroll and composer sizing.
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
-    private val ink = Color.rgb(9, 11, 19)
-    private val surface = Color.rgb(19, 23, 36)
-    private val surface2 = Color.rgb(27, 32, 49)
-    private val surface3 = Color.rgb(36, 41, 62)
-    private val violet = Color.rgb(163, 112, 255)
-    private val cyan = Color.rgb(104, 204, 255)
+    private val ink = Color.rgb(7, 11, 19)
+    private val surface = Color.rgb(17, 27, 43)
+    private val surface2 = Color.rgb(28, 43, 61)
+    private val surface3 = Color.rgb(37, 57, 76)
+    private val violet = Color.rgb(93, 218, 202)
+    private val cyan = Color.rgb(91, 218, 202)
     private val white = Color.rgb(245, 246, 255)
     private val muted = Color.rgb(155, 163, 187)
     private val green = Color.rgb(100, 224, 165)
@@ -311,7 +311,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val control = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(13), dp(6), dp(8), dp(6))
-            background = round(surface, 19)
+            background = round(surface, 24)
         }
         val brand = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -373,7 +373,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val composerRow = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(6), dp(5), dp(7), dp(5))
-            background = round(surface, 22)
+            background = round(Color.rgb(23, 43, 55), 24)
         }
         composer = EditText(this).apply {
             setTextColor(white)
@@ -447,7 +447,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             textSize = 14f
             setTextColor(white)
             setPadding(dp(14), dp(11), dp(14), dp(11))
-            background = gradient(Color.rgb(65, 43, 105), Color.rgb(42, 53, 105), 18)
+            background = gradient(Color.rgb(24, 111, 112), Color.rgb(34, 76, 104), 18)
         }
         transcript.addView(bubble, LinearLayout.LayoutParams(-2, -2).apply {
             gravity = Gravity.END
@@ -2481,42 +2481,53 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun buildLab(): View {
         val page = pageColumn()
-        // Keep navigation fixed while allowing the full tool list to scroll.
-        val scroll = ScrollView(this).apply {
-            isFillViewport = true
-            clipToPadding = false
-            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
-            isVerticalScrollBarEnabled = true
-            setPadding(0, 0, 0, dp(8))
+        page.setPadding(dp(3), dp(10), dp(3), dp(12))
+        val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(5), dp(4), dp(12)) }
+        val mark = TextView(this).apply { text = "◉"; textSize = 25f; gravity = Gravity.CENTER; setTextColor(cyan); background = round(Color.rgb(19, 63, 69), 15) }
+        header.addView(mark, LinearLayout.LayoutParams(dp(48), dp(48)))
+        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(11), 0, 0, 0); addView(label("ASTRA", 19, white, true)); addView(label("Creative Intelligence", 11, cyan, false, 2)) }
+        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(iconButton("◉") { toast("ASTRA Engine · READY") }); header.addView(iconButton("☷") { showSettings() }); header.addView(iconButton("•••") { showHistory() })
+        page.addView(header)
+        val hero = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(17), dp(17), dp(17), dp(17)); background = gradient(Color.rgb(23, 43, 63), Color.rgb(20, 39, 56), 24) }
+        val heroTop = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; addView(label("ASTRA ENGINE", 12, cyan, true), LinearLayout.LayoutParams(0, -2, 1f)); addView(chip("● READY", true) {}) }
+        hero.addView(heroTop); hero.addView(label("Твоя творческая\nлаборатория", 27, white, true, 13)); hero.addView(label("Изображения · Видео · Музыка · Движение", 12, muted, false, 8))
+        val modes = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        fun modeTile(glyph: String, title: String, tint: Int, click: () -> Unit): View {
+            return LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(13), dp(12), dp(10), dp(11)); background = round(tint, 17); isClickable = true; isFocusable = true; addView(label(glyph, 22, cyan, true)); addView(label(title, 14, white, true, 10)); setOnClickListener { animate().scaleX(0.97f).scaleY(0.97f).setDuration(75).withEndAction { animate().scaleX(1f).scaleY(1f).setDuration(100).start(); click() }.start() } }
         }
-        page.addView(label("ASTRA  /  CREATIVE SPACE", 10, cyan, true))
-        page.addView(label("Лаборатория", 29, white, true, 5))
-        page.addView(label("Твои инструменты для изображения, видео, музыки и движения.", 13, muted, false, 4))
-        page.addView(toolTile("Google Flow", "Видео · промпт · результаты") {
-            currentTab = "chat"; activeTool = "flow"; scrollChatToBottom = true; flowSection = "prompt"; render()
-        })
-        page.addView(toolTile("Google 2", "Второй аккаунт · отдельная сессия · тот же Google Flow") {
-            currentTab = "chat"; activeTool = "google2"; scrollChatToBottom = true; google2Section = "prompt"; render()
-        })
-        page.addView(toolTile("Google Music", "Песни · вокал · инструменталы · ремиксы") {
-            currentTab = "chat"; activeTool = "google_music"; scrollChatToBottom = true; render()
-        })
-        page.addView(toolTile("Perchance", "Генерация изображений") { currentTab = "chat"; activeTool = "perchance"; scrollChatToBottom = true; render() })
-        page.addView(toolTile("Bing Image Creator", "Генерация изображений Microsoft · фоновый режим") { currentTab = "chat"; activeTool = "bing"; scrollChatToBottom = true; render() })
-        page.addView(toolTile("Alice · оживление картин", "Фото → анимация → видео") { currentTab = "chat"; activeTool = "alice"; scrollChatToBottom = true; render() })
-        page.addView(toolTile("Pillow Studio", "Изображения · размер · миниатюры") { currentTab = "chat"; activeTool = "pillow"; scrollChatToBottom = true; render() })
-        page.addView(toolTile("RealSR Photo Enhancer", "Увеличение фотографий x2/x4 · локальный GPU") {
-            startActivity(Intent(this, RealSrPhotoActivity::class.java))
-        })
-        page.addView(toolTile("ASTRA VIDEO", "Плеер · эффекты · камера · монтажная шкала · MP4") {
-            startActivity(Intent(this, VideoStudioActivity::class.java))
-        })
-        page.addView(toolTile("LIRA Motion Studio", "GIF · VIDEO · MOTION") { toast("Откроем LIRA Motion Studio отдельной встроенной панелью.") })
-
-        scroll.addView(page)
-        return scroll
+        modes.addView(modeTile("▧", "Image", Color.rgb(27, 77, 79)) { currentTab = "chat"; activeTool = "perchance"; scrollChatToBottom = true; render() }, LinearLayout.LayoutParams(0, dp(92), 1f).apply { rightMargin = dp(6) })
+        modes.addView(modeTile("▣", "Video", Color.rgb(39, 59, 101)) { startActivity(Intent(this, VideoStudioActivity::class.java)) }, LinearLayout.LayoutParams(0, dp(92), 1f).apply { leftMargin = dp(3); rightMargin = dp(3) })
+        modes.addView(modeTile("♫", "Music", Color.rgb(75, 48, 91)) { currentTab = "chat"; activeTool = "google_music"; scrollChatToBottom = true; render() }, LinearLayout.LayoutParams(0, dp(92), 1f).apply { leftMargin = dp(6) })
+        hero.addView(modes, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) }); page.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+        val workspace = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(15), dp(14), dp(15), dp(15)); background = round(Color.rgb(18, 30, 46), 23) }
+        val titleRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; addView(label("Рабочее пространство", 18, white, true), LinearLayout.LayoutParams(0, -2, 1f)); addView(label("✧", 23, cyan, true)) }; workspace.addView(titleRow)
+        fun workspaceTile(glyph: String, title: String, subtitle: String, tint: Int, click: () -> Unit) {
+            val tile = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(13), dp(12), dp(12), dp(12)); background = round(Color.rgb(35, 54, 72), 17); isClickable = true; isFocusable = true; addView(label(glyph, 22, tint, true), LinearLayout.LayoutParams(dp(38), -2)); val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(label(title, 15, white, true)); addView(label(subtitle, 11, muted, false, 3)) }; addView(copy, LinearLayout.LayoutParams(0, -2, 1f)); addView(chip("READY", true) {}); setOnClickListener { click() } }
+            workspace.addView(tile, LinearLayout.LayoutParams(-1, dp(76)).apply { topMargin = dp(10) })
+        }
+        workspaceTile("▥", "Новая композиция", "Google Music · Producer", cyan) { currentTab = "chat"; activeTool = "google_music"; scrollChatToBottom = true; render() }
+        workspaceTile("▣", "ASTRA VIDEO", "Монтаж · Камера · Эффекты", Color.rgb(164, 185, 255)) { startActivity(Intent(this, VideoStudioActivity::class.java)) }
+        page.addView(workspace, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+        val prompt = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(12), dp(8), dp(9), dp(8)); background = round(Color.rgb(22, 43, 55), 22); isClickable = true; setOnClickListener { currentTab = "chat"; activeTool = ""; render() } }
+        prompt.addView(label("⊕", 24, cyan, true), LinearLayout.LayoutParams(dp(38), -2)); prompt.addView(label("Создать что-нибудь необычное…", 13, muted, false), LinearLayout.LayoutParams(0, -2, 1f))
+        val send = TextView(this).apply { text = "↑"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(Color.rgb(7, 30, 35)); background = round(cyan, 15) }; prompt.addView(send, LinearLayout.LayoutParams(dp(54), dp(54)))
+        page.addView(prompt, LinearLayout.LayoutParams(-1, dp(72)).apply { bottomMargin = dp(14) })
+        page.addView(label("ВСЕ ИНСТРУМЕНТЫ", 11, cyan, true, 5))
+        val tools = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        tools.addView(toolTile("Google Flow", "Видео · промпт · результаты") { currentTab = "chat"; activeTool = "flow"; scrollChatToBottom = true; flowSection = "prompt"; render() })
+        tools.addView(toolTile("Google 2", "Второй аккаунт · отдельная сессия · тот же Google Flow") { currentTab = "chat"; activeTool = "google2"; scrollChatToBottom = true; google2Section = "prompt"; render() })
+        tools.addView(toolTile("Google Music", "Песни · вокал · инструменталы · ремиксы") { currentTab = "chat"; activeTool = "google_music"; scrollChatToBottom = true; render() })
+        tools.addView(toolTile("Perchance", "Генерация изображений") { currentTab = "chat"; activeTool = "perchance"; scrollChatToBottom = true; render() })
+        tools.addView(toolTile("Bing Image Creator", "Генерация изображений Microsoft · фоновый режим") { currentTab = "chat"; activeTool = "bing"; scrollChatToBottom = true; render() })
+        tools.addView(toolTile("Alice · оживление картин", "Фото → анимация → видео") { currentTab = "chat"; activeTool = "alice"; scrollChatToBottom = true; render() })
+        tools.addView(toolTile("Pillow Studio", "Изображения · размер · миниатюры") { currentTab = "chat"; activeTool = "pillow"; scrollChatToBottom = true; render() })
+        tools.addView(toolTile("RealSR Photo Enhancer", "Увеличение фотографий x2/x4 · локальный GPU") { startActivity(Intent(this, RealSrPhotoActivity::class.java)) })
+        tools.addView(toolTile("ASTRA VIDEO", "Плеер · эффекты · камера · монтажная шкала · MP4") { startActivity(Intent(this, VideoStudioActivity::class.java)) })
+        tools.addView(toolTile("LIRA Motion Studio", "GIF · VIDEO · MOTION") { toast("Откроем LIRA Motion Studio отдельной встроенной панелью.") })
+        page.addView(tools)
+        return page
     }
-
     private fun buildNavigation(): View {
         val bar = LinearLayout(this).apply {
             gravity = Gravity.CENTER
@@ -2529,7 +2540,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                background = if (selected) round(Color.rgb(48, 35, 77), 16) else null
+                background = if (selected) round(Color.rgb(25, 68, 73), 16) else null
             }
             item.setOnClickListener {
                 if (currentTab != key) {
@@ -2916,7 +2927,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             this.text = text; textSize = 10f; gravity = Gravity.CENTER
             setTextColor(if (selected) white else muted)
             setPadding(dp(7), 0, dp(7), 0)
-            background = round(if (selected) Color.rgb(56, 42, 88) else surface2, 30)
+            background = round(if (selected) Color.rgb(25, 68, 73) else surface2, 30)
             setOnClickListener { click() }
         }
 
