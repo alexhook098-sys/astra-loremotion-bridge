@@ -173,7 +173,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         @JavascriptInterface public void onDiagnostic(String event, String detail) { diag("web_" + event, detail); }
         @JavascriptInterface public void onTrackDetected(String title, String duration, String description, String coverUrl) {
             if (disposed) return;
-            diag("song_detected", \"title=\" + title + " duration=" + duration);
+            diag("song_detected", "title=" + title + " duration=" + duration);
             mainHandler.post(() -> {
                 if (!disposed && status != null)
                     status.setText("Найдена новая песня: " + (title == null ? "Google Music" : title) + " · запускаю сохранение…");
@@ -190,7 +190,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
             if (disposed) return;
             mainHandler.post(() -> {
                 if (!disposed && status != null) {
-                    if (\"mp3_selected\".equals(state))
+                    if ("mp3_selected".equals(state))
                         status.setText("Песня найдена: " + title + " · MP3 выбран, ожидаю аудиофайл…");
                     else status.setText("Не удалось автоматически выбрать MP3 для " + title);
                 }
@@ -198,7 +198,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         }
         @JavascriptInterface public void onTrack(String audioBase64, String title, String coverBase64, String mimeType) {
             if (disposed || audioBase64 == null || audioBase64.isEmpty()) { diag("audio_bridge_empty", "base64 missing"); return; }
-            diag("audio_bridge_received", \"title=\" + title + " chars=" + audioBase64.length() + " mime=" + mimeType);
+            diag("audio_bridge_received", "title=" + title + " chars=" + audioBase64.length() + " mime=" + mimeType);
             new Thread(() -> {
                 try {
                     byte[] audio = Base64.decode(audioBase64, Base64.DEFAULT);
@@ -210,7 +210,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
                     String ext = mimeType != null && mimeType.toLowerCase(Locale.ROOT).contains("wav") ? ".wav" : mimeType != null && (mimeType.toLowerCase(Locale.ROOT).contains("mp4") || mimeType.toLowerCase(Locale.ROOT).contains("m4a")) ? ".m4a" : mimeType != null && mimeType.toLowerCase(Locale.ROOT).contains("ogg") ? ".ogg" : mimeType != null && mimeType.toLowerCase(Locale.ROOT).contains("mpeg") ? ".mp3" : ".audio";
                     File audioFile = new File(dir, safe + "_" + System.currentTimeMillis() + ext);
                     try (FileOutputStream out = new FileOutputStream(audioFile)) { out.write(audio); }
-                    diag("audio_saved", audioFile.getAbsolutePath() + \" bytes=\" + audio.length);
+                    diag("audio_saved", audioFile.getAbsolutePath() + " bytes=" + audio.length);
                     String coverPath = "";
                     if (coverBase64 != null && !coverBase64.isEmpty()) {
                         byte[] cover = Base64.decode(coverBase64, Base64.DEFAULT);
@@ -279,7 +279,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
             + "setTimeout(()=>{for(const x of document.querySelectorAll('a[download][href^=\"blob:\"]'))fetchBlob(x.href,d.title);},350);}"
             + "}catch(x){try{b.onDiagnostic(\"download_exception\",String(x));b.onDownloadState(d.title,'download_error');}catch(y){}}};"
             + "const scan=()=>{route();const found=cards();for(const x of found){const d=x.d;if(!baseline.has(d.key)){if(!reported.has(d.key)){reported.add(d.key);activeTitle=d.title;"
-            + "try{b.onTrackDetected(d.title,d.duration,d.text,d.cover);b.onDiagnostic(\"new_song_card\",d.title+" "+d.duration+\" link=\"+d.link);}catch(e){}download(x.e,d);}}}"
+            + "try{b.onTrackDetected(d.title,d.duration,d.text,d.cover);b.onDiagnostic(\\\"new_song_card\\\",d.title+\\\" \\"+d.duration+\\\" link=\\\"+d.link);}catch(e){}download(x.e,d);}}}"
             + "for(const a of document.querySelectorAll('audio,audio source,source[src],a[download][href^=\"blob:\"]')){const u=a.currentSrc||a.src||a.href||a.getAttribute('src')||'';if(u.startsWith('blob:'))fetchBlob(u,activeTitle);}};"
             + "for(const x of cards())baseline.add(x.d.key);"
             + "document.addEventListener('click',e=>{const a=e.target&&e.target.closest('a[download],a[href^=\"blob:\"]');if(a){const u=a.href||a.getAttribute('href')||'';if(u.startsWith('blob:'))fetchBlob(u,activeTitle);}},true);"
