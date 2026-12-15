@@ -46,7 +46,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
-public final class PerchanceBrowserPanel extends LinearLayout {
+public final class PerchanceBrowserPanel extends LinearLayout implements SiteAdapter {
     private static final String TAG = "ASTRA-PERCHANCE";
     private static final String HOME = "https://perchance.org/aigen-rus-edit";
     private static final String BRIDGE_OBJECT = "ASTRA_PERCHANCE_BRIDGE";
@@ -120,18 +120,8 @@ public final class PerchanceBrowserPanel extends LinearLayout {
         root.addView(bar, new LinearLayout.LayoutParams(-1, -2));
 
         webView = new WebView(host);
-        WebSettings settings = webView.getSettings();
-        settings.setJavaScriptEnabled(true);
-        settings.setDomStorageEnabled(true);
-        settings.setDatabaseEnabled(true);
-        settings.setLoadsImagesAutomatically(true);
-        settings.setJavaScriptCanOpenWindowsAutomatically(true);
-        settings.setSupportMultipleWindows(false);
-        settings.setMediaPlaybackRequiresUserGesture(false);
+        SiteWebViewFactory.configure(webView, profile());
 
-        CookieManager cookies = CookieManager.getInstance();
-        cookies.setAcceptCookie(true);
-        cookies.setAcceptThirdPartyCookies(webView, true);
 
         installFrameCaptureBridge();
 
@@ -217,7 +207,16 @@ public final class PerchanceBrowserPanel extends LinearLayout {
         }
     }
 
-    public void submitPrompt(String prompt) {
+    @Override public SiteProfile profile() { return new SiteProfile("perchance", "Perchance", HOME, true, false, false, WebSettings.MIXED_CONTENT_NEVER_ALLOW); }
+
+    @Override public View panelView() { return this; }
+
+    @Override public void showForLogin() {
+        SitePanelVisibility.showForLogin(host, this);
+        onHostResume();
+    }
+
+    @Override public void submitPrompt(String prompt) {
         if (prompt == null || prompt.trim().isEmpty()) return;
         pendingPrompt = prompt.trim();
         promptInjected = false;
@@ -785,14 +784,13 @@ public final class PerchanceBrowserPanel extends LinearLayout {
 
     public void minimizePerchance() {
         if (embedded) {
-            setVisibility(View.GONE);
-            android.view.View parent = (android.view.View) getParent();
-            if (parent != null) { parent.setAlpha(0.01f); parent.setClickable(false); }
+            SitePanelVisibility.hideForChat(host, this);
+            onHostPause();
         } else host.runOnUiThread(() -> host.moveTaskToBack(true));
     }
-    public void onHostPause() { if (webView != null) webView.onPause(); }
-    public void onHostResume() { if (webView != null) webView.onResume(); }
-    public void dispose() {
+    @Override public void onHostPause() { if (webView != null) webView.onPause(); }
+    @Override public void onHostResume() { if (webView != null) webView.onResume(); }
+    @Override public void dispose() {
         observing = false;
         main.removeCallbacks(observer);
         if (webView != null) {

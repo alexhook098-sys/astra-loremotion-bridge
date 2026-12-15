@@ -27,8 +27,7 @@ public final class ServiceRegistry {
     private static final List<Service> SERVICES = Collections.unmodifiableList(Arrays.asList(
             new Service("google-flow", "Google Flow", "VIDEO", "Создание видео и сцен", "https://flow.google/"),
             new Service("pixverse", "PixVerse", "VIDEO", "Видео и анимация", "https://pixverse.ai/"),
-            new Service("perchance", "Perchance", "CREATIVE TOOLS", "Творческие генераторы", "https://perchance.org/"),
-            new Service("loremotion", "LoreMotion", "MOTION", "Анимация и движение", "https://loremotion.com/generate/")
+            new Service("perchance", "Perchance", "CREATIVE TOOLS", "Творческие генераторы", "https://perchance.org/")
     ));
 
     public static List<Service> all() {
