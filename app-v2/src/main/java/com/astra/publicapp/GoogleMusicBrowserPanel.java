@@ -125,6 +125,30 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
     }
 
     private final class MusicBlobBridge {
+        @JavascriptInterface public void onTrackDetected(String title, String duration, String description, String coverUrl) {
+            if (disposed) return;
+            mainHandler.post(() -> {
+                if (!disposed && status != null)
+                    status.setText("Найдена новая песня: " + (title == null ? "Google Music" : title) + " · запускаю сохранение…");
+            });
+        }
+        @JavascriptInterface public void onSongUrl(String title, String songUrl) {
+            if (disposed || songUrl == null || !songUrl.matches("https://www\\.flowmusic\\.app/song/[0-9a-fA-F-]{30,}")) return;
+            host.getSharedPreferences("astra_v2", Context.MODE_PRIVATE).edit()
+                    .putString("google_music_last_song_url", songUrl)
+                    .putString("google_music_last_song_title", title == null ? "Google Music" : title)
+                    .apply();
+        }
+        @JavascriptInterface public void onDownloadState(String title, String state) {
+            if (disposed) return;
+            mainHandler.post(() -> {
+                if (!disposed && status != null) {
+                    if ("mp3_selected".equals(state))
+                        status.setText("Песня найдена: " + title + " · MP3 выбран, ожидаю аудиофайл…");
+                    else status.setText("Не удалось автоматически выбрать MP3 для " + title);
+                }
+            });
+        }
         @JavascriptInterface public void onTrack(String audioBase64, String title, String coverBase64, String mimeType) {
             if (disposed || audioBase64 == null || audioBase64.isEmpty()) return;
             new Thread(() -> {
