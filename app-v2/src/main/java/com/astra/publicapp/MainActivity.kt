@@ -436,7 +436,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val identity = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         val avatar = TextView(this).apply {
-            text = "✧"; textSize = 17f; gravity = Gravity.CENTER
+            this.text = "✧"; textSize = 17f; gravity = Gravity.CENTER
             setTextColor(cyan); background = round(Color.rgb(23, 69, 72), 11)
         }
         identity.addView(avatar, LinearLayout.LayoutParams(dp(30), dp(30)))
@@ -2525,7 +2525,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val workspace = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(15), dp(14), dp(15), dp(15)); background = round(Color.rgb(18, 30, 46), 23) }
         val titleRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; addView(label("Рабочее пространство", 18, white, true), LinearLayout.LayoutParams(0, -2, 1f)); addView(label("✧", 23, cyan, true)) }; workspace.addView(titleRow)
         fun workspaceTile(glyph: String, title: String, subtitle: String, tint: Int, click: () -> Unit) {
-            val tile = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(13), dp(12), dp(12), dp(12)); background = round(Color.rgb(35, 54, 72), 17); isClickable = true; isFocusable = true; addView(label(glyph, 22, tint, true), LinearLayout.LayoutParams(dp(38), -2)); val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(label(title, 15, white, true)); addView(label(subtitle, 11, muted, false, 3)) }; addView(copy, LinearLayout.LayoutParams(0, -2, 1f)); addView(chip("READY", true) {}); setOnClickListener { click() } }
+            val tile = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(13), dp(12), dp(12), dp(12)); background = round(Color.rgb(35, 54, 72), 17); isClickable = true; isFocusable = true; addView(label(glyph, 22, tint, true), LinearLayout.LayoutParams(dp(38), -2)); val copy = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL; addView(label(title, 15, white, true)); addView(label(subtitle, 11, muted, false, 3)) }; addView(copy, LinearLayout.LayoutParams(0, -2, 1f)); addView(chip("READY", true) {}); setOnClickListener { click() } }
             workspace.addView(tile, LinearLayout.LayoutParams(-1, dp(76)).apply { topMargin = dp(10) })
         }
         workspaceTile("▥", "Новая композиция", "Google Music · Producer", cyan) { currentTab = "chat"; activeTool = "google_music"; scrollChatToBottom = true; render() }
