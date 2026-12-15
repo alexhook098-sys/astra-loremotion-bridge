@@ -85,6 +85,17 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         promptInput.setGravity(Gravity.TOP | Gravity.START);
         promptInput.setPadding(14, 10, 14, 10);
         promptInput.setBackgroundColor(Color.rgb(25, 30, 45));
+        String savedPrompt = host.getSharedPreferences("astra_v2", Context.MODE_PRIVATE)
+                .getString("google_music_prompt", "");
+        promptInput.setText(initialPrompt == null || initialPrompt.trim().isEmpty() ? savedPrompt : initialPrompt);
+        promptInput.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
+                host.getSharedPreferences("astra_v2", Context.MODE_PRIVATE).edit()
+                        .putString("google_music_prompt", value.toString()).apply();
+            }
+            @Override public void afterTextChanged(android.text.Editable value) { }
+        });
         addView(promptInput, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
         LinearLayout actions = new LinearLayout(host);
@@ -184,14 +195,23 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
     }
     private void openProducerMode() {
         if (webView == null) return;
-        status.setText("Ищу режим Producer…");
+        status.setText("Проверяю, на каком экране Google Music…");
         String js = "(function(){const norm=s=>(s||'').replace(/\\s+/g,' ').trim().toLowerCase();"
-            + "const nodes=[...document.querySelectorAll('button,[role=button],a')];"
-            + "const hits=nodes.filter(e=>{const r=e.getBoundingClientRect(),t=norm(e.innerText||e.getAttribute('aria-label'));return r.width>0&&r.height>0&&t==='producer';});"
-            + "if(hits.length===1){hits[0].click();return 'opened';}return hits.length===0?'not_found':'ambiguous';})()";
+            + "const visible=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'};"
+            + "const nodes=[...document.querySelectorAll('button,[role=button],a')].filter(visible);"
+            + "const producer=nodes.filter(e=>norm(e.innerText||e.getAttribute('aria-label'))==='producer');"
+            + "if(producer.length===1){producer[0].click();return 'producer_opened';}"
+            + "const start=nodes.filter(e=>/^(get started|начать|начать работу)$/i.test(norm(e.innerText||e.getAttribute('aria-label'))));"
+            + "if(start.length===1){start[0].click();return 'onboarding';}"
+            + "return producer.length>1?'producer_ambiguous':start.length>1?'start_ambiguous':'not_found';})()";
         webView.evaluateJavascript(js, value -> {
-            if ("\"opened\"".equals(value)) status.setText("Producer открыт. Введи описание песни и нажми «Создать песню».");
-            else status.setText("Не удалось однозначно найти Producer. Открой режим Producer на сайте вручную.");
+            if ("\\"producer_opened\\"".equals(value))
+                status.setText("Producer открыт. Опиши песню выше и нажми «Создать песню».");
+            else if ("\\"onboarding\\"".equals(value))
+                status.setText("Открыт старт Google Music. Заверши вход или регистрацию на сайте, затем снова нажми Producer.");
+            else if ("\\"producer_ambiguous\\"".equals(value) || "\\"start_ambiguous\\"".equals(value))
+                status.setText("Нашла несколько похожих элементов. Автоматический переход отменён.");
+            else status.setText("Не нашла Producer или Get started. Проверь, завершён ли вход в аккаунт.");
         });
     }
 
@@ -201,6 +221,8 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
             status.setText("Сначала введи описание песни.");
             return;
         }
+        host.getSharedPreferences("astra_v2", Context.MODE_PRIVATE).edit()
+                .putString("google_music_prompt", prompt.trim()).apply();
         if (webView == null) return;
         createButton.setEnabled(false);
         status.setText("Проверяю поле Producer и готовность кнопки создания…");
