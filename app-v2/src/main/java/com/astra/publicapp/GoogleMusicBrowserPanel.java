@@ -255,7 +255,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
             return;
         }
         pendingPrompt = prompt.trim();
-        promptDeadlineMs = android.os.SystemClock.uptimeMillis() + 30000L;
+        promptDeadlineMs = android.os.SystemClock.uptimeMillis() + 90000L;
         if (!pageLoaded || webView == null) {
             status.setText("Google Music загружается. Отправлю промпт после готовности Producer…");
             return;
@@ -267,7 +267,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         if (disposed || pendingPrompt == null || promptAttemptRunning || webView == null) return;
         if (!pageLoaded) return;
         if (android.os.SystemClock.uptimeMillis() > promptDeadlineMs) {
-            status.setText("Google Music не открыл поле Producer за 30 секунд. Проверь вход и экран Producer, затем нажми «Создать песню» ещё раз.");
+            status.setText("Google Music не подготовил Producer за 90 секунд. Проверь вход и экран Producer, затем нажми «Создать песню» ещё раз.");
             pendingPrompt = null;
             return;
         }
@@ -294,10 +294,14 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
             + "if(score(fields[0])===0||(fields.length>1&&score(fields[0])===score(fields[1])))return JSON.stringify({state:'field_ambiguous'});"
             + "const f=fields[0];f.focus();if(f.isContentEditable)f.textContent=p;else{const proto=f.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:f.tagName==='INPUT'?HTMLInputElement.prototype:Object.getPrototypeOf(f);const setter=Object.getOwnPropertyDescriptor(proto,'value')?.set;if(setter)setter.call(f,p);else f.value=p;}"
             + "f.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:p}));f.dispatchEvent(new Event('change',{bubbles:true}));"
-            + "const form=f.closest('form');const buttons=[...(form||document).querySelectorAll('button,[role=button],input[type=submit]')].filter(visible).filter(e=>!e.disabled&&e.getAttribute('aria-disabled')!=='true');"
-            + "const matches=buttons.filter(e=>/create|generate|submit|send|arrow.?up|создать|сгенерировать|отправить/.test(norm([e.innerText,e.getAttribute('aria-label'),e.getAttribute('title'),e.getAttribute('data-testid'),e.getAttribute('type')].join(' '))));"
-            + "if(matches.length===1){matches[0].click();return JSON.stringify({state:'clicked'});}if(matches.length>1)return JSON.stringify({state:'button_ambiguous'});"
-            + "if(form&&buttons.length===1){form.requestSubmit(buttons[0]);return JSON.stringify({state:'form_submitted'});}return JSON.stringify({state:'button_missing'});"
+            + "const form=f.closest('form');const all=[...document.querySelectorAll('button,[role=button],input[type=submit]')].filter(visible);"
+            + "const label=e=>norm([e.innerText,e.getAttribute('aria-label'),e.getAttribute('title'),e.getAttribute('data-testid'),e.getAttribute('data-tooltip'),e.getAttribute('type')].join(' '));"
+            + "const isSend=e=>/(^|\\\\b)(send|submit|create|generate|отправить|создать|сгенерировать)(\\\\b|$)/i.test(label(e))||/arrow.?up|send.?icon|submit.?button|generate.?button/.test(label(e));"
+            + "const scoped=all.filter(e=>!form||form.contains(e));const pool=scoped.some(isSend)?scoped:all;const matches=pool.filter(isSend);"
+            + "if(matches.length>1)return JSON.stringify({state:'button_ambiguous',count:matches.length});"
+            + "if(matches.length===1){const b=matches[0];if(b.disabled||b.getAttribute('aria-disabled')==='true')return JSON.stringify({state:'button_not_ready'});b.click();return JSON.stringify({state:'clicked',label:label(b)});}"
+            + "const submitters=pool.filter(e=>/submit/i.test(e.getAttribute('type')||''));if(submitters.length===1){if(submitters[0].disabled)return JSON.stringify({state:'button_not_ready'});submitters[0].click();return JSON.stringify({state:'clicked'});}"
+            + "return JSON.stringify({state:'button_missing'});"
             + "}catch(e){return JSON.stringify({state:'error',message:String(e)});}})()";
         webView.evaluateJavascript(js, value -> {
             String raw = value == null ? "" : value;
@@ -310,8 +314,10 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
                     pendingPrompt = null;
                     status.setText("Промпт передан форме Google Music. Ожидаю подтверждение генерации.");
                 }
-                else if ("field_missing".equals(state) && pendingPrompt != null) {
-                    status.setText("Жду появления поля Producer…");
+                else if (("field_missing".equals(state) || "button_not_ready".equals(state)) && pendingPrompt != null) {
+                    status.setText("button_not_ready".equals(state)
+                            ? "Кнопка отправки пока неактивна. Жду готовности…"
+                            : "Жду появления поля Producer…");
                     mainHandler.postDelayed(() -> attemptPendingPrompt(), 1200);
                 }
                 else if ("field_ambiguous".equals(state)) status.setText("На странице несколько похожих полей. Открой Producer, чтобы не вставить промпт не туда.");
