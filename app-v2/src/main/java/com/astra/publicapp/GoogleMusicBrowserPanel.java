@@ -5,6 +5,8 @@ import android.app.DownloadManager;
 import android.content.Context;
 import android.net.Uri;
 import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.webkit.CookieManager;
@@ -43,6 +45,11 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
     private TextView status;
     private boolean disposed;
     private boolean producerOpenRequested;
+    private boolean pageLoaded;
+    private boolean promptAttemptRunning;
+    private String pendingPrompt;
+    private long promptDeadlineMs;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     public GoogleMusicBrowserPanel(Activity host, String initialPrompt, GeneratorResultListener listener) {
         super(host);
@@ -101,7 +108,9 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
             @Override public void onPageFinished(WebView view, String url) {
                 if (status != null && !disposed) {
                     status.setText("Google Music · отдельная сессия · готово к работе");
+                    pageLoaded = true;
                     installTrackObserver(view);
+                    if (pendingPrompt != null) mainHandler.postDelayed(() -> attemptPendingPrompt(), 700);
                     // Do not guess or click through onboarding/login screens.
                     // The user signs in explicitly; prompt submission then targets Producer.
                 }
@@ -126,7 +135,8 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
                     if (!dir.exists() && !dir.mkdirs()) throw new IllegalStateException("Не удалось создать папку Music");
                     String safe = (title == null ? "ASTRA_Music" : title).replaceAll("[^A-Za-z0-9А-Яа-я _-]", "").trim();
                     if (safe.isEmpty()) safe = "ASTRA_Music";
-                    File audioFile = new File(dir, safe + "_" + System.currentTimeMillis() + ".mp3");
+                    String ext = mimeType != null && mimeType.toLowerCase(Locale.ROOT).contains("wav") ? ".wav" : mimeType != null && (mimeType.toLowerCase(Locale.ROOT).contains("mp4") || mimeType.toLowerCase(Locale.ROOT).contains("m4a")) ? ".m4a" : mimeType != null && mimeType.toLowerCase(Locale.ROOT).contains("ogg") ? ".ogg" : mimeType != null && mimeType.toLowerCase(Locale.ROOT).contains("mpeg") ? ".mp3" : ".audio";
+                    File audioFile = new File(dir, safe + "_" + System.currentTimeMillis() + ext);
                     try (FileOutputStream out = new FileOutputStream(audioFile)) { out.write(audio); }
                     String coverPath = "";
                     if (coverBase64 != null && !coverBase64.isEmpty()) {
@@ -152,12 +162,12 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
 
     private void installTrackObserver(WebView view) {
         String js = "(function(){if(window.__astraMusicObserver)return;window.__astraMusicObserver=true;"
-            + "const sent=new Set();const b=window.ASTRAMusicBridge;if(!b)return;"
-            + "const data=async u=>{try{const r=await fetch(u);const x=await r.blob();return await new Promise(ok=>{const f=new FileReader();f.onload=()=>ok(String(f.result).split(',')[1]||'');f.onerror=()=>ok('');f.readAsDataURL(x);});}catch(e){return '';}};"
-            + "const scan=async()=>{for(const a of document.querySelectorAll('audio')){const u=a.currentSrc||a.src;if(!u||!u.startsWith('blob:')||sent.has(u))continue;sent.add(u);"
+            + "const sent=new Set();const busy=new Set();const b=window.ASTRAMusicBridge;if(!b)return;"
+            + "const data=async u=>{try{const r=await fetch(u);const x=await r.blob();const base64=await new Promise(ok=>{const f=new FileReader();f.onload=()=>ok(String(f.result).split(',')[1]||'');f.onerror=()=>ok('');f.readAsDataURL(x);});return {base64:base64,mime:x.type||'application/octet-stream'};}catch(e){return '';}};"
+            + "const scan=async()=>{for(const a of document.querySelectorAll('audio')){const u=a.currentSrc||a.src;if(!u||!u.startsWith('blob:')||sent.has(u)||busy.has(u))continue;busy.add(u);"
             + "const root=a.closest('[data-testid],article,section,[role=article]')||a.parentElement?.parentElement||document.body;"
             + "const title=(root.innerText||'').split('\\n').map(x=>x.trim()).filter(Boolean).find(x=>x.length>2&&x.length<100)||'Google Music';"
-            + "const img=root.querySelector('img');const cover=img&&img.src?await data(img.src):'';const audio=await data(u);if(audio)b.onTrack(audio,title,cover,'audio/mpeg');"
+            + "const img=root.querySelector('img');const cover=img&&img.src?await data(img.src):'';const audio=await data(u);if(audio&&audio.base64){b.onTrack(audio.base64,title,cover,audio.mime);sent.add(u);}busy.delete(u);"
             + "}};scan();new MutationObserver(scan).observe(document.documentElement,{childList:true,subtree:true,attributes:true});setInterval(scan,2500);})();";
         view.evaluateJavascript(js, null);
     }
@@ -244,6 +254,32 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
             status.setText("Сначала введи описание песни.");
             return;
         }
+        pendingPrompt = prompt.trim();
+        promptDeadlineMs = android.os.SystemClock.uptimeMillis() + 30000L;
+        if (!pageLoaded || webView == null) {
+            status.setText("Google Music загружается. Отправлю промпт после готовности Producer…");
+            return;
+        }
+        attemptPendingPrompt();
+    }
+
+    private void attemptPendingPrompt() {
+        if (disposed || pendingPrompt == null || promptAttemptRunning || webView == null) return;
+        if (!pageLoaded) return;
+        if (android.os.SystemClock.uptimeMillis() > promptDeadlineMs) {
+            status.setText("Google Music не открыл поле Producer за 30 секунд. Проверь вход и экран Producer, затем нажми «Создать песню» ещё раз.");
+            pendingPrompt = null;
+            return;
+        }
+        promptAttemptRunning = true;
+        submitPromptNow(pendingPrompt);
+    }
+
+    private void submitPromptNow(String prompt) {
+        if (prompt == null || prompt.trim().isEmpty()) {
+            status.setText("Сначала введи описание песни.");
+            return;
+        }
         host.getSharedPreferences("astra_v2", Context.MODE_PRIVATE).edit()
                 .putString("google_music_prompt", prompt.trim()).apply();
         if (webView == null) return;
@@ -269,13 +305,22 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
                 Object decoded = new org.json.JSONTokener(raw).nextValue();
                 JSONObject result = decoded instanceof JSONObject ? (JSONObject) decoded : new JSONObject(String.valueOf(decoded));
                 String state = result.optString("state", "unknown");
-                if ("clicked".equals(state) || "form_submitted".equals(state)) status.setText("Промпт передан форме Google Music. Ожидаю подтверждение генерации.");
+                promptAttemptRunning = false;
+                if ("clicked".equals(state) || "form_submitted".equals(state)) {
+                    pendingPrompt = null;
+                    status.setText("Промпт передан форме Google Music. Ожидаю подтверждение генерации.");
+                }
+                else if ("field_missing".equals(state) && pendingPrompt != null) {
+                    status.setText("Жду появления поля Producer…");
+                    mainHandler.postDelayed(() -> attemptPendingPrompt(), 1200);
+                }
                 else if ("field_ambiguous".equals(state)) status.setText("На странице несколько похожих полей. Открой Producer, чтобы не вставить промпт не туда.");
                 else if ("field_missing".equals(state)) status.setText("Не нашла поле Producer. Нажми Producer на сайте и повтори.");
                 else if ("button_missing".equals(state)) status.setText("Промпт вставлен, но кнопка создания не распознана. Проверь сайт и нажми её вручную.");
                 else if ("button_ambiguous".equals(state)) status.setText("Найдено несколько возможных кнопок. Автоматический клик отменён во избежание ошибочного запуска.");
                 else status.setText("Не удалось безопасно отправить промпт: " + result.optString("message", state));
             } catch (Exception e) {
+                promptAttemptRunning = false;
                 status.setText("Сайт не подтвердил отправку промпта. Проверь Producer вручную.");
             }
         });
@@ -283,7 +328,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
 
     @Override public boolean observeTask(String providerTaskId) { return false; }
     @Override public void onHostResume() {
-        if (webView != null) { webView.onResume(); webView.resumeTimers(); }
+        if (webView != null) { webView.onResume(); webView.resumeTimers(); if (pendingPrompt != null) mainHandler.postDelayed(() -> attemptPendingPrompt(), 500); }
     }
     @Override public void onHostPause() {
         if (webView != null) webView.onPause();
@@ -299,6 +344,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
     }
     @Override public void dispose() {
         disposed = true;
+        mainHandler.removeCallbacksAndMessages(null);
         if (webView != null) {
             webView.stopLoading();
             webView.destroy();
