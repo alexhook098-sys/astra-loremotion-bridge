@@ -77,6 +77,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var flowPromptInput: EditText? = null
     private var google2Panel: Google2BrowserPanel? = null
     private var googleMusicPanel: GoogleMusicBrowserPanel? = null
+    private var galleryMusicPlayer: android.media.MediaPlayer? = null
+    private var galleryMusicUri: Uri? = null
     private var google2Section = "prompt"
     private var google2Prompt = ""
     private var google2PromptInput: EditText? = null
@@ -224,6 +226,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onDestroy() {
         videoStudioPlayer?.let { try { it.stopPlayback() } catch (_: Exception) { } }
         videoStudioPlayer = null
+        try { galleryMusicPlayer?.release() } catch (_: Exception) { }; galleryMusicPlayer = null
         if (::tts.isInitialized) tts.shutdown()
         flowPanel?.dispose(); flowPanel = null
         google2Panel?.dispose(); google2Panel = null
@@ -613,6 +616,34 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val generatorListener = object : GeneratorResultListener {
         override fun onLoreMotionTaskId(providerTaskId: String) {
             main.post { if (!isFinishing && !isDestroyed) recordProviderTaskId("loremotion", providerTaskId) }
+        }
+        override fun onGoogleMusicTrackReady(uri: Uri, title: String, artworkPath: String) {
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                if (saveGeneratedMedia(uri, "audio", title, "google_music")) {
+                    val media = JSONArray(prefs.getString("generated_media", "[]") ?: "[]")
+                    for (i in 0 until media.length()) {
+                        val item = media.optJSONObject(i) ?: continue
+                        if (item.optString("uri") == uri.toString()) {
+                            item.put("title", title)
+                            item.put("artworkPath", artworkPath)
+                            break
+                        }
+                    }
+                    prefs.edit().putString("generated_media", media.toString()).apply()
+                    history.add(JSONObject().put("role", "assistant")
+                        .put("content", "Новая песня Google Music: $title")
+                        .put("mediaUri", uri.toString()).put("mediaType", "audio")
+                        .put("mediaSource", "google_music").put("title", title)
+                        .put("artworkPath", artworkPath).put("created", System.currentTimeMillis()))
+                    saveHistory()
+                    toast("Песня сохранена и добавлена в чат и галерею")
+                }
+                if (currentTab == "chat" || currentTab == "gallery") {
+                    if (currentTab == "chat") scrollChatToBottom = true
+                    render()
+                }
+            }
         }
         override fun onAliceProgress(message: String) {
             prefs.edit().putString("alice_last_status", message).apply()
@@ -1516,7 +1547,60 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun addMediaCard(parent: LinearLayout, uri: Uri, type: String, created: Long, compact: Boolean, prompt: String = "", source: String = "flow") {
+    private fun addAudioCard(parent: LinearLayout, uri: Uri, created: Long, title: String, source: String) {
+        val item = try { JSONArray(prefs.getString("generated_media", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
+        var artwork = ""
+        for (i in 0 until item.length()) {
+            val entry = item.optJSONObject(i) ?: continue
+            if (entry.optString("uri") == uri.toString()) { artwork = entry.optString("artworkPath"); break }
+        }
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = round(surface, 18)
+        }
+        val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val cover = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = round(surface2, 12)
+            if (artwork.isNotBlank() && java.io.File(artwork).exists()) setImageURI(Uri.fromFile(java.io.File(artwork)))
+            else setImageResource(android.R.drawable.ic_media_play)
+        }
+        row.addView(cover, LinearLayout.LayoutParams(dp(76), dp(76)))
+        val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(4), 0) }
+        info.addView(label(title.ifBlank { "Новая песня" }, 15, white, true))
+        info.addView(label("Google Music · аудиозапись", 11, muted, false, 4))
+        row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+        val play = actionButton("▶", true, 44) { playGalleryTrack(uri, it as TextView) }
+        row.addView(play, LinearLayout.LayoutParams(dp(58), dp(44)))
+        card.addView(row)
+        card.addView(label(if (created > 0) java.text.DateFormat.getDateTimeInstance().format(java.util.Date(created)) else "Сохранено в ASTRA", 10, muted, false, 8))
+        val actions = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        actions.addView(chip("Поделиться") { shareMedia(uri, "audio") }, LinearLayout.LayoutParams(0, dp(34), 1f).apply { rightMargin = dp(5) })
+        actions.addView(chip("Убрать") { removeMediaFromLibrary(uri) }, LinearLayout.LayoutParams(0, dp(34), 1f))
+        card.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+    }
+
+    private fun playGalleryTrack(uri: Uri, button: TextView) {
+        try {
+            if (galleryMusicUri == uri && galleryMusicPlayer?.isPlaying == true) {
+                galleryMusicPlayer?.pause(); button.text = "▶"; return
+            }
+            galleryMusicPlayer?.release()
+            galleryMusicPlayer = android.media.MediaPlayer().apply {
+                setDataSource(this@MainActivity, uri)
+                setOnPreparedListener { it.start(); button.text = "Ⅱ" }
+                setOnCompletionListener { button.text = "▶"; it.seekTo(0) }
+                setOnErrorListener { _, _, _ -> button.text = "▶"; toast("Не удалось воспроизвести аудио"); true }
+                prepareAsync()
+            }
+            galleryMusicUri = uri
+            button.text = "…"
+        } catch (e: Exception) { toast("Ошибка воспроизведения: ${e.message}") }
+    }
+
+    private fun addMediaCard(parent: LinearLayout, uri: Uri, type: String, created: Long, compact: Boolean, prompt: String = "", source: String = "flow") {\n        if (type == "audio") { addAudioCard(parent, uri, created, prompt, source); return }
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(9), dp(9), dp(9), dp(10))
@@ -2317,7 +2401,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun shareMedia(uri: Uri, type: String) {
         try {
             val send = Intent(Intent.ACTION_SEND).apply {
-                this.type = if (type == "video") "video/*" else "image/*"
+                this.type = when (type) { "video" -> "video/*"; "audio" -> "audio/*"; else -> "image/*" }
                 putExtra(Intent.EXTRA_STREAM, uri)
                 clipData = android.content.ClipData.newUri(contentResolver, "ASTRA media", uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
