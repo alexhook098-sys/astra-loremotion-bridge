@@ -2504,94 +2504,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun buildStudio(): View {
-        val scroll = ScrollView(this).apply {
-            isFillViewport = true
-            clipToPadding = false
-            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
-            isVerticalScrollBarEnabled = false
-        }
-        val page = pageColumn()
-        page.setPadding(dp(3), dp(10), dp(3), dp(16))
-
-        val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        titles.addView(label("ASTRA CREATIVE WORKSPACE", 10, cyan, true))
-        titles.addView(label("Твоя студия", 25, white, true, 2))
-        head.addView(titles, LinearLayout.LayoutParams(0, -2, 1f))
-        head.addView(iconButton("⋯") { openStudioMenu() })
-        page.addView(head, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
-
-        val workspace = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(15), dp(15), dp(15), dp(15))
-            background = gradient(Color.rgb(24, 49, 69), Color.rgb(17, 31, 49), 22)
-        }
-        workspace.addView(label("РАБОЧАЯ ОБЛАСТЬ", 10, cyan, true, 5))
-        workspace.addView(label("Новый творческий проект", 20, white, true, 5))
-        workspace.addView(label("Выбери материал или начни с идеи. Здесь будет собираться твоя работа — от первого кадра до готового результата.", 12, muted, false, 12))
-        val canvas = FrameLayout(this).apply {
-            background = round(Color.rgb(11, 23, 38), 18)
-            minimumHeight = dp(170)
-        }
-        val canvasContent = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(18), dp(18), dp(18), dp(18))
-        }
-        val mediaCount = try { JSONArray(prefs.getString("generated_media", "[]") ?: "[]").length() } catch (_: Exception) { 0 }
-        canvasContent.addView(label("✧", 34, cyan, true).apply { gravity = Gravity.CENTER })
-        canvasContent.addView(label(if (mediaCount > 0) "Твои материалы готовы к работе" else "Холст пока свободен", 15, white, true, 4).apply { gravity = Gravity.CENTER })
-        canvasContent.addView(label(if (mediaCount > 0) "В галерее сохранено материалов: $mediaCount" else "Добавь изображение, видео или опиши идею Лире.", 11, muted, false, 2).apply { gravity = Gravity.CENTER })
-        canvas.addView(canvasContent, FrameLayout.LayoutParams(-1, -1))
-        workspace.addView(canvas)
-        val canvasActions = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        canvasActions.addView(actionButton("＋  Добавить видео", false, 42) { pickVideoFromPhone() },
-            LinearLayout.LayoutParams(0, dp(42), 1f).apply { rightMargin = dp(6); topMargin = dp(9) })
-        canvasActions.addView(actionButton("Галерея", false, 42) {
-            currentTab = "gallery"; render()
-        }, LinearLayout.LayoutParams(dp(94), dp(42)).apply { topMargin = dp(9) })
-        workspace.addView(canvasActions)
-        page.addView(workspace, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
-
-        val assistant = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(15), dp(14), dp(15), dp(14))
-            background = round(Color.rgb(22, 43, 56), 20)
-        }
-        val assistantHead = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        assistantHead.addView(label("✦", 23, cyan, true), LinearLayout.LayoutParams(dp(36), -2))
-        val assistantTitle = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        assistantTitle.addView(label("Лира · творческий помощник", 15, white, true))
-        assistantTitle.addView(label("Помогу придумать и собрать рабочий процесс", 10, muted, false, 1))
-        assistantHead.addView(assistantTitle, LinearLayout.LayoutParams(0, -2, 1f))
-        assistant.addView(assistantHead)
-        val idea = EditText(this).apply {
-            hint = "Опиши, что хочешь создать…"
-            setTextColor(white); setHintTextColor(muted); textSize = 14f
-            minLines = 2; maxLines = 4; background = round(Color.rgb(13, 29, 43), 13)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-        }
-        assistant.addView(idea, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(11) })
-        assistant.addView(actionButton("Обсудить с Лирой  →", true, 46) {
-            val prompt = idea.text?.toString()?.trim().orEmpty()
-            currentTab = "chat"; render()
-            if (prompt.isNotEmpty()) composer?.setText(prompt)
-        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(9) })
-        page.addView(assistant, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
-
-        val startActions = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        startActions.addView(actionButton("＋  Создать", true, 46) {
-            openCreativeLaunchDialog()
-        }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { rightMargin = dp(6) })
-        startActions.addView(actionButton("Мои проекты", false, 46) {
-            currentTab = "gallery"; render()
-        }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(6) })
-        page.addView(startActions, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) })
-        page.addView(actionButton("Открыть все инструменты  →", false, 42) {
-            currentTab = "lab"; render()
-        }, LinearLayout.LayoutParams(-1, dp(42)))
-        scroll.addView(page, ViewGroup.LayoutParams(-1, -2))
-        return scroll
+        // Studio opens directly into the same complete tool catalogue.
+        // No duplicate onboarding, empty canvas, or second set of launch actions.
+        return buildLab()
     }
 
     private fun openStudioMenu() {
@@ -2619,30 +2534,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val page = pageColumn()
         page.setPadding(dp(4), dp(12), dp(4), dp(16))
-
-        page.addView(label("ЛАБОРАТОРИЯ", 11, cyan, true, 4))
-        page.addView(label("Выбери, что будем создавать", 22, white, true, 5))
-        page.addView(label("Генерация, движение и обработка — каждый инструмент открывается отдельно.", 12, muted, false, 14))
-
-        val launch = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(15), dp(16), dp(15))
-            background = gradient(Color.rgb(23, 58, 68), Color.rgb(20, 39, 56), 20)
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { openCreativeLaunchDialog() }
-        }
-        val launchTop = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        launchTop.addView(label("✦", 25, cyan, true), LinearLayout.LayoutParams(dp(38), -2))
-        val launchCopy = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(label("Творческий запуск", 17, white, true))
-            addView(label("Задай направление — ASTRA откроет нужный инструмент", 11, Color.rgb(181, 207, 211), false, 2))
-        }
-        launchTop.addView(launchCopy, LinearLayout.LayoutParams(0, -2, 1f))
-        launchTop.addView(label("↗", 23, cyan, true))
-        launch.addView(launchTop)
-        page.addView(launch, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(17) })
 
         page.addView(label("ГЕНЕРАЦИЯ", 11, cyan, true, 4))
         val generators = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
