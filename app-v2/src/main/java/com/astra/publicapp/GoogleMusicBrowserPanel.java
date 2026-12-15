@@ -205,11 +205,11 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
             + "if(start.length===1){start[0].click();return 'onboarding';}"
             + "return producer.length>1?'producer_ambiguous':start.length>1?'start_ambiguous':'not_found';})()";
         webView.evaluateJavascript(js, value -> {
-            if ("\\"producer_opened\\"".equals(value))
+            if (value != null && value.contains("producer_opened"))
                 status.setText("Producer открыт. Опиши песню выше и нажми «Создать песню».");
-            else if ("\\"onboarding\\"".equals(value))
+            else if (value != null && value.contains("onboarding"))
                 status.setText("Открыт старт Google Music. Заверши вход или регистрацию на сайте, затем снова нажми Producer.");
-            else if ("\\"producer_ambiguous\\"".equals(value) || "\\"start_ambiguous\\"".equals(value))
+            else if (value != null && (value.contains("producer_ambiguous") || value.contains("start_ambiguous")))
                 status.setText("Нашла несколько похожих элементов. Автоматический переход отменён.");
             else status.setText("Не нашла Producer или Get started. Проверь, завершён ли вход в аккаунт.");
         });
