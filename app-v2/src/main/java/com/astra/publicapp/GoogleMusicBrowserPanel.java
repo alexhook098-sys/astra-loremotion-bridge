@@ -254,7 +254,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
     }
 
     @Override public void submitPrompt(String prompt) {
-        if (promptInput != null && prompt != null && !prompt.startsWith("SONG IDEA / PROMPT:")) promptInput.setText(prompt);
+        if (promptInput != null && prompt != null && !prompt.contains("STYLE PROMPT:") && !prompt.contains("FULL LYRICS:")) promptInput.setText(prompt);
         if (prompt == null || prompt.trim().isEmpty()) {
             status.setText("Сначала введи описание песни.");
             return;
