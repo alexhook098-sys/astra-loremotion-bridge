@@ -382,7 +382,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
             + "for(const x of document.querySelectorAll('a[href*=\"/song/\"]'))if(/\\/song\\/[0-9a-f-]{30,}/i.test(x.href))try{b.onSongUrl(activeTitle,x.href);}catch(e){}};"
             + "const download=async(e,d)=>{if(downloading.has(d.key))return;downloading.add(d.key);activeTitle=d.title;try{"
             + "if(d.link)try{b.onSongUrl(d.title,d.link);}catch(x){}"
-            + "let bs=[...e.querySelectorAll('button,[role=button]')].filter(visible);"
+            + "let root=e,bs=[];for(let depth=0;root&&depth<6;depth++,root=root.parentElement){bs=[...root.querySelectorAll('button,[role=button]')].filter(visible);if(bs.some(x=>/more|options|дополнительно|меню/i.test(label(x)))||bs.filter(x=>x.querySelector('svg')&&!label(x)).length===1)break;}"
             + "let more=bs.find(x=>/more|options|дополнительно|меню/i.test(label(x)));"
             + "if(!more){const candidates=bs.filter(x=>x.querySelector('svg')&&!label(x));if(candidates.length===1)more=candidates[0];}"
             + "if(!more){try{b.onDiagnostic(\"menu_button_missing\",d.title);}catch(x){}return;}try{b.onDiagnostic(\"menu_open\",d.title);}catch(x){}await tap(more);let items=[...document.querySelectorAll('button,[role=button],[role=menuitem]')].filter(visible);"
