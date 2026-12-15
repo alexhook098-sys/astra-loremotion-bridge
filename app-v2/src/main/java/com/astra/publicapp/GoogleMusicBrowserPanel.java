@@ -252,15 +252,16 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         String js = "(function(){try{"
             + "const p=" + quoted + ";const norm=s=>(s||'').replace(/\\s+/g,' ').trim().toLowerCase();"
             + "const visible=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'};"
-            + "const fields=[...document.querySelectorAll('textarea,[contenteditable=true],[role=textbox]')].filter(visible);"
-            + "const score=e=>{const s=norm([e.getAttribute('placeholder'),e.getAttribute('aria-label'),e.getAttribute('data-placeholder'),e.getAttribute('name')].join(' '));return (/song|music|describe|prompt|напиши|опиши|песня|музык/.test(s)?10:0)+(e.isContentEditable?1:0)};"
-            + "fields.sort((a,b)=>score(b)-score(a));if(!fields.length)return JSON.stringify({state:'field_missing'});"
-            + "const f=fields[0];f.focus();if(f.isContentEditable)f.textContent=p;else{const setter=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(f),'value')?.set;if(setter)setter.call(f,p);else f.value=p;}"
+            + "const fields=[...document.querySelectorAll('textarea,[contenteditable=true],[role=textbox],input[type=text]')].filter(visible);"
+            + "const score=e=>{const s=norm([e.getAttribute('placeholder'),e.getAttribute('aria-label'),e.getAttribute('data-placeholder'),e.getAttribute('name'),e.getAttribute('data-testid')].join(' '));return (/song|music|describe|prompt|напиши|опиши|песня|музык/.test(s)?10:0)+(e.tagName==='TEXTAREA'?2:0)+(e.isContentEditable?1:0)};"
+            + "if(!fields.length)return JSON.stringify({state:'field_missing'});fields.sort((a,b)=>score(b)-score(a));"
+            + "if(score(fields[0])===0||(fields.length>1&&score(fields[0])===score(fields[1])))return JSON.stringify({state:'field_ambiguous'});"
+            + "const f=fields[0];f.focus();if(f.isContentEditable)f.textContent=p;else{const proto=f.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:f.tagName==='INPUT'?HTMLInputElement.prototype:Object.getPrototypeOf(f);const setter=Object.getOwnPropertyDescriptor(proto,'value')?.set;if(setter)setter.call(f,p);else f.value=p;}"
             + "f.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:p}));f.dispatchEvent(new Event('change',{bubbles:true}));"
-            + "const labels=[...document.querySelectorAll('button,[role=button]')].filter(visible).filter(e=>!e.disabled&&e.getAttribute('aria-disabled')!=='true');"
-            + "const matches=labels.filter(e=>/^(create|generate|make song|создать|сгенерировать|создать песню)$/i.test(norm(e.innerText||e.getAttribute('aria-label'))));"
-            + "if(matches.length===1){matches[0].click();return JSON.stringify({state:'clicked',field:f.tagName,button:norm(matches[0].innerText)});}"
-            + "return JSON.stringify({state:matches.length?'button_ambiguous':'button_missing',field:f.tagName});"
+            + "const form=f.closest('form');const buttons=[...(form||document).querySelectorAll('button,[role=button],input[type=submit]')].filter(visible).filter(e=>!e.disabled&&e.getAttribute('aria-disabled')!=='true');"
+            + "const matches=buttons.filter(e=>/create|generate|submit|send|arrow.?up|создать|сгенерировать|отправить/.test(norm([e.innerText,e.getAttribute('aria-label'),e.getAttribute('title'),e.getAttribute('data-testid'),e.getAttribute('type')].join(' '))));"
+            + "if(matches.length===1){matches[0].click();return JSON.stringify({state:'clicked'});}if(matches.length>1)return JSON.stringify({state:'button_ambiguous'});"
+            + "if(form&&buttons.length===1){form.requestSubmit(buttons[0]);return JSON.stringify({state:'form_submitted'});}return JSON.stringify({state:'button_missing'});"
             + "}catch(e){return JSON.stringify({state:'error',message:String(e)});}})()";
         webView.evaluateJavascript(js, value -> {
             String raw = value == null ? "" : value;
@@ -268,7 +269,8 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
                 Object decoded = new org.json.JSONTokener(raw).nextValue();
                 JSONObject result = decoded instanceof JSONObject ? (JSONObject) decoded : new JSONObject(String.valueOf(decoded));
                 String state = result.optString("state", "unknown");
-                if ("clicked".equals(state)) status.setText("Команда создания отправлена. Проверяю появление результата на странице.");
+                if ("clicked".equals(state) || "form_submitted".equals(state)) status.setText("Промпт передан форме Google Music. Ожидаю подтверждение генерации.");
+                else if ("field_ambiguous".equals(state)) status.setText("На странице несколько похожих полей. Открой Producer, чтобы не вставить промпт не туда.");
                 else if ("field_missing".equals(state)) status.setText("Не нашла поле Producer. Нажми Producer на сайте и повтори.");
                 else if ("button_missing".equals(state)) status.setText("Промпт вставлен, но кнопка создания не распознана. Проверь сайт и нажми её вручную.");
                 else if ("button_ambiguous".equals(state)) status.setText("Найдено несколько возможных кнопок. Автоматический клик отменён во избежание ошибочного запуска.");
