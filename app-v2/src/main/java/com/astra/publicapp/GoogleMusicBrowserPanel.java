@@ -383,31 +383,40 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         if (disposed || webView == null || !pageLoaded) return;
         String js = "(function(){try{"
                 + "const norm=s=>(s||'').replace(/\\s+/g,' ').trim().toLowerCase();"
-                + "const vis=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden'};"
+                + "const vis=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden';};"
+                + "const nodes=()=>[...document.querySelectorAll('button,[role=tab],[role=button],a,[role=menuitem]')].filter(vis);"
+                + "const find=(re)=>nodes().find(e=>re.test(norm(e.innerText||e.getAttribute('aria-label')||e.getAttribute('title'))));"
                 + "const body=norm(document.body?document.body.innerText:'');"
-                + "const hasContent=[...document.querySelectorAll('article,[role=article],[data-testid*=message],audio,button')].some(e=>vis(e)&&norm(e.innerText||e.getAttribute('aria-label')).length>12);"
+                + "const hasSong=[...document.querySelectorAll('article,[role=article],audio,[data-testid*=song]')].some(e=>vis(e));"
                 + "const composer=[...document.querySelectorAll('textarea,[contenteditable=true],[role=textbox]')].some(vis);"
-                + "const blankProducer=body.includes('producer')&&composer&&!hasContent&&body.length<260;"
+                + "const blankProducer=body.includes('producer')&&composer&&!hasSong&&body.length<320;"
                 + "if(!blankProducer)return 'healthy';"
-                + "const tabs=[...document.querySelectorAll('button,[role=tab],[role=button],a')].filter(vis);"
-                + "const lib=tabs.find(e=>/^(library|библиотека)$/.test(norm(e.innerText||e.getAttribute('aria-label'))));"
-                + "const chat=tabs.find(e=>/^(chat|чат)$/.test(norm(e.innerText||e.getAttribute('aria-label'))));"
-                + "if(!lib||!chat)return 'blank_tabs_missing';"
-                + "lib.click();setTimeout(()=>{try{const fresh=[...document.querySelectorAll('button,[role=tab],[role=button],a')].filter(vis);"
-                + "const c=fresh.find(e=>/^(chat|чат)$/.test(norm(e.innerText||e.getAttribute('aria-label'))));if(c)c.click();}catch(e){}},650);"
-                + "return 'recovered';"
+                + "const library=find(/^(library|библиотека)$/),chat=find(/^(chat|чат)$/);"
+                + "const hamburger=()=>nodes().find(e=>{const r=e.getBoundingClientRect(),t=norm(e.innerText||e.getAttribute('aria-label')||e.getAttribute('title'));return (r.left<150&&r.top<360)&&(!t||/menu|меню|navigation|навигац/i.test(t))&&!!e.querySelector('svg');});"
+                + "const clickChat=()=>{const c=find(/^(chat|чат)$/);if(c)c.click();};"
+                + "if(library&&chat){library.click();setTimeout(clickChat,650);return 'recovered';}"
+                + "const h=hamburger();if(!h)return 'blank_nav_unavailable';h.click();"
+                + "setTimeout(()=>{try{const l=find(/^(library|библиотека)$/);if(!l)return;l.click();"
+                + "setTimeout(()=>{try{const h2=hamburger();if(h2)h2.click();setTimeout(clickChat,350);}catch(e){}},650);}catch(e){}},450);"
+                + "return 'drawer_recovery_started';"
                 + "}catch(e){return 'error';}})()";
         webView.evaluateJavascript(js, value -> {
             if (disposed || status == null || value == null) return;
-            if (value.contains("recovered")) {
-                status.setText("Google Music восстановил экран Producer · проверяю появление новых песен…");
-                mainHandler.postDelayed(() -> { if (!disposed && webView != null) installTrackObserver(webView); }, 1100);
-            } else if (value.contains("blank_tabs_missing")) {
-                status.setText("Google Music открыл Producer, но чат ещё не готов. Обновляю страницу…");
+            if (value.contains("recovered") || value.contains("drawer_recovery_started")) {
+                status.setText("Восстанавливаю экран Google Music…");
+                mainHandler.postDelayed(() -> {
+                    if (!disposed && webView != null) {
+                        installTrackObserver(webView);
+                        status.setText("Google Music · экран восстановлен, отслеживаю новые песни");
+                    }
+                }, 1800);
+            } else if (value.contains("blank_nav_unavailable")) {
+                status.setText("Экран Producer не загрузился. Перезагружаю Google Music…");
                 webView.postDelayed(() -> { if (!disposed && webView != null) webView.reload(); }, 900);
             }
         });
     }
+
     private void flushMusicSession() {
         try {
             if (webView != null) {
