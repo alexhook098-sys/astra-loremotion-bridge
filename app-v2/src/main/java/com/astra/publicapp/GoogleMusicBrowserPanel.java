@@ -167,8 +167,9 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
     private void installTrackObserver(WebView view) {
         String js = "(function(){if(window.__astraMusicObserver)return;window.__astraMusicObserver=true;"
             + "const sent=new Set();const busy=new Set();const b=window.ASTRAMusicBridge;if(!b)return;"
+            + "for(const a of document.querySelectorAll('audio,source')){const u=a.currentSrc||a.src;if(u)sent.add(u);}"
             + "const data=async u=>{try{const r=await fetch(u);const x=await r.blob();const base64=await new Promise(ok=>{const f=new FileReader();f.onload=()=>ok(String(f.result).split(',')[1]||'');f.onerror=()=>ok('');f.readAsDataURL(x);});return {base64:base64,mime:x.type||'application/octet-stream'};}catch(e){return '';}};"
-            + "const scan=async()=>{for(const a of document.querySelectorAll('audio')){const u=a.currentSrc||a.src;if(!u||!u.startsWith('blob:')||sent.has(u)||busy.has(u))continue;busy.add(u);"
+            + "const scan=async()=>{for(const a of document.querySelectorAll('audio,source')){const u=a.currentSrc||a.src;if(!u||!u.startsWith('blob:')||sent.has(u)||busy.has(u))continue;busy.add(u);"
             + "const root=a.closest('[data-testid],article,section,[role=article]')||a.parentElement?.parentElement||document.body;"
             + "const title=(root.innerText||'').split('\\n').map(x=>x.trim()).filter(Boolean).find(x=>x.length>2&&x.length<100)||'Google Music';"
             + "const img=root.querySelector('img');const coverData=img&&img.src?await data(img.src):null;const cover=coverData&&coverData.base64?coverData.base64:'';const audio=await data(u);if(audio&&audio.base64){b.onTrack(audio.base64,title,cover,audio.mime);sent.add(u);}busy.delete(u);"
@@ -332,7 +333,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
                 promptAttemptRunning = false;
                 if ("clicked".equals(state) || "form_submitted".equals(state)) {
                     pendingPrompt = null;
-                    status.setText("Промпт передан форме Google Music. Ожидаю подтверждение генерации.");
+                    status.setText("Промпт отправлен. Google Music может начать генерацию без сообщения — отслеживаю появление новой песни…");
                 }
                 else if (("field_missing".equals(state) || "button_not_ready".equals(state)) && pendingPrompt != null) {
                     status.setText("button_not_ready".equals(state)
