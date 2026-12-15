@@ -105,3 +105,5 @@ jobs:
           if-no-files-found: error
 
 # Build trigger enabled from the default branch for this feature branch.
+
+# Chaquopy mirror enabled in pluginManagement to improve plugin resolution reliability.
