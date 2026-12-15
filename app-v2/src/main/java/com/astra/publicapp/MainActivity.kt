@@ -2579,24 +2579,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(9) })
         page.addView(assistant, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
 
-        page.addView(label("БЫСТРЫЙ СТАРТ", 10, cyan, true, 5))
-        val quick = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        quick.addView(toolTile("Создать изображение", "Открыть генератор изображений") {
-            currentTab = "chat"; activeTool = "bing"; render()
-        })
-        quick.addView(toolTile("Создать видео", "Открыть видеостудию ASTRA") {
-            startActivity(Intent(this, VideoStudioActivity::class.java))
-        })
-        quick.addView(toolTile("Создать музыку", "Открыть Google Music") {
-            currentTab = "chat"; activeTool = "google_music"; render()
-        })
-        quick.addView(toolTile("Оживить фотографию", "Открыть Alice") {
-            currentTab = "chat"; activeTool = "alice"; render()
-        })
-        page.addView(quick, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
-        page.addView(actionButton("Все инструменты и сервисы  →", false, 44) {
+        val startActions = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        startActions.addView(actionButton("＋  Создать", true, 46) {
+            openCreativeLaunchDialog()
+        }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { rightMargin = dp(6) })
+        startActions.addView(actionButton("Мои проекты", false, 46) {
+            currentTab = "gallery"; render()
+        }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { leftMargin = dp(6) })
+        page.addView(startActions, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) })
+        page.addView(actionButton("Открыть все инструменты  →", false, 42) {
             currentTab = "lab"; render()
-        }, LinearLayout.LayoutParams(-1, dp(44)))
+        }, LinearLayout.LayoutParams(-1, dp(42)))
         scroll.addView(page, ViewGroup.LayoutParams(-1, -2))
         return scroll
     }
