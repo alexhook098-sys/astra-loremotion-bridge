@@ -14,6 +14,10 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.webkit.JavascriptInterface;
+import android.util.Base64;
+import java.io.File;
+import java.io.FileOutputStream;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.EditText;
@@ -33,6 +37,8 @@ import java.util.Locale;
  */
 public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteAdapter {
     private final Activity host;
+    private final GeneratorResultListener resultListener;
+    private final java.util.Set<String> capturedTracks = new java.util.HashSet<>();
     private WebView webView;
     private TextView status;
     private EditText promptInput;
@@ -43,6 +49,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
     public GoogleMusicBrowserPanel(Activity host, String initialPrompt, GeneratorResultListener listener) {
         super(host);
         this.host = host;
+        this.resultListener = listener;
         setOrientation(VERTICAL);
         setBackgroundColor(android.graphics.Color.rgb(8, 11, 24));
 
@@ -110,6 +117,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         // into Google Flow (account 1) or Google 2 (account 2).
         SiteWebViewFactory.configureIsolated(webView, SiteProfile.googleMusic(), "astra_google_music");
         webView.setWebChromeClient(new WebChromeClient());
+        webView.addJavascriptInterface(new MusicBlobBridge(), "ASTRAMusicBridge");
         webView.setWebViewClient(new WebViewClient() {
             @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
                 if (status != null) status.setText("Google Music · загружается…");
@@ -117,7 +125,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
             @Override public void onPageFinished(WebView view, String url) {
                 if (status != null && !disposed) {
                     status.setText("Google Music · отдельная сессия · готово к работе");
-                    // Open the Producer workspace automatically after the page is ready.
+                    installTrackObserver(view);\n                    // Open the Producer workspace automatically after the page is ready.
                     // This avoids requiring a second manual tap before generation.
                     view.postDelayed(() -> {
                         if (!disposed && webView == view) openProducerMode();
@@ -176,6 +184,53 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
             combined.append("FULL LYRICS:\\n").append(words);
         }
         return combined.toString().trim();
+    }
+
+    private final class MusicBlobBridge {
+        @JavascriptInterface public void onTrack(String audioBase64, String title, String coverBase64, String mimeType) {
+            if (disposed || audioBase64 == null || audioBase64.isEmpty()) return;
+            new Thread(() -> {
+                try {
+                    byte[] audio = Base64.decode(audioBase64, Base64.DEFAULT);
+                    if (audio.length < 4096 || audio.length > 80 * 1024 * 1024) return;
+                    File dir = new File(host.getFilesDir(), "music");
+                    if (!dir.exists() && !dir.mkdirs()) throw new IllegalStateException("Не удалось создать папку Music");
+                    String safe = (title == null ? "ASTRA_Music" : title).replaceAll("[^A-Za-z0-9А-Яа-я _-]", "").trim();
+                    if (safe.isEmpty()) safe = "ASTRA_Music";
+                    File audioFile = new File(dir, safe + "_" + System.currentTimeMillis() + ".mp3");
+                    try (FileOutputStream out = new FileOutputStream(audioFile)) { out.write(audio); }
+                    String coverPath = "";
+                    if (coverBase64 != null && !coverBase64.isEmpty()) {
+                        byte[] cover = Base64.decode(coverBase64, Base64.DEFAULT);
+                        if (cover.length > 0 && cover.length < 8 * 1024 * 1024) {
+                            File image = new File(dir, safe + "_" + System.currentTimeMillis() + ".jpg");
+                            try (FileOutputStream out = new FileOutputStream(image)) { out.write(cover); }
+                            coverPath = image.getAbsolutePath();
+                        }
+                    }
+                    final String name = safe;
+                    final String art = coverPath;
+                    host.runOnUiThread(() -> {
+                        if (!disposed && resultListener != null)
+                            resultListener.onGoogleMusicTrackReady(Uri.fromFile(audioFile), name, art);
+                    });
+                } catch (Exception e) {
+                    host.runOnUiThread(() -> { if (status != null) status.setText("Не удалось сохранить песню: " + e.getMessage()); });
+                }
+            }).start();
+        }
+    }
+
+    private void installTrackObserver(WebView view) {
+        String js = "(function(){if(window.__astraMusicObserver)return;window.__astraMusicObserver=true;"
+            + "const sent=new Set();const b=window.ASTRAMusicBridge;if(!b)return;"
+            + "const data=async u=>{try{const r=await fetch(u);const x=await r.blob();return await new Promise(ok=>{const f=new FileReader();f.onload=()=>ok(String(f.result).split(',')[1]||'');f.onerror=()=>ok('');f.readAsDataURL(x);});}catch(e){return '';}};"
+            + "const scan=async()=>{for(const a of document.querySelectorAll('audio')){const u=a.currentSrc||a.src;if(!u||!u.startsWith('blob:')||sent.has(u))continue;sent.add(u);"
+            + "const root=a.closest('[data-testid],article,section,[role=article]')||a.parentElement?.parentElement||document.body;"
+            + "const title=(root.innerText||'').split('\\n').map(x=>x.trim()).filter(Boolean).find(x=>x.length>2&&x.length<100)||'Google Music';"
+            + "const img=root.querySelector('img');const cover=img&&img.src?await data(img.src):'';const audio=await data(u);if(audio)b.onTrack(audio,title,cover,'audio/mpeg');"
+            + "}};scan();new MutationObserver(scan).observe(document.documentElement,{childList:true,subtree:true,attributes:true});setInterval(scan,2500);})();";
+        view.evaluateJavascript(js, null);
     }
 
     private void enqueueAudioDownload(String rawUrl, String userAgent, String mimeType) {
