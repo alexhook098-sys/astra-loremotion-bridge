@@ -296,7 +296,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
             + "f.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:p}));f.dispatchEvent(new Event('change',{bubbles:true}));"
             + "const form=f.closest('form');const all=[...document.querySelectorAll('button,[role=button],input[type=submit]')].filter(visible);"
             + "const label=e=>norm([e.innerText,e.getAttribute('aria-label'),e.getAttribute('title'),e.getAttribute('data-testid'),e.getAttribute('data-tooltip'),e.getAttribute('type')].join(' '));"
-            + "const isSend=e=>/(^|\\\\b)(send|submit|create|generate|отправить|создать|сгенерировать)(\\\\b|$)/i.test(label(e))||/arrow.?up|send.?icon|submit.?button|generate.?button/.test(label(e));"
+            + "const isSend=e=>/(^|\\b)(send|submit|create|generate|отправить|создать|сгенерировать)(\\b|$)/i.test(label(e))||/arrow.?up|send.?icon|submit.?button|generate.?button/.test(label(e));"
             + "const scoped=all.filter(e=>!form||form.contains(e));const pool=scoped.some(isSend)?scoped:all;const matches=pool.filter(isSend);"
             + "if(matches.length>1)return JSON.stringify({state:'button_ambiguous',count:matches.length});"
             + "if(matches.length===1){const b=matches[0];if(b.disabled||b.getAttribute('aria-disabled')==='true')return JSON.stringify({state:'button_not_ready'});b.click();return JSON.stringify({state:'clicked',label:label(b)});}"
