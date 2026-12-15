@@ -146,6 +146,15 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
                     status.setText("Найдена ссылка песни: " + safeTitle + " · готовлю получение аудио…");
             });
         }
+        @JavascriptInterface public void onDownloadState(String title, String state) {
+            if (disposed) return;
+            host.runOnUiThread(() -> {
+                if (status == null || disposed) return;
+                String name = title == null ? "песня" : title;
+                if ("mp3_selected".equals(state)) status.setText("Выбрана загрузка MP3 для «" + name + "». Ожидаю аудиофайл…");
+                else status.setText("Автозагрузка «" + name + "»: " + state);
+            });
+        }
         @JavascriptInterface public void onTrack(String audioBase64, String title, String coverBase64, String mimeType) {
             if (disposed || audioBase64 == null || audioBase64.isEmpty()) return;
             String fingerprint = (title == null ? "" : title) + ":" + audioBase64.hashCode() + ":" + audioBase64.length();
@@ -196,7 +205,22 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
             + "const cards=cardNodes();for(const e of cards){const d=cardInfo(e);knownCards.add(d.title+'|'+d.duration+'|'+d.desc.slice(0,100));}"
             + "const songUrl=e=>{const nodes=[e,...e.querySelectorAll('a[href]')];for(const n of nodes){const h=n.href||n.getAttribute('href')||'';if(/https?:\\/\\/www\\.flowmusic\\.app\\/song\\/[0-9a-f-]{30,}/i.test(h))return h;const m=h.match(/\\/song\\/[0-9a-f-]{30,}/i);if(m)return 'https://www.flowmusic.app'+m[0];}return '';};"
             + "const data=async u=>{try{const r=await fetch(u);if(!r.ok)return null;const x=await r.blob();if(!x.size)return null;const base64=await new Promise(ok=>{const f=new FileReader();f.onload=()=>ok(String(f.result).split(',')[1]||'');f.onerror=()=>ok('');f.readAsDataURL(x);});return base64?{base64,mime:x.type||'application/octet-stream'}:null;}catch(e){return null;}};"
-            + "const scan=async()=>{for(const e of cardNodes()){const d=cardInfo(e),key=d.title+'|'+d.duration+'|'+d.desc.slice(0,100);const link=songUrl(e);if(link){try{b.onSongUrl(d.title,link);}catch(_){}}if(!knownCards.has(key)){knownCards.add(key);try{b.onTrackDetected(d.title,d.duration,d.desc,d.cover);}catch(_){} }}"
+            + "const label=e=>norm([e.innerText,e.getAttribute('aria-label'),e.getAttribute('title'),e.getAttribute('data-testid'),e.getAttribute('data-tooltip')].join(' '));"
+            + "const tap=async(e)=>{if(!e)return false;e.click();await new Promise(r=>setTimeout(r,650));return true;};"
+            + "const downloadTrack=async(card,d,key)=>{if(sent.has('track:'+key))return;sent.add('track:'+key);"
+            + "try{const buttons=[...card.querySelectorAll('button,[role=button]')].filter(visible);"
+            + "let menu=buttons.find(x=>/more|options|меню|дополнительно|more options/i.test(label(x)));"
+            + "if(!menu){const unlabeled=buttons.filter(x=>!label(x)&&x.querySelector('svg'));if(unlabeled.length===1)menu=unlabeled[0];}"
+            + "if(!menu){b.onDownloadState(d.title,'menu_button_not_found');return;}await tap(menu);"
+            + "let items=[...document.querySelectorAll('[role=menuitem],button,[role=button]')].filter(visible);"
+            + "let dl=items.filter(x=>/^(download|скачать|загрузить)(\\b|$)/i.test(label(x)));"
+            + "if(dl.length!==1){b.onDownloadState(d.title,dl.length?'download_menu_ambiguous':'download_menu_not_found');return;}await tap(dl[0]);"
+            + "items=[...document.querySelectorAll('[role=menuitem],button,[role=button]')].filter(visible);"
+            + "let mp3=items.filter(x=>/^mp3$/i.test(label(x)));"
+            + "if(mp3.length!==1){b.onDownloadState(d.title,mp3.length?'mp3_option_ambiguous':'mp3_option_not_found');return;}"
+            + "b.onDownloadState(d.title,'mp3_selected');await tap(mp3[0]);"
+            + "}catch(err){b.onDownloadState(d.title,'error:'+String(err));}};"
+            + "const scan=async()=>{for(const e of cardNodes()){const d=cardInfo(e),key=d.title+'|'+d.duration+'|'+d.desc.slice(0,100);const link=songUrl(e);if(link){try{b.onSongUrl(d.title,link);}catch(_){}}if(!knownCards.has(key)){knownCards.add(key);try{b.onTrackDetected(d.title,d.duration,d.desc,d.cover);}catch(_){}downloadTrack(e,d,key);}}}"
             + "for(const a of document.querySelectorAll('audio,source,a[href^=\\\"blob:\\\"]')){const u=a.currentSrc||a.src||a.href;if(!u||!u.startsWith('blob:')||sent.has(u)||busy.has(u))continue;busy.add(u);"
             + "const root=a.closest('article,[role=article],[data-testid],section,li')||a.parentElement?.parentElement||document.body;const d=cardInfo(root);"
             + "const cover=d.cover?await data(d.cover):null;const audio=await data(u);if(audio&&audio.base64){b.onTrack(audio.base64,d.title,cover?cover.base64:'',audio.mime);sent.add(u);}busy.delete(u);}};"
