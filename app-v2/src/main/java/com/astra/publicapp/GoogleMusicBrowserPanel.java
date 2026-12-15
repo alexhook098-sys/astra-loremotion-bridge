@@ -134,6 +134,18 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
                 }
             });
         }
+        @JavascriptInterface public void onSongUrl(String title, String songUrl) {
+            if (disposed || songUrl == null || !songUrl.startsWith("https://www.flowmusic.app/song/")) return;
+            String safeTitle = title == null ? "Google Music" : title;
+            host.getSharedPreferences("astra_v2", Context.MODE_PRIVATE).edit()
+                    .putString("google_music_last_song_url", songUrl)
+                    .putString("google_music_last_song_title", safeTitle)
+                    .apply();
+            host.runOnUiThread(() -> {
+                if (!disposed && status != null)
+                    status.setText("Найдена ссылка песни: " + safeTitle + " · готовлю получение аудио…");
+            });
+        }
         @JavascriptInterface public void onTrack(String audioBase64, String title, String coverBase64, String mimeType) {
             if (disposed || audioBase64 == null || audioBase64.isEmpty()) return;
             String fingerprint = (title == null ? "" : title) + ":" + audioBase64.hashCode() + ":" + audioBase64.length();
@@ -182,8 +194,9 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
             + "const cardInfo=e=>{const lines=(e.innerText||'').split('\\n').map(norm).filter(Boolean);const title=lines.find(x=>x.length>1&&x.length<90&&!/^\\d{1,2}:\\d{2}$/.test(x)&&!/^(download|скачать|загрузить|remix|share|поделиться)$/i.test(x))||'Google Music';"
             + "const duration=lines.find(x=>/^\\d{1,2}:\\d{2}$/.test(x))||'';const desc=lines.filter(x=>x!==title&&x!==duration).slice(0,4).join(' ');const img=e.querySelector('img');return {title,duration,desc,cover:img?img.currentSrc||img.src:''};};"
             + "const cards=cardNodes();for(const e of cards){const d=cardInfo(e);knownCards.add(d.title+'|'+d.duration+'|'+d.desc.slice(0,100));}"
+            + "const songUrl=e=>{const nodes=[e,...e.querySelectorAll('a[href]')];for(const n of nodes){const h=n.href||n.getAttribute('href')||'';if(/https?:\\/\\/www\\.flowmusic\\.app\\/song\\/[0-9a-f-]{30,}/i.test(h))return h;const m=h.match(/\\/song\\/[0-9a-f-]{30,}/i);if(m)return 'https://www.flowmusic.app'+m[0];}return '';};"
             + "const data=async u=>{try{const r=await fetch(u);if(!r.ok)return null;const x=await r.blob();if(!x.size)return null;const base64=await new Promise(ok=>{const f=new FileReader();f.onload=()=>ok(String(f.result).split(',')[1]||'');f.onerror=()=>ok('');f.readAsDataURL(x);});return base64?{base64,mime:x.type||'application/octet-stream'}:null;}catch(e){return null;}};"
-            + "const scan=async()=>{for(const e of cardNodes()){const d=cardInfo(e),key=d.title+'|'+d.duration+'|'+d.desc.slice(0,100);if(!knownCards.has(key)){knownCards.add(key);try{b.onTrackDetected(d.title,d.duration,d.desc,d.cover);}catch(_){} }}"
+            + "const scan=async()=>{for(const e of cardNodes()){const d=cardInfo(e),key=d.title+'|'+d.duration+'|'+d.desc.slice(0,100);const link=songUrl(e);if(link){try{b.onSongUrl(d.title,link);}catch(_){}}if(!knownCards.has(key)){knownCards.add(key);try{b.onTrackDetected(d.title,d.duration,d.desc,d.cover);}catch(_){} }}"
             + "for(const a of document.querySelectorAll('audio,source,a[href^=\\\"blob:\\\"]')){const u=a.currentSrc||a.src||a.href;if(!u||!u.startsWith('blob:')||sent.has(u)||busy.has(u))continue;busy.add(u);"
             + "const root=a.closest('article,[role=article],[data-testid],section,li')||a.parentElement?.parentElement||document.body;const d=cardInfo(root);"
             + "const cover=d.cover?await data(d.cover):null;const audio=await data(u);if(audio&&audio.base64){b.onTrack(audio.base64,d.title,cover?cover.base64:'',audio.mime);sent.add(u);}busy.delete(u);}};"
