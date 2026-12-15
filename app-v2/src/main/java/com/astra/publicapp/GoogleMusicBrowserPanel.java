@@ -190,7 +190,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
             + "const hits=nodes.filter(e=>{const r=e.getBoundingClientRect(),t=norm(e.innerText||e.getAttribute('aria-label'));return r.width>0&&r.height>0&&t==='producer';});"
             + "if(hits.length===1){hits[0].click();return 'opened';}return hits.length===0?'not_found':'ambiguous';})()";
         webView.evaluateJavascript(js, value -> {
-            if ("\\"opened\\"".equals(value)) status.setText("Producer открыт. Введи описание песни и нажми «Создать песню».");
+            if ("\"opened\"".equals(value)) status.setText("Producer открыт. Введи описание песни и нажми «Создать песню».");
             else status.setText("Не удалось однозначно найти Producer. Открой режим Producer на сайте вручную.");
         });
     }
