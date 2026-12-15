@@ -2502,6 +2502,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun buildLab(): View {
+        // The laboratory has more tools than fit on a phone screen.
+        // Keep the bottom navigation fixed and make only this content scroll.
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            isVerticalScrollBarEnabled = false
+        }
         val page = pageColumn()
         page.setPadding(dp(3), dp(10), dp(3), dp(12))
         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(4), dp(5), dp(4), dp(12)) }
@@ -2537,7 +2545,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         page.addView(prompt, LinearLayout.LayoutParams(-1, dp(72)).apply { bottomMargin = dp(14) })
         page.addView(label("ВСЕ ИНСТРУМЕНТЫ", 11, cyan, true, 5))
         val tools = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        tools.addView(toolTile("Google Flow", "Видео · промпт · результаты") { currentTab = "chat"; activeTool = "flow"; scrollChatToBottom = true; flowSection = "prompt"; render() })
+        tools.addView(toolTile("Google 1 · Google Flow", "Основной аккаунт · видео · промпт · результаты") { currentTab = "chat"; activeTool = "flow"; scrollChatToBottom = true; flowSection = "prompt"; render() })
         tools.addView(toolTile("Google 2", "Второй аккаунт · отдельная сессия · тот же Google Flow") { currentTab = "chat"; activeTool = "google2"; scrollChatToBottom = true; google2Section = "prompt"; render() })
         tools.addView(toolTile("Google Music", "Песни · вокал · инструменталы · ремиксы") { currentTab = "chat"; activeTool = "google_music"; scrollChatToBottom = true; render() })
         tools.addView(toolTile("Perchance", "Генерация изображений") { currentTab = "chat"; activeTool = "perchance"; scrollChatToBottom = true; render() })
@@ -2548,7 +2556,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         tools.addView(toolTile("ASTRA VIDEO", "Плеер · эффекты · камера · монтажная шкала · MP4") { startActivity(Intent(this, VideoStudioActivity::class.java)) })
         tools.addView(toolTile("LIRA Motion Studio", "GIF · VIDEO · MOTION") { toast("Откроем LIRA Motion Studio отдельной встроенной панелью.") })
         page.addView(tools)
-        return page
+        scroll.addView(page, ScrollView.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        return scroll
     }
     private fun buildNavigation(): View {
         val bar = LinearLayout(this).apply {
