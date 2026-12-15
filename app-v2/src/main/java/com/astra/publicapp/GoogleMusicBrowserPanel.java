@@ -189,13 +189,13 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
                 int images = snapshot.optJSONObject("counts") == null ? 0 : snapshot.optJSONObject("counts").optInt("images");
                 diag("service_inspection", "controls=" + controls + " links=" + links + " media=" + media + " images=" + images);
                 status.setText("Исследование завершено · элементов: " + controls + ", медиа: " + media);
-                String report = "ASTRA UNIVERSAL SERVICE INSPECTOR\\n"
-                        + "URL: " + snapshot.optString("url", "—") + "\\n"
-                        + "TITLE: " + snapshot.optString("title", "—") + "\\n"
+                String report = "ASTRA UNIVERSAL SERVICE INSPECTOR\n"
+                        + "URL: " + snapshot.optString("url", "—") + "\n"
+                        + "TITLE: " + snapshot.optString("title", "—") + "\n"
                         + "CONTROLS: " + controls + " · LINKS: " + links
-                        + " · MEDIA: " + media + " · IMAGES: " + images + "\\n\\n"
-                        + "VISIBLE PAGE TEXT:\\n" + snapshot.optString("bodyText", "")
-                        + "\\n\\nSTRUCTURED SNAPSHOT:\\n" + snapshot.toString();
+                        + " · MEDIA: " + media + " · IMAGES: " + images + "\n\n"
+                        + "VISIBLE PAGE TEXT:\n" + snapshot.optString("bodyText", "")
+                        + "\n\nSTRUCTURED SNAPSHOT:\n" + snapshot.toString();
                 AlertDialog dialog = new AlertDialog.Builder(host)
                         .setTitle("Исследование интерфейса")
                         .setMessage(report)
@@ -231,7 +231,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         try {
             JSONObject before = new JSONObject(saved);
             String comparison = UniversalServiceInspector.compare(before, after);
-            diag("inspection_compared", comparison.replace('\\n', ' ').substring(0, Math.min(300, comparison.length())));
+            diag("inspection_compared", comparison.replace('\n', ' ').substring(0, Math.min(300, comparison.length())));
             new AlertDialog.Builder(host).setTitle("Изменения интерфейса")
                     .setMessage(comparison)
                     .setNegativeButton("Закрыть", null)
@@ -323,7 +323,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
             + "const duration=s=>/\\b\\d{1,2}:\\d{2}\\b/.test(s||'');"
             + "const image=e=>{const im=e.querySelector('img');return im?(im.currentSrc||im.src||im.getAttribute('src')||''):'';};"
             + "const cardData=e=>{const t=norm(e.innerText);if(t.length<5||t.length>1100||!duration(t))return null;"
-            + "const lines=(e.innerText||'').split('\\n').map(norm).filter(Boolean);const title=lines.find(x=>x.length>1&&x.length<100&&!/^\\d{1,2}:\\d{2}$/.test(x));"
+            + "const lines=(e.innerText||'').split('\n').map(norm).filter(Boolean);const title=lines.find(x=>x.length>1&&x.length<100&&!/^\\d{1,2}:\\d{2}$/.test(x));"
             + "if(!title)return null;const im=image(e);if(!im)return null;const dm=t.match(/\\b\\d{1,2}:\\d{2}\\b/);"
             + "const link=[...e.querySelectorAll('a[href]')].map(x=>x.href).find(h=>/\\/song\\/[0-9a-f-]{30,}/i.test(h))||'';"
             + "return {title,duration:dm?dm[0]:'',cover:im,link,text:t.slice(0,400),key:title+'|'+(dm?dm[0]:'')+'|'+im};};"
