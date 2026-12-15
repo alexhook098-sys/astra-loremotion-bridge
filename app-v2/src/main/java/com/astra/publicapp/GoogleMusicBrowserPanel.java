@@ -330,7 +330,16 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
     @Override public void onHostResume() {
         if (webView != null) { webView.onResume(); webView.resumeTimers(); if (pendingPrompt != null) mainHandler.postDelayed(() -> attemptPendingPrompt(), 500); }
     }
+    private void flushMusicSession() {
+        try {
+            if (webView != null) {
+                androidx.webkit.WebViewCompat.getProfile(webView).getCookieManager().flush();
+            }
+        } catch (Throwable ignored) { }
+    }
+
     @Override public void onHostPause() {
+        flushMusicSession();
         if (webView != null) webView.onPause();
     }
     private void hideForChat() {
@@ -343,6 +352,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         }
     }
     @Override public void dispose() {
+        flushMusicSession();
         disposed = true;
         mainHandler.removeCallbacksAndMessages(null);
         if (webView != null) {
