@@ -2459,24 +2459,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         page.addView(label("ASTRA  /  CREATIVE SPACE", 10, cyan, true))
         page.addView(label("Лаборатория", 29, white, true, 5))
-        page.addView(label("Твои инструменты для изображения, видео и движения.", 13, muted, false, 4))
-        val feature = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(15), dp(12), dp(15), dp(13))
-            background = round(Color.rgb(20, 31, 48), 19)
-        }
-        feature.addView(label("✦  ASTRA VIDEO", 11, cyan, true))
-        feature.addView(label("Полноценная монтажная: плеер, эффекты, камера и монтажная шкала.", 17, white, true, 5))
-        feature.addView(label("Монтаж · камера · темп · цвет · вертикальное видео", 11, muted, false, 5))
-        feature.addView(actionButton("ОТКРЫТЬ ASTRA VIDEO  →", true, 44) {
-            startActivity(Intent(this, VideoStudioActivity::class.java))
-        }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(5) })
-        page.addView(feature, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        page.addView(label("Твои инструменты для изображения, видео, музыки и движения.", 13, muted, false, 4))
         page.addView(toolTile("Google Flow", "Видео · промпт · результаты") {
             currentTab = "chat"; activeTool = "flow"; scrollChatToBottom = true; flowSection = "prompt"; render()
         })
         page.addView(toolTile("Google 2", "Второй аккаунт · отдельная сессия · тот же Google Flow") {
             currentTab = "chat"; activeTool = "google2"; scrollChatToBottom = true; google2Section = "prompt"; render()
+        })
+        page.addView(toolTile("Google Music", "Песни · вокал · инструменталы · ремиксы") {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.flowmusic.app")))
+            } catch (_: Exception) {
+                toast("Не удалось открыть Google Music. Проверь браузер и подключение.")
+            }
         })
         page.addView(toolTile("Perchance", "Генерация изображений") { currentTab = "chat"; activeTool = "perchance"; scrollChatToBottom = true; render() })
         page.addView(toolTile("Bing Image Creator", "Генерация изображений Microsoft · фоновый режим") { currentTab = "chat"; activeTool = "bing"; scrollChatToBottom = true; render() })
