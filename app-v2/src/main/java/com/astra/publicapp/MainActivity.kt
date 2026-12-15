@@ -378,29 +378,31 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         val composerRow = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(6), dp(5), dp(7), dp(5))
-            background = round(Color.rgb(23, 43, 55), 24)
+            setPadding(dp(7), dp(6), dp(7), dp(6))
+            background = round(Color.rgb(20, 42, 54), 22)
         }
         composer = EditText(this).apply {
             setTextColor(white)
             setHintTextColor(muted)
-            hint = "Напиши Лире что-нибудь…"
-            textSize = 15f
+            hint = "Создать что-нибудь необычное…"
+            textSize = 14f
             minLines = 1
             maxLines = 4
             background = null
-            setPadding(dp(5), dp(10), dp(5), dp(10))
+            setPadding(dp(6), dp(10), dp(5), dp(10))
             isEnabled = !busy
         }
-        val plusButton = actionButton("+", false, 48) { showComposerActions(composerRow.getChildAt(0)) }.apply { textSize = 25f }
-        // Keep the enlarged square fully inside its rounded composer container.
-        composerRow.addView(plusButton, LinearLayout.LayoutParams(dp(64), dp(56)))
+        val plusButton = actionButton("＋", false, 48) { showComposerActions(composerRow.getChildAt(1)) }.apply {
+            textSize = 24f; setTextColor(cyan); background = round(Color.rgb(28, 61, 70), 15)
+        }
+        composerRow.addView(plusButton, LinearLayout.LayoutParams(dp(46), dp(48)))
         composerRow.addView(composer, LinearLayout.LayoutParams(0, -2, 1f).apply {
             leftMargin = dp(7); rightMargin = dp(5)
         })
-        composerRow.addView(actionButton("➤", true, 54) { sendChat() }.apply {
-            textSize = 21f
-            layoutParams = LinearLayout.LayoutParams(dp(60), dp(56))
+        composerRow.addView(actionButton("↑", true, 54) { sendChat() }.apply {
+            textSize = 23f; setTextColor(Color.rgb(7, 30, 35))
+            background = gradient(Color.rgb(91, 218, 202), Color.rgb(48, 184, 179), 15)
+            layoutParams = LinearLayout.LayoutParams(dp(54), dp(50))
         })
         outer.addView(composerRow, LinearLayout.LayoutParams(-1, -2))
 
@@ -408,14 +410,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             gravity = Gravity.CENTER
             setPadding(0, dp(4), 0, 0)
         }
-        voice.addView(chip("🎙 Говорить", true) { startVoiceInput() },
+        voice.addView(chip("🎙  Голос", true) { startVoiceInput() },
             LinearLayout.LayoutParams(0, dp(30), 1f).apply { rightMargin = dp(4) })
-        voice.addView(chip(if (speakReplies) "🔊 Озвучивание" else "🔇 Без озвучки") {
+        voice.addView(chip(if (speakReplies) "◖))  Озвучка" else "◖))  Тихо") {
             speakReplies = !speakReplies
             Toast.makeText(this@MainActivity, if (speakReplies) "Озвучивание включено" else "Озвучивание выключено", Toast.LENGTH_SHORT).show()
             render()
         }, LinearLayout.LayoutParams(0, dp(30), 1f).apply { rightMargin = dp(4) })
-        voice.addView(chip("■ Стоп") {
+        voice.addView(chip("■  Стоп") {
             if (::tts.isInitialized) tts.stop()
         }, LinearLayout.LayoutParams(0, dp(30), 1f))
         outer.addView(voice, LinearLayout.LayoutParams(-1, dp(34)).apply { topMargin = dp(0); bottomMargin = dp(4) })
@@ -2938,7 +2940,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         TextView(this).apply {
             this.text = text; textSize = 13f; gravity = Gravity.CENTER
             setTextColor(white); typeface = Typeface.DEFAULT_BOLD
-            background = if (primary) gradient(violet, Color.rgb(92, 109, 232), 14) else round(surface3, 14)
+            background = if (primary) gradient(Color.rgb(91, 218, 202), Color.rgb(48, 184, 179), 14) else round(surface3, 14)
             setOnClickListener { click() }
         }
 
