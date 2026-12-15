@@ -1571,7 +1571,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         info.addView(label(title.ifBlank { "Новая песня" }, 15, white, true))
         info.addView(label("Google Music · аудиозапись", 11, muted, false, 4))
         row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
-        val play = actionButton("▶", true, 44) { playGalleryTrack(uri, it as TextView) }
+        lateinit var play: TextView\n        play = actionButton("▶", true, 44) { playGalleryTrack(uri, play) }
         row.addView(play, LinearLayout.LayoutParams(dp(58), dp(44)))
         card.addView(row)
         card.addView(label(if (created > 0) java.text.DateFormat.getDateTimeInstance().format(java.util.Date(created)) else "Сохранено в ASTRA", 10, muted, false, 8))
