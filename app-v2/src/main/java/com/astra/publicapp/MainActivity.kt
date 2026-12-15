@@ -2596,7 +2596,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun openStudioMenu() {
         val options = arrayOf("Все инструменты", "Открыть галерею проектов", "Новый чат с Лирой")
-        androidx.appcompat.app.AlertDialog.Builder(this)
+        android.app.AlertDialog.Builder(this)
             .setTitle("Рабочая студия")
             .setItems(options) { _, which ->
                 when (which) {
@@ -2689,7 +2689,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun openCreativeLaunchDialog() {
         val choices = arrayOf("Изображение", "Видео", "Музыка", "Оживить фото", "Обработка изображения")
-        androidx.appcompat.app.AlertDialog.Builder(this)
+        android.app.AlertDialog.Builder(this)
             .setTitle("Что будем создавать?")
             .setMessage("Выбери направление. ASTRA откроет соответствующий инструмент, а не пустой чат.")
             .setItems(choices) { _, which ->
