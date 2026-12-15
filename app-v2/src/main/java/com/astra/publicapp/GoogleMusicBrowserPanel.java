@@ -352,8 +352,8 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
     private void installTrackObserver(WebView view) {
         // Capture a baseline before generation. New song cards are detected by
         // title + duration + artwork even when the SPA does not expose a song URL.
-        String js = "(function(){if(window.__astraMusicObserverV3)return;window.__astraMusicObserverV3=true;"
-            + "const b=window.ASTRAMusicBridge;if(!b)return;try{b.onDiagnostic(\"observer_installed\",location.href);}catch(e){}const baseline=new Set(),reported=new Set(),downloading=new Set(),blobSeen=new Set();"
+        String js = "(function(){const b=window.ASTRAMusicBridge;if(!b){setTimeout(()=>{try{delete window.__astraMusicObserverV3;}catch(e){}},500);return;}if(window.__astraMusicObserverV3)return;window.__astraMusicObserverV3=true;"
+            + "try{b.onDiagnostic(\"observer_installed\",location.href);}catch(e){}const baseline=new Set(),reported=new Set(),downloading=new Set(),blobSeen=new Set();"
             + "const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"
             + "const visible=e=>{if(!e)return false;const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>30&&r.height>20&&s.display!=='none'&&s.visibility!=='hidden';};"
             + "const duration=s=>/\\b\\d{1,2}:\\d{2}\\b/.test(s||'');"
@@ -363,9 +363,9 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
             + "if(!title)return null;const im=image(e);if(!im)return null;const dm=t.match(/\\b\\d{1,2}:\\d{2}\\b/);"
             + "const link=[...e.querySelectorAll('a[href]')].map(x=>x.href).find(h=>/\\/song\\/[0-9a-f-]{30,}/i.test(h))||'';"
             + "return {title,duration:dm?dm[0]:'',cover:im,link,text:t.slice(0,400),key:title+'|'+(dm?dm[0]:'')+'|'+im};};"
-            + "const cards=()=>{const all=[...document.querySelectorAll('article,[role=article],[data-testid],section,li,button,[role=button]')].filter(visible);"
+            + "const cards=()=>{const all=[...document.querySelectorAll('article,[role=article],[data-testid],section,li,button,[role=button],div')].filter(visible);"
             + "const out=[];for(const e of all){const d=cardData(e);if(!d)continue;"
-            + "if(e.querySelectorAll('article,[role=article],[data-testid],section,li').length>5)continue;out.push({e,d});}return out;};"
+            + "if(e.querySelectorAll('article,[role=article],[data-testid],section,li').length>5)continue;const r=e.getBoundingClientRect();out.push({e,d,area:r.width*r.height});}out.sort((a,b)=>a.area-b.area);const unique=new Map();for(const x of out)if(!unique.has(x.d.key))unique.set(x.d.key,x);return [...unique.values()];};"
             + "const label=e=>norm([e.innerText,e.getAttribute('aria-label'),e.getAttribute('title'),e.getAttribute('data-testid'),e.getAttribute('data-tooltip')].join(' ')).toLowerCase();"
             + "const tap=async e=>{if(!e)return false;e.click();await new Promise(r=>setTimeout(r,650));return true;};"
             + "const sendBlob=async(blob,title,cover)=>{try{if(!blob||blob.size<4096||blob.size>80*1024*1024)return;"
@@ -376,7 +376,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
             + "}catch(e){}};"
             + "const fetchBlob=async(url,title)=>{try{if(!url||!url.startsWith('blob:'))return;const r=await fetch(url);if(!r.ok){try{b.onDiagnostic(\"blob_fetch_http\",\"status=\"+r.status);}catch(e){}return;}await sendBlob(await r.blob(),title,'');}catch(e){}};"
             + "const originalCreate=URL.createObjectURL.bind(URL);URL.createObjectURL=function(obj){const u=originalCreate(obj);"
-            + "try{if(obj instanceof Blob&&obj.size>4096)setTimeout(()=>sendBlob(obj,activeTitle(),''),0);}catch(e){}return u;};"
+            + "try{if(obj instanceof Blob&&obj.size>4096)setTimeout(()=>sendBlob(obj,activeTitle,''),0);}catch(e){}return u;};"
             + "let activeTitle='Google Music';"
             + "const route=()=>{const u=(location.href||'').match(/https?:\\/\\/www\\.flowmusic\\.app\\/song\\/[0-9a-f-]{30,}/i);if(u)try{b.onSongUrl(activeTitle,u[0]);}catch(e){}"
             + "for(const x of document.querySelectorAll('a[href*=\"/song/\"]'))if(/\\/song\\/[0-9a-f-]{30,}/i.test(x.href))try{b.onSongUrl(activeTitle,x.href);}catch(e){}};"
@@ -391,13 +391,13 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
             + "let mp3=items.filter(x=>/^mp3(\\b|$)/i.test(label(x)));if(mp3.length===1){try{b.onDiagnostic(\"mp3_selected\",d.title);}catch(x){}b.onDownloadState(d.title,'mp3_selected');await tap(mp3[0]);"
             + "setTimeout(()=>{for(const x of document.querySelectorAll('a[download][href^=\"blob:\"]'))fetchBlob(x.href,d.title);},350);}"
             + "}catch(x){try{b.onDiagnostic(\"download_exception\",String(x));b.onDownloadState(d.title,'download_error');}catch(y){}}};"
-            + "const scan=()=>{route();const found=cards();for(const x of found){const d=x.d;if(!baseline.has(d.key)){if(!reported.has(d.key)){reported.add(d.key);activeTitle=d.title;"
+            + "let scanReported=false;const scan=()=>{try{route();const found=cards();if(!scanReported){scanReported=true;try{b.onDiagnostic("observer_scan_ready","cards="+found.length+" url="+location.href);}catch(e){}}for(const x of found){const d=x.d;if(!baseline.has(d.key)){if(!reported.has(d.key)){reported.add(d.key);activeTitle=d.title;"
             + "try{b.onTrackDetected(d.title,d.duration,d.text,d.cover);b.onDiagnostic(\"new_song_card\",d.title+\" \"+d.duration+\" link=\"+d.link);}catch(e){}download(x.e,d);}}}"
-            + "for(const a of document.querySelectorAll('audio,audio source,source[src],a[download][href^=\"blob:\"]')){const u=a.currentSrc||a.src||a.href||a.getAttribute('src')||'';if(u.startsWith('blob:'))fetchBlob(u,activeTitle);}};"
+            + "for(const a of document.querySelectorAll('audio,audio source,source[src],a[download][href^=\"blob:\"]')){const u=a.currentSrc||a.src||a.href||a.getAttribute('src')||'';if(u.startsWith('blob:'))fetchBlob(u,activeTitle);}}catch(err){try{b.onDiagnostic("observer_scan_error",String(err));}catch(e){}}};"
             + "for(const x of cards())baseline.add(x.d.key);"
             + "document.addEventListener('click',e=>{const a=e.target&&e.target.closest('a[download],a[href^=\"blob:\"]');if(a){const u=a.href||a.getAttribute('href')||'';if(u.startsWith('blob:'))fetchBlob(u,activeTitle);}},true);"
             + "scan();new MutationObserver(scan).observe(document.documentElement,{childList:true,subtree:true,attributes:true});setInterval(scan,1200);})();";
-        view.evaluateJavascript(js, null);
+        view.evaluateJavascript(js, result -> { if (!disposed) diag("observer_eval_result", result == null ? "null" : result); });
     }
 
     private void enqueueAudioDownload(String rawUrl, String userAgent, String mimeType) {
