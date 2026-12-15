@@ -99,6 +99,16 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         diagButton.setOnClickListener(v -> showDiagnostics());
         statusRow.addView(diagButton, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
         addView(statusRow, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        Button inspectButton = new Button(host);
+        inspectButton.setText("ИССЛЕДОВАТЬ ИНТЕРФЕЙС САЙТА");
+        inspectButton.setTextSize(10);
+        inspectButton.setOnClickListener(v -> inspectServicePage());
+        addView(inspectButton, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        Button accessibilityButton = new Button(host);
+        accessibilityButton.setText("ИССЛЕДОВАТЬ ANDROID ACCESSIBILITY");
+        accessibilityButton.setTextSize(10);
+        accessibilityButton.setOnClickListener(v -> inspectAccessibilityTree());
+        addView(accessibilityButton, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         diag("panel_created", "Google Music panel initialized");
 
         // The prompt editor lives in ASTRA chat. This surface is only the
@@ -167,6 +177,109 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
                     if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("ASTRA Google Music diagnostics", report.toString()));
                     Toast.makeText(host, "Диагностика скопирована", Toast.LENGTH_SHORT).show();
                 }).show();
+    }
+
+    private void inspectServicePage() {
+        if (webView == null || disposed) {
+            Toast.makeText(host, "Страница сайта ещё не готова", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        status.setText("Исследую DOM: элементы управления, ссылки, изображения и аудио…");
+        UniversalServiceInspector.capture(webView, new UniversalServiceInspector.Callback() {
+            @Override public void onCaptured(JSONObject snapshot) {
+                if (disposed) return;
+                int controls = snapshot.optJSONObject("counts") == null ? 0 : snapshot.optJSONObject("counts").optInt("controls");
+                int links = snapshot.optJSONObject("counts") == null ? 0 : snapshot.optJSONObject("counts").optInt("links");
+                int media = snapshot.optJSONObject("counts") == null ? 0 : snapshot.optJSONObject("counts").optInt("media");
+                int images = snapshot.optJSONObject("counts") == null ? 0 : snapshot.optJSONObject("counts").optInt("images");
+                diag("service_inspection", "controls=" + controls + " links=" + links + " media=" + media + " images=" + images);
+                status.setText("Исследование завершено · элементов: " + controls + ", медиа: " + media);
+                String report = "ASTRA UNIVERSAL SERVICE INSPECTOR\n"
+                        + "URL: " + snapshot.optString("url", "—") + "\n"
+                        + "TITLE: " + snapshot.optString("title", "—") + "\n"
+                        + "CONTROLS: " + controls + " · LINKS: " + links
+                        + " · MEDIA: " + media + " · IMAGES: " + images + "\n\n"
+                        + "VISIBLE PAGE TEXT:\n" + snapshot.optString("bodyText", "")
+                        + "\n\nSTRUCTURED SNAPSHOT:\n" + snapshot.toString();
+                AlertDialog dialog = new AlertDialog.Builder(host)
+                        .setTitle("Исследование интерфейса")
+                        .setMessage(report)
+                        .setNegativeButton("Закрыть", null)
+                        .setPositiveButton("Сохранить как «ДО»", (d, w) -> {
+                            host.getSharedPreferences("astra_v2", Context.MODE_PRIVATE).edit()
+                                    .putString("universal_inspector_google_music_baseline", snapshot.toString()).apply();
+                            diag("inspection_baseline_saved", "Google Music baseline stored");
+                            Toast.makeText(host, "Снимок ДО сохранён. Выполни действие на сайте и сними следующий снимок.", Toast.LENGTH_LONG).show();
+                        })
+                        .setNeutralButton("Сравнить с «ДО»", (d, w) -> compareInspection(snapshot))
+                        .create();
+                dialog.show();
+            }
+            @Override public void onError(String message) {
+                diag("service_inspection_error", message);
+                status.setText("Ошибка исследования интерфейса");
+                new AlertDialog.Builder(host).setTitle("Не удалось исследовать сайт")
+                        .setMessage(message).setPositiveButton("Закрыть", null).show();
+            }
+        });
+    }
+
+    private void inspectAccessibilityTree() {
+        if (!UniversalAccessibilityInspector.isConnected()) {
+            new AlertDialog.Builder(host)
+                    .setTitle("Нужно разрешить Accessibility")
+                    .setMessage("Включи «ASTRA Universal Inspector» в настройках специальных возможностей Android. Сервис только читает дерево окон и элементов: он не нажимает кнопки и не вводит текст.")
+                    .setNegativeButton("Отмена", null)
+                    .setPositiveButton("Открыть настройки", (d, w) -> {
+                        try {
+                            host.startActivity(new android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                        } catch (Exception e) {
+                            Toast.makeText(host, "Не удалось открыть настройки", Toast.LENGTH_SHORT).show();
+                        }
+                    }).show();
+            return;
+        }
+        JSONObject snapshot = UniversalAccessibilityInspector.capture(host.getPackageName());
+        diag("accessibility_inspection", snapshot.toString().substring(0, Math.min(1200, snapshot.toString().length())));
+        String report = "ASTRA ACCESSIBILITY SNAPSHOT\n"
+                + "Только окна ASTRA · без действий над элементами\n\n"
+                + snapshot.toString();
+        new AlertDialog.Builder(host)
+                .setTitle("Дерево Android-интерфейса")
+                .setMessage(report)
+                .setNegativeButton("Закрыть", null)
+                .setPositiveButton("Копировать", (d, w) -> {
+                    ClipboardManager cm = (ClipboardManager) host.getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("ASTRA Accessibility snapshot", report));
+                    Toast.makeText(host, "Дерево скопировано", Toast.LENGTH_SHORT).show();
+                }).show();
+    }
+
+    private void compareInspection(JSONObject after) {
+        String saved = host.getSharedPreferences("astra_v2", Context.MODE_PRIVATE)
+                .getString("universal_inspector_google_music_baseline", null);
+        if (saved == null) {
+            new AlertDialog.Builder(host).setTitle("Нет исходного снимка")
+                    .setMessage("Сначала сними интерфейс до генерации и сохрани его кнопкой «Сохранить как ДО».")
+                    .setPositiveButton("Понятно", null).show();
+            return;
+        }
+        try {
+            JSONObject before = new JSONObject(saved);
+            String comparison = UniversalServiceInspector.compare(before, after);
+            diag("inspection_compared", comparison.replace('\n', ' ').substring(0, Math.min(300, comparison.length())));
+            new AlertDialog.Builder(host).setTitle("Изменения интерфейса")
+                    .setMessage(comparison)
+                    .setNegativeButton("Закрыть", null)
+                    .setPositiveButton("Копировать", (d, w) -> {
+                        ClipboardManager cm = (ClipboardManager) host.getSystemService(Context.CLIPBOARD_SERVICE);
+                        if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("ASTRA service inspection comparison", comparison));
+                        Toast.makeText(host, "Сравнение скопировано", Toast.LENGTH_SHORT).show();
+                    }).show();
+        } catch (Exception e) {
+            diag("inspection_compare_error", e.toString());
+            Toast.makeText(host, "Не удалось прочитать исходный снимок", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private final class MusicBlobBridge {
@@ -246,7 +359,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
             + "const duration=s=>/\\b\\d{1,2}:\\d{2}\\b/.test(s||'');"
             + "const image=e=>{const im=e.querySelector('img');return im?(im.currentSrc||im.src||im.getAttribute('src')||''):'';};"
             + "const cardData=e=>{const t=norm(e.innerText);if(t.length<5||t.length>1100||!duration(t))return null;"
-            + "const lines=(e.innerText||'').split('\\n').map(norm).filter(Boolean);const title=lines.find(x=>x.length>1&&x.length<100&&!/^\\d{1,2}:\\d{2}$/.test(x));"
+            + "const lines=(e.innerText||'').split('\n').map(norm).filter(Boolean);const title=lines.find(x=>x.length>1&&x.length<100&&!/^\\d{1,2}:\\d{2}$/.test(x));"
             + "if(!title)return null;const im=image(e);if(!im)return null;const dm=t.match(/\\b\\d{1,2}:\\d{2}\\b/);"
             + "const link=[...e.querySelectorAll('a[href]')].map(x=>x.href).find(h=>/\\/song\\/[0-9a-f-]{30,}/i.test(h))||'';"
             + "return {title,duration:dm?dm[0]:'',cover:im,link,text:t.slice(0,400),key:title+'|'+(dm?dm[0]:'')+'|'+im};};"
