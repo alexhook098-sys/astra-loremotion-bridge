@@ -310,21 +310,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val outer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val control = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(13), dp(6), dp(8), dp(6))
-            background = round(surface, 24)
+            setPadding(dp(10), dp(6), dp(8), dp(6))
+            background = round(Color.rgb(17, 30, 45), 22)
         }
+        val mark = TextView(this).apply {
+            text = "◉"; textSize = 22f; gravity = Gravity.CENTER
+            setTextColor(cyan); background = round(Color.rgb(22, 68, 72), 14)
+        }
+        control.addView(mark, LinearLayout.LayoutParams(dp(43), dp(43)))
         val brand = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), 0, 0, 0)
         }
-        brand.addView(label("Лира · АСТРА", 17, white, true))
-        brand.addView(label(if (busy) "● думаю…" else "● личный ИИ-ассистент", 10, if (busy) violet else green, false, 1))
+        brand.addView(label("ASTRA", 16, white, true))
+        brand.addView(label(if (busy) "● Лира думает…" else "● Creative Intelligence", 10, if (busy) cyan else green, false, 1))
         control.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
         control.addView(iconButton("☷") { showHistory() })
         control.addView(iconButton("+") { newChat() })
         control.addView(iconButton("⚙") { showSettings() })
         control.addView(iconButton("♫") { startActivity(Intent(this, RadioActivity::class.java)) })
-        outer.addView(control, LinearLayout.LayoutParams(-1, dp(58)))
+        outer.addView(control, LinearLayout.LayoutParams(-1, dp(56)))
 
         val shouldFollowTail = scrollChatToBottom || chatWasAtBottom
         val scroll = ScrollView(this).apply {
@@ -423,11 +429,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun addAssistantBubble(text: String) {
         val bubble = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(15), dp(13), dp(15), dp(12))
-            background = round(surface, 20)
+            setPadding(dp(14), dp(12), dp(14), dp(11))
+            background = round(Color.rgb(19, 32, 48), 19)
         }
-        bubble.addView(label("Лира · сейчас", 10, green, true))
-        bubble.addView(label(text, 15, white, false, 7))
+        val identity = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val avatar = TextView(this).apply {
+            text = "✧"; textSize = 17f; gravity = Gravity.CENTER
+            setTextColor(cyan); background = round(Color.rgb(23, 69, 72), 11)
+        }
+        identity.addView(avatar, LinearLayout.LayoutParams(dp(30), dp(30)))
+        val who = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(8), 0, 0, 0)
+            addView(label("ЛИРА", 11, cyan, true))
+            addView(label("ASTRA assistant", 9, muted, false, 1))
+        }
+        identity.addView(who, LinearLayout.LayoutParams(0, -2, 1f))
+        identity.addView(label("●", 10, green, true))
+        bubble.addView(identity)
+        bubble.addView(label(text, 15, white, false, 10))
         val actions = LinearLayout(this).apply { gravity = Gravity.END }
         actions.addView(chip("Копировать") {
             val clip = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
@@ -446,13 +465,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             this.text = text
             textSize = 14f
             setTextColor(white)
-            setPadding(dp(14), dp(11), dp(14), dp(11))
-            background = gradient(Color.rgb(24, 111, 112), Color.rgb(34, 76, 104), 18)
+            setPadding(dp(15), dp(12), dp(15), dp(12))
+            background = gradient(Color.rgb(25, 105, 105), Color.rgb(29, 75, 100), 18)
         }
         transcript.addView(bubble, LinearLayout.LayoutParams(-2, -2).apply {
             gravity = Gravity.END
-            topMargin = dp(8)
+            topMargin = dp(9)
             leftMargin = dp(42)
+            rightMargin = dp(3)
         })
     }
 
