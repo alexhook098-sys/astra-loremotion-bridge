@@ -404,7 +404,14 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         });
     }
     @Override public void onHostResume() {
-        if (webView != null) { webView.onResume(); webView.resumeTimers(); if (pendingPrompt != null) mainHandler.postDelayed(() -> attemptPendingPrompt(), 500); }
+        if (disposed || webView == null) return;
+        webView.onResume();
+        webView.resumeTimers();
+        if (pendingPrompt != null) mainHandler.postDelayed(() -> attemptPendingPrompt(), 500);
+        // Let the restored SPA settle, then perform the same Library -> Chat
+        // navigation that reliably refreshes the song list without reloading
+        // the page or restarting the current generation.
+        mainHandler.postDelayed(() -> recoverMusicChatAfterResume(), 1400);
     }
     private void flushMusicSession() {
         try {
