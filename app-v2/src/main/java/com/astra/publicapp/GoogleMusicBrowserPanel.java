@@ -241,8 +241,8 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         }
         JSONObject snapshot = UniversalAccessibilityInspector.capture(host.getPackageName());
         diag("accessibility_inspection", snapshot.toString().substring(0, Math.min(1200, snapshot.toString().length())));
-        String report = "ASTRA ACCESSIBILITY SNAPSHOT\\n"
-                + "Только окна ASTRA · без действий над элементами\\n\\n"
+        String report = "ASTRA ACCESSIBILITY SNAPSHOT\n"
+                + "Только окна ASTRA · без действий над элементами\n\n"
                 + snapshot.toString();
         new AlertDialog.Builder(host)
                 .setTitle("Дерево Android-интерфейса")
