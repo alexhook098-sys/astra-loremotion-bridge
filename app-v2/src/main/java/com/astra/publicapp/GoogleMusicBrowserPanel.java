@@ -75,28 +75,21 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         status.setPadding(14, 7, 14, 7);
         addView(status, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
-        promptInput = new EditText(host);
-        promptInput.setTextColor(Color.WHITE);
-        promptInput.setHintTextColor(Color.rgb(135, 145, 165));
-        promptInput.setHint("Опиши песню: жанр, настроение, вокал, сюжет…");
-        promptInput.setTextSize(14);
-        promptInput.setMinLines(3);
-        promptInput.setMaxLines(5);
-        promptInput.setGravity(Gravity.TOP | Gravity.START);
-        promptInput.setPadding(14, 10, 14, 10);
-        promptInput.setBackgroundColor(Color.rgb(25, 30, 45));
-        String savedPrompt = host.getSharedPreferences("astra_v2", Context.MODE_PRIVATE)
-                .getString("google_music_prompt", "");
-        promptInput.setText(initialPrompt == null || initialPrompt.trim().isEmpty() ? savedPrompt : initialPrompt);
-        promptInput.addTextChangedListener(new android.text.TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) { }
-            @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
-                host.getSharedPreferences("astra_v2", Context.MODE_PRIVATE).edit()
-                        .putString("google_music_prompt", value.toString()).apply();
-            }
-            @Override public void afterTextChanged(android.text.Editable value) { }
-        });
+        android.content.SharedPreferences musicPrefs =
+                host.getSharedPreferences("astra_v2", Context.MODE_PRIVATE);
+        promptInput = createMusicField("Идея / промпт: о чём песня, настроение, сюжет…", 2, 4);
+        promptInput.setText(initialPrompt == null || initialPrompt.trim().isEmpty()
+                ? musicPrefs.getString("google_music_prompt", "") : initialPrompt);
+        EditText styleInput = createMusicField("Стиль: жанр, звучание, темп, инструменты, вокал…", 2, 4);
+        styleInput.setText(musicPrefs.getString("google_music_style", ""));
+        EditText lyricsInput = createMusicField("Текст песни целиком (куплеты, припев, бридж)…", 5, 12);
+        lyricsInput.setText(musicPrefs.getString("google_music_lyrics", ""));
+        attachSavedField(promptInput, "google_music_prompt");
+        attachSavedField(styleInput, "google_music_style");
+        attachSavedField(lyricsInput, "google_music_lyrics");
         addView(promptInput, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        addView(styleInput, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        addView(lyricsInput, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
         LinearLayout actions = new LinearLayout(host);
         actions.setOrientation(HORIZONTAL);
@@ -107,7 +100,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         actions.addView(openProducer, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
         createButton = new Button(host);
         createButton.setText("Создать песню");
-        createButton.setOnClickListener(v -> submitPrompt(promptInput.getText().toString()));
+        createButton.setOnClickListener(v -> submitPrompt(buildCombinedPrompt()));
         actions.addView(createButton, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
         addView(actions, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
@@ -136,6 +129,51 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         webView.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) ->
                 enqueueAudioDownload(url, userAgent, mimeType));
         webView.loadUrl(profile().startUrl);
+    }
+
+    private EditText createMusicField(String hint, int minLines, int maxLines) {
+        EditText field = new EditText(host);
+        field.setTextColor(Color.WHITE);
+        field.setHintTextColor(Color.rgb(135, 145, 165));
+        field.setHint(hint);
+        field.setTextSize(14);
+        field.setMinLines(minLines);
+        field.setMaxLines(maxLines);
+        field.setGravity(Gravity.TOP | Gravity.START);
+        field.setPadding(14, 10, 14, 10);
+        field.setBackgroundColor(Color.rgb(25, 30, 45));
+        return field;
+    }
+
+    private void attachSavedField(EditText field, String key) {
+        field.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
+                host.getSharedPreferences("astra_v2", Context.MODE_PRIVATE).edit()
+                        .putString(key, value.toString()).apply();
+            }
+            @Override public void afterTextChanged(android.text.Editable value) { }
+        });
+    }
+
+    private String buildCombinedPrompt() {
+        String idea = promptInput == null ? "" : promptInput.getText().toString().trim();
+        // Style and lyrics fields are attached to the panel's view hierarchy.
+        EditText style = (EditText) getChildAt(4);
+        EditText lyrics = (EditText) getChildAt(5);
+        String sound = style == null ? "" : style.getText().toString().trim();
+        String words = lyrics == null ? "" : lyrics.getText().toString().trim();
+        StringBuilder combined = new StringBuilder();
+        if (!idea.isEmpty()) combined.append("SONG IDEA / PROMPT:\\n").append(idea);
+        if (!sound.isEmpty()) {
+            if (combined.length() > 0) combined.append("\\n\\n");
+            combined.append("STYLE PROMPT:\\n").append(sound);
+        }
+        if (!words.isEmpty()) {
+            if (combined.length() > 0) combined.append("\\n\\n");
+            combined.append("FULL LYRICS:\\n").append(words);
+        }
+        return combined.toString().trim();
     }
 
     private void enqueueAudioDownload(String rawUrl, String userAgent, String mimeType) {
