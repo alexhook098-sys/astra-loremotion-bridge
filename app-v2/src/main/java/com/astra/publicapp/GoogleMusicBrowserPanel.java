@@ -94,14 +94,10 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         LinearLayout actions = new LinearLayout(host);
         actions.setOrientation(HORIZONTAL);
         actions.setPadding(10, 5, 10, 8);
-        Button openProducer = new Button(host);
-        openProducer.setText("Producer");
-        openProducer.setOnClickListener(v -> openProducerMode());
-        actions.addView(openProducer, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
         createButton = new Button(host);
         createButton.setText("Создать песню");
         createButton.setOnClickListener(v -> submitPrompt(buildCombinedPrompt()));
-        actions.addView(createButton, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+        actions.addView(createButton, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
         addView(actions, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
         webView = new WebView(host);
@@ -119,8 +115,14 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
                 if (status != null) status.setText("Google Music · загружается…");
             }
             @Override public void onPageFinished(WebView view, String url) {
-                if (status != null && !disposed)
+                if (status != null && !disposed) {
                     status.setText("Google Music · отдельная сессия · готово к работе");
+                    // Open the Producer workspace automatically after the page is ready.
+                    // This avoids requiring a second manual tap before generation.
+                    view.postDelayed(() -> {
+                        if (!disposed && webView == view) openProducerMode();
+                    }, 900);
+                }
             }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return false;
@@ -304,8 +306,13 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         if (webView != null) webView.onPause();
     }
     private void hideForChat() {
+        // Hide visually but keep WebView timers and the page running in the
+        // attached workerHost. Pausing here used to interrupt background work.
         SitePanelVisibility.hideForChat(host, this);
-        onHostPause();
+        if (webView != null) {
+            webView.onResume();
+            webView.resumeTimers();
+        }
     }
     @Override public void dispose() {
         disposed = true;
