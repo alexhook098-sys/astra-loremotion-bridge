@@ -214,8 +214,18 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
     private void enqueueAudioDownload(String rawUrl, String userAgent, String mimeType) {
         if (rawUrl == null || rawUrl.trim().isEmpty()) return;
         if (rawUrl.startsWith("blob:")) {
-            // Blob URLs are origin-bound; the page observer forwards their bytes.
-            if (status != null) status.setText("Получен blob-аудио адрес · передаю файл через внутренний аудиомост…");
+            // DownloadListener may intercept the site's blob download before
+            // the DOM click observer sees it. Fetch it inside the originating page.
+            if (status != null) status.setText("Получен blob-аудио адрес · забираю байты песни…");
+            if (webView != null) {
+                String quoted = org.json.JSONObject.quote(rawUrl);
+                webView.evaluateJavascript("(async function(u){try{const r=await fetch(u);if(!r.ok)throw new Error('HTTP '+r.status);"
+                        + "const blob=await r.blob();if(!blob||blob.size<4096)throw new Error('empty audio blob');"
+                        + "const fr=new FileReader();fr.onload=()=>{const s=String(fr.result),i=s.indexOf(',');"
+                        + "if(i<0)throw new Error('bad data URL');if(window.ASTRAMusicBridge)"
+                        + "window.ASTRAMusicBridge.onTrack(s.slice(i+1),'Google Music','',blob.type||'audio/mpeg');};"
+                        + "fr.onerror=()=>{};fr.readAsDataURL(blob);}catch(e){}})(" + quoted + ")", null);
+            }
             return;
         }
         try {
