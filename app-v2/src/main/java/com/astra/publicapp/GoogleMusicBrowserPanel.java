@@ -127,6 +127,10 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
     private final class MusicBlobBridge {
         @JavascriptInterface public void onTrack(String audioBase64, String title, String coverBase64, String mimeType) {
             if (disposed || audioBase64 == null || audioBase64.isEmpty()) return;
+            String fingerprint = (title == null ? "" : title) + ":" + audioBase64.hashCode() + ":" + audioBase64.length();
+            synchronized (capturedTracks) {
+                if (!capturedTracks.add(fingerprint)) return;
+            }
             new Thread(() -> {
                 try {
                     byte[] audio = Base64.decode(audioBase64, Base64.DEFAULT);
