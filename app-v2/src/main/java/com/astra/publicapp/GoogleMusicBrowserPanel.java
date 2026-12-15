@@ -367,6 +367,42 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
     }
 
     @Override public boolean observeTask(String providerTaskId) { return false; }
+
+    // Restore Google Music's SPA after Android returns from background.
+    // The Library -> Chat cycle is the same non-destructive action that
+    // the user performs manually; it does not reload the page or rerun generation.
+    @Override public void onHostResume() {
+        if (disposed || webView == null) return;
+        webView.onResume();
+        webView.resumeTimers();
+        mainHandler.postDelayed(() -> recoverMusicChatAfterResume(), 1400);
+    }
+
+    private void recoverMusicChatAfterResume() {
+        if (disposed || webView == null || !pageLoaded) return;
+        String js = "(function(){try{"
+            + "const norm=s=>(s||'').replace(/\\\\s+/g,' ').trim().toLowerCase();"
+            + "const vis=e=>{if(!e)return false;const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>2&&r.height>2&&s.display!=='none'&&s.visibility!=='hidden';};"
+            + "const nodes=()=>[...document.querySelectorAll('button,[role=tab],[role=button],a,[role=menuitem]')].filter(vis);"
+            + "const label=e=>norm(e.innerText||e.getAttribute('aria-label')||e.getAttribute('title'));"
+            + "const find=re=>nodes().find(e=>re.test(label(e)));"
+            + "const library=find(/^(library|библиотека)$/),chat=find(/^(chat|чат)$/);"
+            + "if(library&&chat){library.click();setTimeout(()=>{const c=find(/^(chat|чат)$/);if(c)c.click();},650);return 'cycled';}"
+            + "const menu=nodes().find(e=>{const r=e.getBoundingClientRect(),t=label(e);return r.left<150&&r.top<360&&(!t||/menu|меню|navigation|навигац/.test(t))&&!!e.querySelector('svg');});"
+            + "if(!menu)return 'tabs_unavailable';menu.click();"
+            + "setTimeout(()=>{const l=find(/^(library|библиотека)$/);if(!l)return;l.click();"
+            + "setTimeout(()=>{const m=nodes().find(e=>{const r=e.getBoundingClientRect(),t=label(e);return r.left<150&&r.top<360&&(!t||/menu|меню|navigation|навигац/.test(t))&&!!e.querySelector('svg');});if(m)m.click();"
+            + "setTimeout(()=>{const c=find(/^(chat|чат)$/);if(c)c.click();},350);},650);},400);return 'drawer_cycle';"
+            + "}catch(e){return 'error';}})()";
+        webView.evaluateJavascript(js, value -> {
+            if (disposed || webView == null) return;
+            if (value != null && (value.contains("cycled") || value.contains("drawer_cycle"))) {
+                mainHandler.postDelayed(() -> {
+                    if (!disposed && webView != null) installTrackObserver(webView);
+                }, 1500);
+            }
+        });
+    }
     @Override public void onHostResume() {
         if (webView != null) { webView.onResume(); webView.resumeTimers(); if (pendingPrompt != null) mainHandler.postDelayed(() -> attemptPendingPrompt(), 500); }
     }
