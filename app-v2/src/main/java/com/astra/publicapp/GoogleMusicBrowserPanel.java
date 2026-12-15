@@ -16,6 +16,10 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.EditText;
+import android.widget.Button;
+import android.graphics.Color;
+import org.json.JSONObject;
 import android.widget.Toast;
 
 import java.util.Locale;
@@ -31,7 +35,10 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
     private final Activity host;
     private WebView webView;
     private TextView status;
+    private EditText promptInput;
+    private Button createButton;
     private boolean disposed;
+    private boolean producerOpenRequested;
 
     public GoogleMusicBrowserPanel(Activity host, String initialPrompt, GeneratorResultListener listener) {
         super(host);
@@ -67,6 +74,31 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         status.setTextSize(11);
         status.setPadding(14, 7, 14, 7);
         addView(status, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        promptInput = new EditText(host);
+        promptInput.setTextColor(Color.WHITE);
+        promptInput.setHintTextColor(Color.rgb(135, 145, 165));
+        promptInput.setHint("Опиши песню: жанр, настроение, вокал, сюжет…");
+        promptInput.setTextSize(14);
+        promptInput.setMinLines(3);
+        promptInput.setMaxLines(5);
+        promptInput.setGravity(Gravity.TOP | Gravity.START);
+        promptInput.setPadding(14, 10, 14, 10);
+        promptInput.setBackgroundColor(Color.rgb(25, 30, 45));
+        addView(promptInput, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        LinearLayout actions = new LinearLayout(host);
+        actions.setOrientation(HORIZONTAL);
+        actions.setPadding(10, 5, 10, 8);
+        Button openProducer = new Button(host);
+        openProducer.setText("Producer");
+        openProducer.setOnClickListener(v -> openProducerMode());
+        actions.addView(openProducer, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+        createButton = new Button(host);
+        createButton.setText("Создать песню");
+        createButton.setOnClickListener(v -> submitPrompt(promptInput.getText().toString()));
+        actions.addView(createButton, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+        addView(actions, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
         webView = new WebView(host);
         webView.setBackgroundColor(android.graphics.Color.WHITE);
@@ -150,9 +182,59 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         SitePanelVisibility.showForLogin(host, this);
         onHostResume();
     }
-    @Override public void submitPrompt(String prompt) {
-        if (status != null) status.setText("Ввод промпта в Producer пока выполняется вручную.");
+    private void openProducerMode() {
+        if (webView == null) return;
+        status.setText("Ищу режим Producer…");
+        String js = "(function(){const norm=s=>(s||'').replace(/\\s+/g,' ').trim().toLowerCase();"
+            + "const nodes=[...document.querySelectorAll('button,[role=button],a')];"
+            + "const hits=nodes.filter(e=>{const r=e.getBoundingClientRect(),t=norm(e.innerText||e.getAttribute('aria-label'));return r.width>0&&r.height>0&&t==='producer';});"
+            + "if(hits.length===1){hits[0].click();return 'opened';}return hits.length===0?'not_found':'ambiguous';})()";
+        webView.evaluateJavascript(js, value -> {
+            if ("\\"opened\\"".equals(value)) status.setText("Producer открыт. Введи описание песни и нажми «Создать песню».");
+            else status.setText("Не удалось однозначно найти Producer. Открой режим Producer на сайте вручную.");
+        });
     }
+
+    @Override public void submitPrompt(String prompt) {
+        if (promptInput != null && prompt != null) promptInput.setText(prompt);
+        if (prompt == null || prompt.trim().isEmpty()) {
+            status.setText("Сначала введи описание песни.");
+            return;
+        }
+        if (webView == null) return;
+        createButton.setEnabled(false);
+        status.setText("Проверяю поле Producer и готовность кнопки создания…");
+        final String quoted = JSONObject.quote(prompt.trim());
+        String js = "(function(){try{"
+            + "const p=" + quoted + ";const norm=s=>(s||'').replace(/\\s+/g,' ').trim().toLowerCase();"
+            + "const visible=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'};"
+            + "const fields=[...document.querySelectorAll('textarea,input:not([type]),input[type=text],[contenteditable=true],[role=textbox]')].filter(visible);"
+            + "const score=e=>{const s=norm([e.getAttribute('placeholder'),e.getAttribute('aria-label'),e.getAttribute('data-placeholder'),e.getAttribute('name')].join(' '));return (/song|music|describe|prompt|напиши|опиши|песня|музык/.test(s)?10:0)+(e.isContentEditable?1:0)};"
+            + "fields.sort((a,b)=>score(b)-score(a));if(!fields.length)return JSON.stringify({state:'field_missing'});"
+            + "const f=fields[0];f.focus();if(f.isContentEditable)f.textContent=p;else{const setter=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(f),'value')?.set;if(setter)setter.call(f,p);else f.value=p;}"
+            + "f.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:p}));f.dispatchEvent(new Event('change',{bubbles:true}));"
+            + "const labels=[...document.querySelectorAll('button,[role=button]')].filter(visible).filter(e=>!e.disabled&&e.getAttribute('aria-disabled')!=='true');"
+            + "const matches=labels.filter(e=>/^(create|generate|make song|создать|сгенерировать|создать песню)$/i.test(norm(e.innerText||e.getAttribute('aria-label'))));"
+            + "if(matches.length===1){matches[0].click();return JSON.stringify({state:'clicked',field:f.tagName,button:norm(matches[0].innerText)});}"
+            + "return JSON.stringify({state:matches.length?'button_ambiguous':'button_missing',field:f.tagName});"
+            + "}catch(e){return JSON.stringify({state:'error',message:String(e)});}})()";
+        webView.evaluateJavascript(js, value -> {
+            createButton.setEnabled(true);
+            String raw = value == null ? "" : value;
+            try {
+                JSONObject result = new JSONObject(raw.replaceAll("^\"|\"$", ""));
+                String state = result.optString("state", "unknown");
+                if ("clicked".equals(state)) status.setText("Команда создания отправлена. Проверяю появление результата на странице.");
+                else if ("field_missing".equals(state)) status.setText("Не нашла поле Producer. Нажми Producer на сайте и повтори.");
+                else if ("button_missing".equals(state)) status.setText("Промпт вставлен, но кнопка создания не распознана. Проверь сайт и нажми её вручную.");
+                else if ("button_ambiguous".equals(state)) status.setText("Найдено несколько возможных кнопок. Автоматический клик отменён во избежание ошибочного запуска.");
+                else status.setText("Не удалось безопасно отправить промпт: " + result.optString("message", state));
+            } catch (Exception e) {
+                status.setText("Сайт не подтвердил отправку промпта. Проверь Producer вручную.");
+            }
+        });
+    }
+
     @Override public boolean observeTask(String providerTaskId) { return false; }
     @Override public void onHostResume() {
         if (webView != null) { webView.onResume(); webView.resumeTimers(); }
