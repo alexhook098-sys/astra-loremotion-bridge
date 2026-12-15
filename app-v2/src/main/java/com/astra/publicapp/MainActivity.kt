@@ -991,16 +991,60 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(dp(13), dp(14), dp(13), dp(14))
             background = round(Color.rgb(21, 22, 37), 20)
         }
-        card.addView(label("♫  GOOGLE MUSIC", 15, white, true))
-        card.addView(label("Музыкальная студия · песни с вокалом · инструменталы · ремиксы", 12, muted, false, 8))
-        card.addView(actionButton("Открыть Google Music внутри ASTRA", true, 44) {
+        val title = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        title.addView(label("♫  GOOGLE MUSIC", 15, white, true), LinearLayout.LayoutParams(0, -2, 1f))
+        title.addView(label("МУЗЫКА В ЧАТЕ", 8, green, true))
+        card.addView(title)
+        card.addView(label("Создавай песни, не покидая чат ASTRA. Google Music работает в отдельной фоновой сессии.", 12, muted, false, 8))
+        val idea = musicEditorField("Идея / промпт: сюжет, настроение, о чём песня…", 3, 5, "google_music_prompt")
+        val style = musicEditorField("Стиль: жанр, темп, инструменты, вокал…", 2, 4, "google_music_style")
+        val lyrics = musicEditorField("Текст песни целиком (необязательно)…", 4, 9, "google_music_lyrics")
+        card.addView(idea, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        card.addView(style, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        card.addView(lyrics, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        card.addView(actionButton("Создать песню", true, 46) {
+            val prompt = buildString {
+                val i = idea.text.toString().trim()
+                val s = style.text.toString().trim()
+                val l = lyrics.text.toString().trim()
+                if (i.isNotBlank()) append("SONG IDEA: ").append(i)
+                if (s.isNotBlank()) { if (isNotEmpty()) append("\\n"); append("STYLE PROMPT: ").append(s) }
+                if (l.isNotBlank()) { if (isNotEmpty()) append("\\n"); append("FULL LYRICS:\\n").append(l) }
+            }
+            if (prompt.isBlank()) toast("Сначала опиши идею песни.")
+            else {
+                prefs.edit().putString("google_music_prompt", idea.text.toString())
+                    .putString("google_music_style", style.text.toString())
+                    .putString("google_music_lyrics", lyrics.text.toString())
+                    .putString("google_music_inflight_prompt", prompt).commit()
+                ensureGoogleMusicPanel()
+                googleMusicPanel?.submitPrompt(prompt)
+                toast("Google Music: отправляю песню в фоновую сессию…")
+            }
+        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(10) })
+        card.addView(actionButton("Войти в аккаунт Google Music", false, 42) {
             ensureGoogleMusicPanel()
             googleMusicPanel?.showForLogin()
-        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
-        card.addView(label("Отдельный профиль входа. Скачивание аудио сохраняет файлы в Музыка/ASTRA/Music. Автоматическое управление генерацией подключим после проверки элементов сайта.", 11, muted, false, 8))
+        }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
         card.addView(chip("Свернуть инструмент") { activeTool = ""; render() },
-            LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(8) })
+            LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(9) })
         parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(13) })
+    }
+
+    private fun musicEditorField(hintText: String, min: Int, max: Int, key: String): EditText {
+        return EditText(this).apply {
+            setTextColor(white); setHintTextColor(muted)
+            hint = hintText; minLines = min; maxLines = max; textSize = 14f; gravity = Gravity.TOP
+            setPadding(dp(12), dp(12), dp(12), dp(12)); background = round(surface2, 14)
+            setText(prefs.getString(key, "").orEmpty())
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) { }
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    prefs.edit().putString(key, s?.toString().orEmpty()).apply()
+                }
+                override fun afterTextChanged(s: android.text.Editable?) { }
+            })
+        }
     }
 
     private fun addGoogle2Panel(parent: LinearLayout) {
