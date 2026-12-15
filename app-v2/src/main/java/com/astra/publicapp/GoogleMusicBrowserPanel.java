@@ -41,8 +41,6 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
     private final java.util.Set<String> capturedTracks = new java.util.HashSet<>();
     private WebView webView;
     private TextView status;
-    private EditText promptInput;
-    private Button createButton;
     private boolean disposed;
     private boolean producerOpenRequested;
 
@@ -82,30 +80,8 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         status.setPadding(14, 7, 14, 7);
         addView(status, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
-        android.content.SharedPreferences musicPrefs =
-                host.getSharedPreferences("astra_v2", Context.MODE_PRIVATE);
-        promptInput = createMusicField("Идея / промпт: о чём песня, настроение, сюжет…", 2, 4);
-        promptInput.setText(initialPrompt == null || initialPrompt.trim().isEmpty()
-                ? musicPrefs.getString("google_music_prompt", "") : initialPrompt);
-        EditText styleInput = createMusicField("Стиль: жанр, звучание, темп, инструменты, вокал…", 2, 4);
-        styleInput.setText(musicPrefs.getString("google_music_style", ""));
-        EditText lyricsInput = createMusicField("Текст песни целиком (куплеты, припев, бридж)…", 5, 12);
-        lyricsInput.setText(musicPrefs.getString("google_music_lyrics", ""));
-        attachSavedField(promptInput, "google_music_prompt");
-        attachSavedField(styleInput, "google_music_style");
-        attachSavedField(lyricsInput, "google_music_lyrics");
-        addView(promptInput, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
-        addView(styleInput, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
-        addView(lyricsInput, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
-
-        LinearLayout actions = new LinearLayout(host);
-        actions.setOrientation(HORIZONTAL);
-        actions.setPadding(10, 5, 10, 8);
-        createButton = new Button(host);
-        createButton.setText("Создать песню");
-        createButton.setOnClickListener(v -> submitPrompt(buildCombinedPrompt()));
-        actions.addView(createButton, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
-        addView(actions, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        // The prompt editor lives in ASTRA chat. This surface is only the
+        // authenticated Google Music workspace; do not duplicate the form here.
 
         webView = new WebView(host);
         webView.setBackgroundColor(android.graphics.Color.WHITE);
@@ -137,51 +113,6 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         webView.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) ->
                 enqueueAudioDownload(url, userAgent, mimeType));
         webView.loadUrl(profile().startUrl);
-    }
-
-    private EditText createMusicField(String hint, int minLines, int maxLines) {
-        EditText field = new EditText(host);
-        field.setTextColor(Color.WHITE);
-        field.setHintTextColor(Color.rgb(135, 145, 165));
-        field.setHint(hint);
-        field.setTextSize(14);
-        field.setMinLines(minLines);
-        field.setMaxLines(maxLines);
-        field.setGravity(Gravity.TOP | Gravity.START);
-        field.setPadding(14, 10, 14, 10);
-        field.setBackgroundColor(Color.rgb(25, 30, 45));
-        return field;
-    }
-
-    private void attachSavedField(EditText field, String key) {
-        field.addTextChangedListener(new android.text.TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) { }
-            @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
-                host.getSharedPreferences("astra_v2", Context.MODE_PRIVATE).edit()
-                        .putString(key, value.toString()).apply();
-            }
-            @Override public void afterTextChanged(android.text.Editable value) { }
-        });
-    }
-
-    private String buildCombinedPrompt() {
-        String idea = promptInput == null ? "" : promptInput.getText().toString().trim();
-        // Style and lyrics fields are attached to the panel's view hierarchy.
-        EditText style = (EditText) getChildAt(3);
-        EditText lyrics = (EditText) getChildAt(4);
-        String sound = style == null ? "" : style.getText().toString().trim();
-        String words = lyrics == null ? "" : lyrics.getText().toString().trim();
-        StringBuilder combined = new StringBuilder();
-        if (!idea.isEmpty()) combined.append("SONG IDEA / PROMPT:\\n").append(idea);
-        if (!sound.isEmpty()) {
-            if (combined.length() > 0) combined.append("\\n\\n");
-            combined.append("STYLE PROMPT:\\n").append(sound);
-        }
-        if (!words.isEmpty()) {
-            if (combined.length() > 0) combined.append("\\n\\n");
-            combined.append("FULL LYRICS:\\n").append(words);
-        }
-        return combined.toString().trim();
     }
 
     private final class MusicBlobBridge {
