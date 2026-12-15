@@ -126,11 +126,8 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
                 if (status != null && !disposed) {
                     status.setText("Google Music · отдельная сессия · готово к работе");
                     installTrackObserver(view);
-                    // Open the Producer workspace automatically after the page is ready.
-                    // This avoids requiring a second manual tap before generation.
-                    view.postDelayed(() -> {
-                        if (!disposed && webView == view) openProducerMode();
-                    }, 900);
+                    // Do not guess or click through onboarding/login screens.
+                    // The user signs in explicitly; prompt submission then targets Producer.
                 }
             }
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
