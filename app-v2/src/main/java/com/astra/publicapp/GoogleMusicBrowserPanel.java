@@ -172,11 +172,27 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         view.evaluateJavascript(js, null);
     }
 
+    private void captureBlobUrl(String rawUrl, String fallbackTitle) {
+        if (webView == null || rawUrl == null || !rawUrl.startsWith("blob:")) return;
+        status.setText("Получаю аудио из Google Music…");
+        String quoted = JSONObject.quote(rawUrl);
+        String title = JSONObject.quote(fallbackTitle == null ? "Google Music" : fallbackTitle);
+        String js = "(async()=>{try{const u=" + quoted + ";const r=await fetch(u);if(!r.ok)throw new Error('HTTP '+r.status);"
+            + "const blob=await r.blob();if(!blob.size)throw new Error('empty blob');"
+            + "const base64=await new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(String(fr.result).split(',')[1]||'');fr.onerror=no;fr.readAsDataURL(blob);});"
+            + "const b=window.ASTRAMusicBridge;if(!b)throw new Error('bridge unavailable');"
+            + "b.onTrack(base64," + title + ", '', blob.type||'application/octet-stream');return 'captured';"
+            + "}catch(e){return 'error:'+String(e);}})()";
+        webView.evaluateJavascript(js, value -> {
+            if (status != null && !disposed && value != null && value.contains("error"))
+                status.setText("Не удалось получить аудио из blob: " + value);
+        });
+    }
+
     private void enqueueAudioDownload(String rawUrl, String userAgent, String mimeType) {
         if (rawUrl == null || rawUrl.trim().isEmpty()) return;
         if (rawUrl.startsWith("blob:")) {
-            status.setText("Сайт передал blob-аудио. Для автоматического сохранения нужен отдельный blob-мост.");
-            Toast.makeText(host, "Этот формат загрузки пока требует отдельного аудиомоста", Toast.LENGTH_LONG).show();
+            captureBlobUrl(rawUrl, "Google Music");
             return;
         }
         try {
