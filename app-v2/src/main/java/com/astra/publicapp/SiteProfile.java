@@ -37,6 +37,13 @@ public final class SiteProfile {
                 true, false, false, android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
     }
 
+    /** Dedicated isolated browser profile for Flow Music; never shares Google Flow cookies. */
+    public static SiteProfile googleMusic() {
+        return new SiteProfile("google_music", "Google Music",
+                "https://www.flowmusic.app/",
+                true, true, false, android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+    }
+
     public static SiteProfile google2() {
         return new SiteProfile("google_2", "Google 2",
                 "https://flow.google.com/u/2/project/4daa2354-7afc-44e5-b51d-1652eb4aaaac?hl=ru",
