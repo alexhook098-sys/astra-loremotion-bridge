@@ -215,7 +215,8 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
     private void enqueueAudioDownload(String rawUrl, String userAgent, String mimeType) {
         if (rawUrl == null || rawUrl.trim().isEmpty()) return;
         if (rawUrl.startsWith("blob:")) {
-            captureBlobUrl(rawUrl, "Google Music");
+            // Blob URLs are origin-bound; the page observer forwards their bytes.
+            if (status != null) status.setText("Получен blob-аудио адрес · передаю файл через внутренний аудиомост…");
             return;
         }
         try {
