@@ -1008,8 +1008,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val s = style.text.toString().trim()
                 val l = lyrics.text.toString().trim()
                 if (i.isNotBlank()) append("SONG IDEA: ").append(i)
-                if (s.isNotBlank()) { if (isNotEmpty()) append("\\n"); append("STYLE PROMPT: ").append(s) }
-                if (l.isNotBlank()) { if (isNotEmpty()) append("\\n"); append("FULL LYRICS:\\n").append(l) }
+                if (s.isNotBlank()) { if (isNotEmpty()) append("\n"); append("STYLE PROMPT: ").append(s) }
+                if (l.isNotBlank()) { if (isNotEmpty()) append("\n"); append("FULL LYRICS:\n").append(l) }
             }
             if (prompt.isBlank()) toast("Сначала опиши идею песни.")
             else {
