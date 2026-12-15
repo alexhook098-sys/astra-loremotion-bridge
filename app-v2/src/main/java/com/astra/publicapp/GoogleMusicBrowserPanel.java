@@ -159,8 +159,8 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
     private String buildCombinedPrompt() {
         String idea = promptInput == null ? "" : promptInput.getText().toString().trim();
         // Style and lyrics fields are attached to the panel's view hierarchy.
-        EditText style = (EditText) getChildAt(4);
-        EditText lyrics = (EditText) getChildAt(5);
+        EditText style = (EditText) getChildAt(3);
+        EditText lyrics = (EditText) getChildAt(4);
         String sound = style == null ? "" : style.getText().toString().trim();
         String words = lyrics == null ? "" : lyrics.getText().toString().trim();
         StringBuilder combined = new StringBuilder();
@@ -254,7 +254,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
     }
 
     @Override public void submitPrompt(String prompt) {
-        if (promptInput != null && prompt != null) promptInput.setText(prompt);
+        if (promptInput != null && prompt != null && !prompt.startsWith("SONG IDEA / PROMPT:")) promptInput.setText(prompt);
         if (prompt == null || prompt.trim().isEmpty()) {
             status.setText("Сначала введи описание песни.");
             return;
