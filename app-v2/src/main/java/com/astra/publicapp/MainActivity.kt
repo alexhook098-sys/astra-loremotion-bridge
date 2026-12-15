@@ -2677,8 +2677,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         editing.addView(toolTile("ASTRA VIDEO", "Плеер · камера · эффекты · монтаж · MP4") {
             startActivity(Intent(this, VideoStudioActivity::class.java))
         })
-        editing.addView(toolTile("LIRA Motion Studio", "GIF · VIDEO · Motion") {
-            toast("LIRA Motion Studio пока не подключена к отдельной панели.")
+        editing.addView(toolTile("LIRA Motion Studio", "GIF · VIDEO · Motion · локальный монтаж") {
+            startActivity(Intent(this, MotionRemixActivity::class.java))
         })
         page.addView(editing)
         scroll.addView(page, ViewGroup.LayoutParams(
