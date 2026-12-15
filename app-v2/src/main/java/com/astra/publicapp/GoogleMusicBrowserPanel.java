@@ -240,7 +240,6 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
     }
 
     @Override public void submitPrompt(String prompt) {
-        if (promptInput != null && prompt != null && !prompt.contains("STYLE PROMPT:") && !prompt.contains("FULL LYRICS:")) promptInput.setText(prompt);
         if (prompt == null || prompt.trim().isEmpty()) {
             status.setText("Сначала введи описание песни.");
             return;
@@ -248,7 +247,6 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         host.getSharedPreferences("astra_v2", Context.MODE_PRIVATE).edit()
                 .putString("google_music_prompt", prompt.trim()).apply();
         if (webView == null) return;
-        createButton.setEnabled(false);
         status.setText("Проверяю поле Producer и готовность кнопки создания…");
         final String quoted = JSONObject.quote(prompt.trim());
         String js = "(function(){try{"
@@ -265,7 +263,6 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
             + "return JSON.stringify({state:matches.length?'button_ambiguous':'button_missing',field:f.tagName});"
             + "}catch(e){return JSON.stringify({state:'error',message:String(e)});}})()";
         webView.evaluateJavascript(js, value -> {
-            createButton.setEnabled(true);
             String raw = value == null ? "" : value;
             try {
                 Object decoded = new org.json.JSONTokener(raw).nextValue();
