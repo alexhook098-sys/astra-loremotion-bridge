@@ -3128,3 +3128,5 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
     private fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
 }
+
+// LIRA Motion Studio is wired to the local MotionRemixActivity.
