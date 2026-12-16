@@ -2592,7 +2592,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 when (which) {
                     0 -> { currentTab = "chat"; activeTool = "bing"; scrollChatToBottom = true; render() }
                     1 -> startActivity(Intent(this, VideoStudioActivity::class.java))
-                    2 -> { currentTab = "chat"; activeTool = "flow"; scrollChatToBottom = true; flowSection = "prompt"; render() }
+                    2 -> toast("Музыкальный генератор временно перерабатывается для новой интеграции.")
                     3 -> { currentTab = "chat"; activeTool = "alice"; scrollChatToBottom = true; render() }
                     4 -> { currentTab = "chat"; activeTool = "pillow"; scrollChatToBottom = true; render() }
                 }
