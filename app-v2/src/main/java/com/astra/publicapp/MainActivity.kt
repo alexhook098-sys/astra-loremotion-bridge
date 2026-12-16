@@ -556,8 +556,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     prefs.edit().remove("google_music_inflight_prompt").apply()
                     toast("Google Music: MP3 добавлен в чат")
                     if (currentTab == "chat" || currentTab == "gallery") { if (currentTab == "chat") scrollChatToBottom = true; render() }
+                    googleMusicPanel?.onTrackDelivered()
+                } else {
+                    toast("Google Music: файл не добавлен в чат — очередь остановлена, проверь сохранение")
                 }
-                googleMusicPanel?.onTrackDelivered()
             }
         }
         override fun onFlowProgress(message: String) {
