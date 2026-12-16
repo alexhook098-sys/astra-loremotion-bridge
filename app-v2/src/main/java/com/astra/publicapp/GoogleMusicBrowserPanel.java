@@ -177,7 +177,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
 
     private void installTrackObserver(WebView view) {
         String js = "(function(){if(window.__astraMusicObserverV3)return;window.__astraMusicObserverV3=true;"
-            + "const b=window.ASTRAMusicBridge;if(!b)return;const sent=new Set(),busy=new Set(),baseline=new Set(),attempted=new Set();let armed=false,started=0;"
+            + "const b=window.ASTRAMusicBridge;if(!b)return;const sent=new Set(),busy=new Set(),attempted=new Set();let baseline=new Set();try{baseline=new Set(JSON.parse(localStorage.getItem('astraMusicBaselineV1')||'[]'));}catch(e){}let armed=localStorage.getItem('astraMusicArmedV1')==='1',started=Number(localStorage.getItem('astraMusicStartedV1')||0);"
             + "const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"
             + "const visible=e=>{if(!e)return false;const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>24&&r.height>18&&s.display!=='none'&&s.visibility!=='hidden'};"
             + "const label=e=>norm([e.innerText,e.getAttribute('aria-label'),e.getAttribute('title'),e.getAttribute('data-testid'),e.getAttribute('data-tooltip')].join(' ')).toLowerCase();"
@@ -192,7 +192,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
             + "for(const c of document.querySelectorAll('article,[role=article],[data-testid],section,li')){if(!visible(c))continue;const t=norm(c.innerText);if(t.length<8||t.length>1600)continue;const media=c.querySelector('audio,video,source[src],a[download],[data-testid*=player]');const controls=[...c.querySelectorAll('button,[role=button]')];const hasMenu=controls.some(e=>/more|options|download|скачать|дополнительно|меню/i.test(label(e)));const link=[...c.querySelectorAll('a[href]')].map(a=>a.href).find(h=>/\\/song\\/[0-9a-f-]{20,}/i.test(h))||'';if(!media&&!hasMenu&&!link)continue;const key=cardKey(c);if(!armed||Date.now()<started||baseline.has(key))continue;const name=t.split('\\n').map(norm).find(x=>x.length>1&&x.length<90)||titleNow();try{b.onTrackDetected(name,link,t,'');if(link)b.onSongUrl(name,link);}catch(e){}autoDownload(c,name,key);}};"
             + "document.addEventListener('click',e=>{const x=e.target&&e.target.closest('a[download],a,button,[role=button]');if(!x)return;const u=x.href||x.getAttribute('href')||'';if(armed&&u.startsWith('blob:'))fetchBlob(u,titleNow());},true);"
             + "for(const c of document.querySelectorAll('article,[role=article],[data-testid],section,li')){const t=norm(c.innerText);if(t.length>=8&&t.length<=1600)baseline.add(cardKey(c));}"
-            + "const captureBaseline=()=>{baseline.clear();for(const c of document.querySelectorAll('article,[role=article],[data-testid],section,li')){if(!visible(c))continue;const t=norm(c.innerText);if(t.length>=8&&t.length<=1600)baseline.add(cardKey(c));}};window.__astraMusicArmGeneration=()=>{captureBaseline();started=Date.now();armed=true;};"
+            + "const captureBaseline=()=>{baseline.clear();for(const c of document.querySelectorAll('article,[role=article],[data-testid],section,li')){if(!visible(c))continue;const t=norm(c.innerText);if(t.length>=8&&t.length<=1600)baseline.add(cardKey(c));}try{localStorage.setItem('astraMusicBaselineV1',JSON.stringify([...baseline]));}catch(e){}};window.__astraMusicArmGeneration=()=>{captureBaseline();started=Date.now();armed=true;try{localStorage.setItem('astraMusicArmedV1','1');localStorage.setItem('astraMusicStartedV1',String(started));}catch(e){}};window.__astraMusicDisarmGeneration=()=>{armed=false;try{localStorage.removeItem('astraMusicArmedV1');localStorage.removeItem('astraMusicStartedV1');localStorage.removeItem('astraMusicBaselineV1');}catch(e){}};"
             + "scan();new MutationObserver(scan).observe(document.documentElement,{childList:true,subtree:true,attributes:true});setInterval(scan,1200);})();";
         view.evaluateJavascript(js, null);
     }
@@ -274,6 +274,17 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         });
     }
 
+    /** Restore observation after Android recreated the Activity; never resubmit the provider prompt. */
+    public void resumePendingGeneration(String prompt) {
+        if (disposed || prompt == null || prompt.trim().isEmpty()) return;
+        generationInFlight = true;
+        activePrompt = prompt.trim();
+        pendingPrompt = null;
+        promptAttemptRunning = false;
+        status.setText("Восстанавливаю отслеживание уже отправленной песни. Повторно отправлять промпт не буду.");
+        if (pageLoaded && webView != null) webView.evaluateJavascript("if(window.__astraMusicObserverV3){window.__astraMusicRestoreScan&&window.__astraMusicRestoreScan();}", null);
+    }
+
     @Override public void submitPrompt(String prompt) {
         if (prompt == null || prompt.trim().isEmpty()) {
             status.setText("Сначала введи описание песни.");
@@ -303,6 +314,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
     /** Called only after the current audio file has been received and stored by ASTRA. */
     public void onTrackDelivered() {
         if (disposed) return;
+        if (webView != null) webView.evaluateJavascript("if(window.__astraMusicDisarmGeneration)window.__astraMusicDisarmGeneration();", null);
         generationInFlight = false;
         activePrompt = null;
         pendingPrompt = null;
