@@ -590,6 +590,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (google3Panel == null) {
             google3Panel = SiteAdapterRegistry.create("google_3", this, "", google3Listener) as Google3BrowserPanel
             workerHost.addView(google3Panel, FrameLayout.LayoutParams(-1, -1))
+            SitePanelVisibility.hideForBackgroundAutomation(this, google3Panel)
         }
         google3Panel?.onHostResume()
     }
