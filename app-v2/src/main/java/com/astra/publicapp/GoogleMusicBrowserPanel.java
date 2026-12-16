@@ -416,7 +416,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
     private void hideForChat() {
         // Hide visually but keep WebView timers and the page running in the
         // attached workerHost. Pausing here used to interrupt background work.
-        SitePanelVisibility.hideForChat(host, this);
+        SitePanelVisibility.hideForBackgroundAutomation(host, this);
         if (webView != null) {
             webView.onResume();
             webView.resumeTimers();
