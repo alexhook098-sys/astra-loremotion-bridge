@@ -77,6 +77,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var flowPromptInput: EditText? = null
     private var google2Panel: Google2BrowserPanel? = null
     private var google3Panel: Google3BrowserPanel? = null
+    private var google3Panel: Google3BrowserPanel? = null
     private var googleMusicPanel: GoogleMusicBrowserPanel? = null
     private var googleMusicPrompt = ""
     private var googleMusicLyrics = ""
@@ -87,6 +88,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var google2Section = "prompt"
     private var google2Prompt = ""
     private var google2PromptInput: EditText? = null
+    private var google3Prompt = ""
+    private var google3PromptInput: EditText? = null
     private var zskySection = "prompt"
     private var zskyPrompt = ""
     private var zskyPromptInput: EditText? = null
