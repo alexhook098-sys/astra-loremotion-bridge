@@ -2773,6 +2773,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         generators.addView(toolTile("Google 2 · Flow", "Вторая независимая сессия и аккаунт") {
             currentTab = "chat"; activeTool = "google2"; scrollChatToBottom = true; google2Section = "prompt"; render()
         })
+        generators.addView(toolTile("Google 3 · Nano Banana", "Изображения · отдельный третий аккаунт") {
+            currentTab = "chat"; activeTool = "google3"; scrollChatToBottom = true; render()
+        })
         generators.addView(toolTile("Bing Image Creator", "Генерация изображений") {
             currentTab = "chat"; activeTool = "bing"; scrollChatToBottom = true; render()
         })
