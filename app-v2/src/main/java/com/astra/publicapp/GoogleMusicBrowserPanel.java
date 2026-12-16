@@ -569,54 +569,30 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
 
     @Override public boolean observeTask(String providerTaskId) { return false; }
     @Override public void onHostResume() {
-        diag("host_resume", "pageLoaded=" + pageLoaded + " url=" + (webView == null ? "null" : webView.getUrl()));
-        if (webView != null) {
-            webView.onResume();
-            webView.resumeTimers();
-            // Flow Music sometimes restores only the Producer shell after Android
-            // recreates/resumes the host. A Library -> Chat tab cycle forces the
-            // site's SPA to hydrate its conversation list without discarding login.
-            mainHandler.postDelayed(() -> recoverProducerScreen(), 1600);
-            if (pendingPrompt != null) mainHandler.postDelayed(() -> attemptPendingPrompt(), 2200);
-        }
-    }
+        if (webView == null || disposed) return;
+        diag("host_resume", "pageLoaded=" + pageLoaded + " url=" + webView.getUrl());
+        webView.onResume();
+        webView.resumeTimers();
 
-    private void recoverProducerScreen() {
-        if (disposed || webView == null || !pageLoaded) return;
-        String js = "(function(){try{"
-                + "const norm=s=>(s||'').replace(/\\s+/g,' ').trim().toLowerCase();"
-                + "const vis=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden';};"
-                + "const nodes=()=>[...document.querySelectorAll('button,[role=tab],[role=button],a,[role=menuitem]')].filter(vis);"
-                + "const find=(re)=>nodes().find(e=>re.test(norm(e.innerText||e.getAttribute('aria-label')||e.getAttribute('title'))));"
-                + "const body=norm(document.body?document.body.innerText:'');"
-                + "const hasSong=[...document.querySelectorAll('article,[role=article],audio,[data-testid*=song]')].some(e=>vis(e));"
-                + "const composer=[...document.querySelectorAll('textarea,[contenteditable=true],[role=textbox]')].some(vis);"
-                + "const blankProducer=body.includes('producer')&&composer&&!hasSong&&body.length<320;"
-                + "if(!blankProducer)return 'healthy';"
-                + "const library=find(/^(library|библиотека)$/),chat=find(/^(chat|чат)$/);"
-                + "const hamburger=()=>nodes().find(e=>{const r=e.getBoundingClientRect(),t=norm(e.innerText||e.getAttribute('aria-label')||e.getAttribute('title'));return (r.left<150&&r.top<360)&&(!t||/menu|меню|navigation|навигац/i.test(t))&&!!e.querySelector('svg');});"
-                + "const clickChat=()=>{const c=find(/^(chat|чат)$/);if(c)c.click();};"
-                + "if(library&&chat){library.click();setTimeout(clickChat,650);return 'recovered';}"
-                + "const h=hamburger();if(!h)return 'blank_nav_unavailable';h.click();"
-                + "setTimeout(()=>{try{const l=find(/^(library|библиотека)$/);if(!l)return;l.click();"
-                + "setTimeout(()=>{try{const h2=hamburger();if(h2)h2.click();setTimeout(clickChat,350);}catch(e){}},650);}catch(e){}},450);"
-                + "return 'drawer_recovery_started';"
-                + "}catch(e){return 'error';}})()";
-        webView.evaluateJavascript(js, value -> {
-            if (disposed || status == null || value == null) return;
-            if (value.contains("recovered") || value.contains("drawer_recovery_started")) {
-                status.setText("Восстанавливаю экран Google Music…");
-                mainHandler.postDelayed(() -> {
-                    if (!disposed && webView != null) {
-                        installTrackObserver(webView);
-                        status.setText("Google Music · экран восстановлен, отслеживаю новые песни");
-                    }
-                }, 1800);
-            } else if (value.contains("blank_nav_unavailable")) {
-                status.setText("Экран Producer не загрузился. Перезагружаю Google Music…");
-                webView.postDelayed(() -> { if (!disposed && webView != null) webView.reload(); }, 900);
-            }
-        });
+        // The Producer SPA can keep stale chat data after Android backgrounds
+        // the Activity. Notify the page that it has regained focus without
+        // navigating between Library/Chat, reloading the document, or losing
+        // the authenticated WebView session.
+        mainHandler.postDelayed(() -> {
+            if (disposed || webView == null || !pageLoaded) return;
+            String js = "(function(){try{"
+                    + "const before={visibility:document.visibilityState,focus:document.hasFocus(),url:location.href};"
+                    + "window.dispatchEvent(new Event('focus'));"
+                    + "document.dispatchEvent(new Event('visibilitychange'));"
+                    + "window.dispatchEvent(new Event('pageshow'));"
+                    + "return JSON.stringify(before);"
+                    + "}catch(e){return 'resume_signal_error:'+String(e);}})()";
+            webView.evaluateJavascript(js, value -> {
+                if (!disposed) diag("resume_focus_signal", value == null ? "null" : value);
+            });
+            installTrackObserver(webView);
+            if (pendingPrompt != null) mainHandler.postDelayed(() -> attemptPendingPrompt(), 500);
+        }, 350);
     }
 
     private void flushMusicSession() {
