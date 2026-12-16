@@ -1,4 +1,5 @@
 name: Build APK
+# Trigger clean Google 3 verification build
 on:
   workflow_dispatch:
   push:
