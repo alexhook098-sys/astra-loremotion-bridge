@@ -233,7 +233,7 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
             connection.setInstanceFollowRedirects(true);
             connection.setRequestProperty("Accept","image/avif,image/webp,image/png,image/jpeg,*/*");
             connection.setRequestProperty("Referer","https://flow.google.com/");
-            String cookie=CookieManager.getInstance().getCookie(imageUrl);
+            String cookie=androidx.webkit.WebViewCompat.getProfile(webView).getCookieManager().getCookie(imageUrl);
             if(cookie!=null&&!cookie.isEmpty())connection.setRequestProperty("Cookie",cookie);
             int code=connection.getResponseCode();
             if(code!=200)throw new java.io.IOException("HTTP "+code);
