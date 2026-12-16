@@ -125,7 +125,15 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
                     status.setText("Google Music · отдельная сессия · готово к работе");
                     pageLoaded = true;
                     installTrackObserver(view);
-                    if (pendingPrompt != null) mainHandler.postDelayed(() -> attemptPendingPrompt(), 700);
+                    // Queue-based V2 must be resumed after the first page load.
+                    // startNextQueuedPrompt() is a no-op before pageLoaded; without
+                    // this callback a cold-start request stays queued until the user
+                    // manually opens the Music panel and triggers onHostResume().
+                    if (pendingPrompt != null) {
+                        mainHandler.postDelayed(() -> attemptPendingPrompt(), 700);
+                    } else {
+                        mainHandler.postDelayed(() -> startNextQueuedPrompt(), 700);
+                    }
                     // Do not guess or click through onboarding/login screens.
                     // The user signs in explicitly; prompt submission then targets Producer.
                 }
