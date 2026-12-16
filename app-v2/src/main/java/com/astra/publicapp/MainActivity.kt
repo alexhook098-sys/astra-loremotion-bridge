@@ -76,6 +76,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var flowInFlightPrompt = ""
     private var flowPromptInput: EditText? = null
     private var google2Panel: Google2BrowserPanel? = null
+    private var googleMusicPanel: GoogleMusicBrowserPanel? = null
+    private var googleMusicPrompt = ""
+    private var googleMusicLyrics = ""
+    private var googleMusicPromptInput: EditText? = null
+    private var googleMusicLyricsInput: EditText? = null
     private var galleryMusicPlayer: android.media.MediaPlayer? = null
     private var galleryMusicUri: Uri? = null
     private var google2Section = "prompt"
@@ -210,6 +215,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // Google 2 owns a separate WebView profile and must receive Activity
         // lifecycle events just like its explicit panel hide/show transitions.
         google2Panel?.onHostPause()
+        googleMusicPanel?.onHostPause()
         super.onPause()
     }
 
@@ -218,6 +224,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         alicePanel?.onHostResume()
         bingPanel?.onHostResume()
         google2Panel?.onHostResume()
+        googleMusicPanel?.onHostResume()
     }
 
     override fun onDestroy() {
@@ -227,6 +234,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (::tts.isInitialized) tts.shutdown()
         flowPanel?.dispose(); flowPanel = null
         google2Panel?.dispose(); google2Panel = null
+        googleMusicPanel?.dispose(); googleMusicPanel = null
         zskyPanel?.dispose(); zskyPanel = null
         loreMotionPanel?.dispose(); loreMotionPanel = null
         perchancePanel?.dispose(); perchancePanel = null
@@ -355,6 +363,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         if (activeTool == "flow") addFlowPanel(transcript)
         if (activeTool == "google2") addGoogle2Panel(transcript)
+        if (activeTool == "google_music") addGoogleMusicPanel(transcript)
         // Flow-only V2: ZSky and LoreMotion panels are intentionally not exposed.
         if (activeTool == "perchance") addPerchancePanel(transcript)
         if (activeTool == "bing") addBingPanel(transcript)
@@ -533,6 +542,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private val google2Listener = object : GeneratorResultListener {
+        override fun onGoogleMusicTrackReady(uri: Uri, title: String, artworkPath: String) {
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                val prompt = prefs.getString("google_music_inflight_prompt", googleMusicPrompt).orEmpty()
+                if (saveGeneratedMedia(uri, "audio", title, "google_music")) {
+                    history.add(JSONObject().put("role", "assistant")
+                        .put("content", "Песня Google Music готова: $title")
+                        .put("mediaUri", uri.toString()).put("mediaType", "audio")
+                        .put("mediaSource", "google_music").put("prompt", prompt)
+                        .put("created", System.currentTimeMillis()))
+                    saveHistory()
+                    prefs.edit().remove("google_music_inflight_prompt").apply()
+                    toast("Google Music: MP3 добавлен в чат")
+                    if (currentTab == "chat" || currentTab == "gallery") { if (currentTab == "chat") scrollChatToBottom = true; render() }
+                }
+            }
+        }
         override fun onFlowProgress(message: String) {
             prefs.edit().putString("google2_last_status", message).apply()
             main.post { if (!isFinishing && !isDestroyed) toast("Google 2: $message") }
@@ -942,6 +968,86 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
 
+
+    private fun ensureGoogleMusicPanel() {
+        if (googleMusicPanel == null) {
+            googleMusicPanel = GoogleMusicBrowserPanel(this, "", generatorListener)
+            workerHost.addView(googleMusicPanel, FrameLayout.LayoutParams(-1, -1))
+            SitePanelVisibility.hideForChat(this, googleMusicPanel)
+        }
+        googleMusicPanel?.onHostResume()
+    }
+
+    private fun addGoogleMusicPanel(parent: LinearLayout) {
+        googleMusicPrompt = prefs.getString("google_music_prompt", googleMusicPrompt).orEmpty()
+        googleMusicLyrics = prefs.getString("google_music_lyrics", googleMusicLyrics).orEmpty()
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(16), dp(14), dp(14))
+            background = round(Color.rgb(21, 22, 37), 20)
+        }
+        val heading = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        heading.addView(label("♫  GOOGLE MUSIC", 16, white, true), LinearLayout.LayoutParams(0, -2, 1f))
+        heading.addView(label("МУЗЫКА В ЧАТЕ", 9, green, true))
+        card.addView(heading)
+        card.addView(label("Создавай песни, не покидая чат ASTRA. Отдельная сессия Producer сохраняет вход и задание.", 13, muted, false, 12))
+        card.addView(actionButton("Войти в аккаунт Google Music", false, 44) {
+            ensureGoogleMusicPanel()
+            googleMusicPanel?.showForLogin()
+        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+        val prompt = EditText(this).apply {
+            setText(googleMusicPrompt); setTextColor(white); setHintTextColor(muted)
+            hint = "Промпт + стиль: идея, жанр, настроение, темп, инструменты, вокал…"
+            minLines = 4; maxLines = 8; textSize = 14f; gravity = Gravity.TOP
+            setPadding(dp(13), dp(12), dp(13), dp(12)); background = round(surface2, 14)
+        }
+        googleMusicPromptInput = prompt
+        prompt.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                googleMusicPrompt = s?.toString().orEmpty()
+                prefs.edit().putString("google_music_prompt", googleMusicPrompt).apply()
+            }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        card.addView(prompt, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        val lyrics = EditText(this).apply {
+            setText(googleMusicLyrics); setTextColor(white); setHintTextColor(muted)
+            hint = "Текст песни целиком (необязательно)…"
+            minLines = 4; maxLines = 10; textSize = 14f; gravity = Gravity.TOP
+            setPadding(dp(13), dp(12), dp(13), dp(12)); background = round(surface2, 14)
+        }
+        googleMusicLyricsInput = lyrics
+        lyrics.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                googleMusicLyrics = s?.toString().orEmpty()
+                prefs.edit().putString("google_music_lyrics", googleMusicLyrics).apply()
+            }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        card.addView(lyrics, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        card.addView(actionButton("Создать песню", true, 48) {
+            googleMusicPrompt = googleMusicPromptInput?.text?.toString()?.trim().orEmpty()
+            googleMusicLyrics = googleMusicLyricsInput?.text?.toString()?.trim().orEmpty()
+            if (googleMusicPrompt.isBlank()) {
+                toast("Введи идею и стиль песни.")
+            } else {
+                val combined = if (googleMusicLyrics.isBlank()) googleMusicPrompt
+                    else googleMusicPrompt + "\\n\\nLyrics:\\n" + googleMusicLyrics
+                prefs.edit().putString("google_music_prompt", googleMusicPrompt)
+                    .putString("google_music_lyrics", googleMusicLyrics)
+                    .putString("google_music_inflight_prompt", combined).commit()
+                ensureGoogleMusicPanel()
+                googleMusicPanel?.submitPrompt(combined)
+                toast("Передаю песню в Google Music. Можно свернуть ASTRA.")
+            }
+        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
+        card.addView(label(prefs.getString("google_music_last_status", "Задание будет отслеживаться в фоновой сессии.") ?: "", 11, muted, false, 8))
+        card.addView(chip("Свернуть инструмент") { googleMusicPanel?.onHostPause(); activeTool = ""; render() },
+            LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(10) })
+        parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(13) })
+    }
 
     private fun addGoogle2Panel(parent: LinearLayout) {
         google2Prompt = prefs.getString("google2_prompt", google2Prompt).orEmpty()
@@ -2551,6 +2657,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         generators.addView(toolTile("Google 1 · Flow", "Основная сессия · генерация видео") {
             currentTab = "chat"; activeTool = "flow"; scrollChatToBottom = true; flowSection = "prompt"; render()
         })
+        generators.addView(toolTile("Google Music", "Создание песен · отдельная фоновая сессия") {
+            currentTab = "chat"; activeTool = "google_music"; scrollChatToBottom = true; render()
+        })
         generators.addView(toolTile("Google 2 · Flow", "Вторая независимая сессия и аккаунт") {
             currentTab = "chat"; activeTool = "google2"; scrollChatToBottom = true; google2Section = "prompt"; render()
         })
@@ -2592,7 +2701,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 when (which) {
                     0 -> { currentTab = "chat"; activeTool = "bing"; scrollChatToBottom = true; render() }
                     1 -> startActivity(Intent(this, VideoStudioActivity::class.java))
-                    2 -> toast("Музыкальный генератор временно перерабатывается для новой интеграции.")
+                    2 -> { currentTab = "chat"; activeTool = "google_music"; scrollChatToBottom = true; render() }
                     3 -> { currentTab = "chat"; activeTool = "alice"; scrollChatToBottom = true; render() }
                     4 -> { currentTab = "chat"; activeTool = "pillow"; scrollChatToBottom = true; render() }
                 }
@@ -2685,6 +2794,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             google2Prompt = prefs.getString("google2_prompt", google2Prompt).orEmpty()
             ensureGoogle2Panel()
             history.add(JSONObject().put("role", "assistant").put("content", "Открываю Google 2 — отдельную сессию второго аккаунта Google Flow. 💜"))
+            saveHistory(); render(); return
+        }
+        if (lower.contains("google music") || lower.contains("гугл музыка") || lower.contains("создать песню")) {
+            activeTool = "google_music"; currentTab = "chat"; scrollChatToBottom = true
+            ensureGoogleMusicPanel()
+            history.add(JSONObject().put("role", "assistant").put("content", "Открываю Google Music Producer. 💚"))
             saveHistory(); render(); return
         }
         if (lower.contains("flow") || lower.contains("флоу")) {
