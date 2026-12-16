@@ -595,6 +595,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private val google3Listener = object : GeneratorResultListener {
+        override fun onFlowProgress(message: String) { onGoogle3Progress(message) }
+        override fun onFlowVideoReady(uri: Uri) { }
+        override fun onPerchanceImageReady(uri: Uri) { }
         override fun onGoogle3Progress(message: String) {
             prefs.edit().putString("google3_last_status", message).apply()
             main.post { if (!isFinishing && !isDestroyed) toast("Google 3: $message") }
