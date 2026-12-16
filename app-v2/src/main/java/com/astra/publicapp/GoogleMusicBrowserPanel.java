@@ -53,6 +53,9 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private PowerManager.WakeLock musicWakeLock;
     private long lastBackgroundHeartbeatAt = 0L;
+    private final java.util.ArrayDeque<String> promptQueue = new java.util.ArrayDeque<>();
+    private boolean generationInFlight = false;
+    private String activePrompt = null;
 
     public GoogleMusicBrowserPanel(Activity host, String initialPrompt, GeneratorResultListener listener) {
         super(host);
@@ -306,21 +309,49 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
             status.setText("Сначала введи описание песни.");
             return;
         }
-        pendingPrompt = prompt.trim();
-        promptDeadlineMs = android.os.SystemClock.uptimeMillis() + 30000L;
-        if (!pageLoaded || webView == null) {
-            status.setText("Google Music загружается. Отправлю промпт после готовности Producer…");
+        promptQueue.addLast(prompt.trim());
+        status.setText("В очереди Google Music: " + promptQueue.size() + (generationInFlight ? " · текущая песня ещё создаётся." : " · готовлю первую песню…"));
+        startNextQueuedPrompt();
+    }
+
+    private void startNextQueuedPrompt() {
+        if (disposed || generationInFlight || promptAttemptRunning || webView == null) return;
+        if (!pageLoaded) {
+            status.setText("Google Music загружается. В очереди: " + promptQueue.size());
             return;
         }
+        String next = promptQueue.pollFirst();
+        if (next == null) return;
+        activePrompt = next;
+        pendingPrompt = next;
+        generationInFlight = true;
+        promptDeadlineMs = android.os.SystemClock.uptimeMillis() + 120000L;
+        status.setText("Отправляю песню. Следующие в очереди: " + promptQueue.size());
         attemptPendingPrompt();
+    }
+
+    /** Called only after the current audio file has been received and stored by ASTRA. */
+    public void onTrackDelivered() {
+        if (disposed) return;
+        generationInFlight = false;
+        activePrompt = null;
+        pendingPrompt = null;
+        promptAttemptRunning = false;
+        status.setText(promptQueue.isEmpty()
+                ? "Песня получена. Producer готов к следующей генерации."
+                : "Песня получена. Запускаю следующую из очереди (" + promptQueue.size() + " осталось)…");
+        mainHandler.postDelayed(() -> startNextQueuedPrompt(), 1200);
     }
 
     private void attemptPendingPrompt() {
         if (disposed || pendingPrompt == null || promptAttemptRunning || webView == null) return;
         if (!pageLoaded) return;
         if (android.os.SystemClock.uptimeMillis() > promptDeadlineMs) {
-            status.setText("Google Music не открыл поле Producer за 30 секунд. Проверь вход и экран Producer, затем нажми «Создать песню» ещё раз.");
+            status.setText("Google Music не открыл поле Producer за 2 минуты. Текущее задание остановлено; очередь сохранена.");
+            generationInFlight = false;
+            activePrompt = null;
             pendingPrompt = null;
+            mainHandler.postDelayed(() -> startNextQueuedPrompt(), 800);
             return;
         }
         promptAttemptRunning = true;
@@ -360,7 +391,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
                 promptAttemptRunning = false;
                 if ("clicked".equals(state) || "form_submitted".equals(state)) {
                     pendingPrompt = null;
-                    status.setText("Запрос отправлен. Отслеживаю появление новой песни и аудио — отдельное подтверждение от сайта не требуется.");
+                    status.setText("Запрос отправлен. Отслеживаю появление новой песни и аудио. В очереди: " + promptQueue.size());
                 }
                 else if ("field_missing".equals(state) && pendingPrompt != null) {
                     status.setText("Жду появления поля Producer…");
@@ -380,7 +411,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
 
     @Override public boolean observeTask(String providerTaskId) { return false; }
     @Override public void onHostResume() {
-        if (webView != null) { webView.onResume(); webView.resumeTimers(); if (pendingPrompt != null) mainHandler.postDelayed(() -> attemptPendingPrompt(), 500); }
+        if (webView != null) { webView.onResume(); webView.resumeTimers(); if (pendingPrompt != null) mainHandler.postDelayed(() -> attemptPendingPrompt(), 500); else mainHandler.postDelayed(() -> startNextQueuedPrompt(), 500); }
     }
     private void flushMusicSession() {
         try {
@@ -408,6 +439,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
     @Override public void dispose() {
         flushMusicSession();
         disposed = true;
+        promptQueue.clear();
         mainHandler.removeCallbacksAndMessages(null);
         if (musicWakeLock != null && musicWakeLock.isHeld()) musicWakeLock.release();
         musicWakeLock = null;
