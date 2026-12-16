@@ -33,6 +33,7 @@ on:
       - feature/astra-v2-clean-no-leonardo
       - feature/alice-chat-first-background
       - refactor/google-music-v2-clean-rebuild
+      - fix/google-music-522-delivery-metadata-save
     paths:
       - 'app-v2/**'
       - 'settings.gradle'
