@@ -7,6 +7,7 @@ import android.net.Uri;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.view.Gravity;
 import android.view.View;
 import android.webkit.CookieManager;
@@ -50,6 +51,71 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
     private String pendingPrompt;
     private long promptDeadlineMs;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private PowerManager.WakeLock musicWakeLock;
+    private boolean generationActive;
+    private long generationStartedAt;
+    private int generationObserverPolls;
+    private final Runnable generationWakeTimeout = () -> releaseGenerationWakeLock("safety-timeout");
+    private final Runnable generationObserver = new Runnable() {
+        @Override public void run() {
+            if (disposed || webView == null || !generationActive) return;
+            webView.evaluateJavascript(
+                "(function(){try{const t=(document.body&&document.body.innerText)||'';"
+                + "const cards=[...document.querySelectorAll('article,[role=article],[data-testid],section,li')];"
+                + "const songs=cards.filter(e=>/\\b\\d{1,2}:\\d{2}\\b/.test(e.innerText||'')).length;"
+                + "const audio=document.querySelectorAll('audio').length;"
+                + "const busy=document.querySelectorAll('[aria-busy=true],[role=progressbar]').length;"
+                + "return JSON.stringify({ready:document.readyState,hidden:document.hidden,visibility:document.visibilityState,"
+                + "songs:songs,audio:audio,busy:busy,tail:t.slice(-900)});}catch(e){return JSON.stringify({error:String(e)});}})()",
+                value -> {
+                    generationObserverPolls++;
+                    android.util.Log.i("ASTRA-MUSIC-OBSERVER",
+                        "poll=" + generationObserverPolls + " elapsed="
+                        + (android.os.SystemClock.elapsedRealtime() - generationStartedAt)
+                        + " evidence=" + value);
+                    if (generationActive && !disposed && webView != null)
+                        mainHandler.postDelayed(this, 5000L);
+                });
+        }
+    };
+
+    private void beginBackgroundGeneration() {
+        generationActive = true;
+        generationStartedAt = android.os.SystemClock.elapsedRealtime();
+        generationObserverPolls = 0;
+        try {
+            PowerManager pm = (PowerManager) host.getSystemService(Context.POWER_SERVICE);
+            if (pm != null) {
+                if (musicWakeLock == null) {
+                    musicWakeLock = pm.newWakeLock(
+                        PowerManager.PARTIAL_WAKE_LOCK, "ASTRA:GoogleMusicGeneration");
+                    musicWakeLock.setReferenceCounted(false);
+                }
+                if (!musicWakeLock.isHeld()) musicWakeLock.acquire(8 * 60 * 1000L);
+                android.util.Log.i("ASTRA-MUSIC", "Partial WakeLock acquired for active generation");
+            }
+        } catch (Throwable e) {
+            android.util.Log.w("ASTRA-MUSIC", "WakeLock unavailable", e);
+        }
+        if (webView != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+            android.util.Log.i("ASTRA-MUSIC", "Renderer priority set to IMPORTANT; waivedWhenNotVisible=false");
+        }
+        mainHandler.removeCallbacks(generationObserver);
+        mainHandler.postDelayed(generationObserver, 1500L);
+        mainHandler.removeCallbacks(generationWakeTimeout);
+        mainHandler.postDelayed(generationWakeTimeout, 8 * 60 * 1000L);
+    }
+
+    private void releaseGenerationWakeLock(String reason) {
+        generationActive = false;
+        mainHandler.removeCallbacks(generationObserver);
+        mainHandler.removeCallbacks(generationWakeTimeout);
+        if (musicWakeLock != null && musicWakeLock.isHeld()) {
+            try { musicWakeLock.release(); } catch (Throwable ignored) { }
+        }
+        android.util.Log.i("ASTRA-MUSIC", "Generation WakeLock released: " + reason);
+    }
 
     public GoogleMusicBrowserPanel(Activity host, String initialPrompt, GeneratorResultListener listener) {
         super(host);
@@ -94,6 +160,10 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         webView.setBackgroundColor(android.graphics.Color.WHITE);
         webView.setFocusable(true);
         webView.setFocusableInTouchMode(true);
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+            android.util.Log.i("ASTRA-MUSIC", "Renderer priority set to IMPORTANT; waivedWhenNotVisible=false");
+        }
         addView(webView, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f));
 
         // Separate persistent WebKit profile: Google Music cookies do not leak
@@ -348,7 +418,8 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
                 promptAttemptRunning = false;
                 if ("clicked".equals(state) || "form_submitted".equals(state)) {
                     pendingPrompt = null;
-                    status.setText("Запрос отправлен. Отслеживаю появление новой песни и аудио — отдельное подтверждение от сайта не требуется.");
+                    status.setText("Запрос отправлен. Отслеживаю выполнение генерации и появление песни в фоновой сессии…");
+                    beginBackgroundGeneration();
                 }
                 else if ("field_missing".equals(state) && pendingPrompt != null) {
                     status.setText("Жду появления поля Producer…");
@@ -387,6 +458,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
             }
             if (pendingPrompt != null)
                 mainHandler.postDelayed(() -> attemptPendingPrompt(), 500);
+            if (generationActive) mainHandler.postDelayed(generationObserver, 1200L);
         }
     }
     private void flushMusicSession() {
@@ -414,6 +486,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         flushMusicSession();
         disposed = true;
         mainHandler.removeCallbacksAndMessages(null);
+        releaseGenerationWakeLock("dispose");
         if (webView != null) {
             webView.stopLoading();
             webView.destroy();
