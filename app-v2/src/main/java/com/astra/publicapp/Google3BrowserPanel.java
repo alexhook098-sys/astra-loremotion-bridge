@@ -155,7 +155,8 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
                 main.postDelayed(this::trySubmit, 700L);
             } else if (v.contains("GENERATE_CLICKED")) {
                 pendingPrompt = "";
-                report("Запрос отправлен в Google 3 · ожидаю результат");
+                report("Запрос отправлен в Google 3 · ожидаю новую карточку изображения");
+                main.postDelayed(Google3BrowserPanel.this::tryOpenLatestImage, 2500L);
             } else {
                 main.postDelayed(this::trySubmit, 1000L);
             }
