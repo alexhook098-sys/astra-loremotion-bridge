@@ -178,6 +178,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         tts = TextToSpeech(this, this)
         val pendingGoogle2Prompt = prefs.getString("google2_inflight_prompt", null)
         val pendingGoogleMusicPrompt = prefs.getString("google_music_inflight_prompt", null)
+        val googleMusicWasSubmitted = prefs.getLong("google_music_submitted_at", 0L) > 0L
         render()
         if (!pendingGoogle2Prompt.isNullOrBlank()) {
             google2Prompt = pendingGoogle2Prompt
@@ -192,7 +193,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     "Restored pending Google 2 after workerHost attachment")
             }
         }
-        if (!pendingGoogleMusicPrompt.isNullOrBlank()) {
+        if (!pendingGoogleMusicPrompt.isNullOrBlank() && googleMusicWasSubmitted) {
             googleMusicPrompt = pendingGoogleMusicPrompt
             // Recreate the authenticated Producer WebView after process death.
             // The JS observer restores its persisted baseline/armed flag and
@@ -1059,7 +1060,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     else googleMusicPrompt + "\\n\\nLyrics:\\n" + googleMusicLyrics
                 prefs.edit().putString("google_music_prompt", googleMusicPrompt)
                     .putString("google_music_lyrics", googleMusicLyrics)
-                    .putString("google_music_inflight_prompt", combined).commit()
+                    .putString("google_music_inflight_prompt", combined)
+                    .remove("google_music_submitted_at").commit()
                 ensureGoogleMusicPanel()
                 googleMusicPanel?.submitPrompt(combined)
                 toast("Передаю песню в Google Music. Можно свернуть ASTRA.")
