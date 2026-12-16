@@ -8,6 +8,8 @@ import android.view.View;
 import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceRequest;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -26,6 +28,7 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
     private boolean pageLoaded;
     private int attempts;
     private boolean promptEntered;
+    private final ImageDiagnostics imageDiagnostics = new ImageDiagnostics();
 
     public Google3BrowserPanel(Activity host, String prompt, GeneratorResultListener listener) {
         super(host);
@@ -68,13 +71,25 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
             Log.e("ASTRA-GOOGLE3", "Could not configure isolated profile", e);
             return;
         }
+        webView.addJavascriptInterface(imageDiagnostics, "ASTRAGoogle3Diag");
         webView.setWebChromeClient(new WebChromeClient());
         webView.setWebViewClient(new WebViewClient() {
+            @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                if (request != null && request.getUrl() != null) {
+                    android.net.Uri u = request.getUrl();
+                    String path = u.getPath() == null ? "" : u.getPath();
+                    if (path.contains("/shared/image/") || "flow-content.google".equals(u.getHost())) {
+                        Log.i("ASTRA-GOOGLE3-IMAGE-DIAG", "resource host=" + u.getHost() + " path=" + path);
+                    }
+                }
+                return super.shouldInterceptRequest(view, request);
+            }
             @Override public void onPageFinished(WebView view, String url) {
                 pageLoaded = true;
                 status.setText("Google 3: страница загружена · русский интерфейс");
                 report("Страница Google 3 загружена");
                 hideForBackground();
+                main.postDelayed(Google3BrowserPanel.this::installImageDiagnostics, 900L);
                 if (!pendingPrompt.isEmpty()) main.postDelayed(Google3BrowserPanel.this::trySubmit, 1200L);
             }
         });
@@ -125,6 +140,45 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
                 main.postDelayed(this::trySubmit, 1000L);
             }
         });
+    }
+
+    /** Observe only image-related Flow resources and shared-image references. No page images are downloaded here. */
+    private void installImageDiagnostics() {
+        if (webView == null) return;
+        String js = "(function(){try{if(window.__astraG3ImageDiag)return 'already-installed';window.__astraG3ImageDiag=true;"
+            + "const seen=new Set();function emit(o){try{window.ASTRAGoogle3Diag.report(JSON.stringify(o));}catch(e){}}"
+            + "function scan(){try{document.querySelectorAll('a[href],img[src],source[src]').forEach(e=>{"
+            + "const u=e.href||e.currentSrc||e.src||'';if(!u||seen.has(u))return;"
+            + "if(u.includes('/shared/image/')){seen.add(u);emit({kind:'shared-image-reference',url:u,tag:e.tagName});}"
+            + "else if(/^https:\\/\\//.test(u)&&(/flow-content\\.google/i.test(u)||/\\.(png|jpe?g|webp)(?:[?#]|$)/i.test(u))){"
+            + "seen.add(u);emit({kind:'image-resource-reference',url:u,tag:e.tagName,mime:e.type||''});}"
+            + "});}catch(e){}}"
+            + "scan();new MutationObserver(scan).observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['src','href']});"
+            + "try{performance.getEntriesByType('resource').forEach(e=>{const u=e.name||'';if(u.includes('/shared/image/')||(/flow-content\\.google/i.test(u)&&/image|media/i.test(u))){if(!seen.has(u)){seen.add(u);emit({kind:'network-resource',url:u});}}});}catch(e){}"
+            + "return 'image-diagnostics-installed';}catch(e){return 'diag-error:'+String(e);}})()";
+        webView.evaluateJavascript(js, value -> Log.i("ASTRA-GOOGLE3-IMAGE-DIAG", "observer=" + value));
+    }
+
+    private final class ImageDiagnostics {
+        @JavascriptInterface public void report(String json) {
+            if (json == null || json.length() > 6000) return;
+            try {
+                org.json.JSONObject o = new org.json.JSONObject(json);
+                String kind = o.optString("kind", "unknown");
+                String raw = o.optString("url", "");
+                android.net.Uri u = android.net.Uri.parse(raw);
+                String safe = u.getScheme() + "://" + u.getHost() + (u.getPath() == null ? "" : u.getPath());
+                Log.i("ASTRA-GOOGLE3-IMAGE-DIAG", "kind=" + kind + " url=" + safe
+                        + " tag=" + o.optString("tag", "") + " mime=" + o.optString("mime", ""));
+                if (kind.equals("shared-image-reference")) {
+                    report("Обнаружена ссылка общего изображения Flow · проверяю структуру результата");
+                } else if (kind.equals("image-resource-reference") || kind.equals("network-resource")) {
+                    report("Обнаружен кандидат изображения Flow · проверяю источник");
+                }
+            } catch (Exception e) {
+                Log.w("ASTRA-GOOGLE3-IMAGE-DIAG", "Invalid diagnostic event", e);
+            }
+        }
     }
 
     private void hideForBackground() {
