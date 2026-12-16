@@ -49,13 +49,14 @@ import java.util.concurrent.Executors
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
 
+// Build trigger: updated chat auto-scroll and composer sizing.
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
-    private val ink = Color.rgb(9, 11, 19)
-    private val surface = Color.rgb(19, 23, 36)
-    private val surface2 = Color.rgb(27, 32, 49)
-    private val surface3 = Color.rgb(36, 41, 62)
-    private val violet = Color.rgb(163, 112, 255)
-    private val cyan = Color.rgb(104, 204, 255)
+    private val ink = Color.rgb(7, 11, 19)
+    private val surface = Color.rgb(17, 27, 43)
+    private val surface2 = Color.rgb(28, 43, 61)
+    private val surface3 = Color.rgb(37, 57, 76)
+    private val violet = Color.rgb(93, 218, 202)
+    private val cyan = Color.rgb(91, 218, 202)
     private val white = Color.rgb(245, 246, 255)
     private val muted = Color.rgb(155, 163, 187)
     private val green = Color.rgb(100, 224, 165)
@@ -72,7 +73,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var activeTool = ""
     private var flowSection = "prompt"
     private var flowPrompt = ""
+    private var flowInFlightPrompt = ""
     private var flowPromptInput: EditText? = null
+    private var google2Panel: Google2BrowserPanel? = null
+    private var googleMusicPanel: GoogleMusicBrowserPanel? = null
+    private var googleMusicPrompt = ""
+    private var googleMusicLyrics = ""
+    private var googleMusicPromptInput: EditText? = null
+    private var googleMusicLyricsInput: EditText? = null
+    private var galleryMusicPlayer: android.media.MediaPlayer? = null
+    private var galleryMusicUri: Uri? = null
+    private var google2Section = "prompt"
+    private var google2Prompt = ""
+    private var google2PromptInput: EditText? = null
     private var zskySection = "prompt"
     private var zskyPrompt = ""
     private var zskyPromptInput: EditText? = null
@@ -84,6 +97,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var busy = false
     private val REQUEST_PICK_VIDEO = 502
     private val REQUEST_PICK_IMAGE = 503
+    private val REQUEST_PICK_ALICE_IMAGE = 505
+    private var aliceSelectedImageUri: Uri? = null
+    private var alicePromptInput: EditText? = null
     private val REQUEST_PICK_VIDEO_STUDIO = 504
     private var videoStudioUri: Uri? = null
     private var videoStudioInfo = "Выбери видео для просмотра и извлечения кадров."
@@ -141,8 +157,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var loreMotionPanel: LoreMotionBrowserPanel? = null
     private var visibleRoot: View? = null
     private var chatScrollY = 0
+    private var scrollChatToBottom = true
+    private var chatWasAtBottom = true;
     private var chatScrollView: ScrollView? = null
     private var perchancePanel: PerchanceBrowserPanel? = null
+    private var bingPanel: BingBrowserPanel? = null
+    private var alicePanel: AliceBrowserPanel? = null
+    private var appShell: FrameLayout? = null
+    private var contentRoot: View? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -154,7 +176,36 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         workerHost = FrameLayout(this).apply { alpha = 0f; isClickable = false; isFocusable = false }
         if (!Python.isStarted()) Python.start(AndroidPlatform(this))
         tts = TextToSpeech(this, this)
+        val pendingGoogle2Prompt = prefs.getString("google2_inflight_prompt", null)
+        val pendingGoogleMusicPrompt = prefs.getString("google_music_inflight_prompt", null)
+        val googleMusicWasSubmitted = prefs.getLong("google_music_submitted_at", 0L) > 0L
         render()
+        if (!pendingGoogle2Prompt.isNullOrBlank()) {
+            google2Prompt = pendingGoogle2Prompt
+            // Attach the worker host to the Activity window before creating/resuming
+            // the isolated WebView. A restore observer must not start against a
+            // detached WebView during cold Activity creation.
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                ensureGoogle2Panel()
+                google2Panel?.resumePendingGeneration()
+                android.util.Log.i("ASTRA-GOOGLE2-RESTORE",
+                    "Restored pending Google 2 after workerHost attachment")
+            }
+        }
+        if (!pendingGoogleMusicPrompt.isNullOrBlank() && googleMusicWasSubmitted) {
+            googleMusicPrompt = pendingGoogleMusicPrompt
+            // Recreate the authenticated Producer WebView after process death.
+            // The JS observer restores its persisted baseline/armed flag and
+            // scans the existing result; this path must never submit the prompt again.
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                ensureGoogleMusicPanel()
+                googleMusicPanel?.resumePendingGeneration(pendingGoogleMusicPrompt)
+                android.util.Log.i("ASTRA-GOOGLE-MUSIC-RESTORE",
+                    "Restored pending Music observation without resubmitting prompt")
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent?) {
@@ -174,17 +225,36 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             videoStudioPositionMs = player.currentPosition.coerceAtLeast(0)
             try { player.pause() } catch (_: Exception) { }
         }
+        alicePanel?.onHostPause()
+        bingPanel?.onHostPause()
+        // Google 2 owns a separate WebView profile and must receive Activity
+        // lifecycle events just like its explicit panel hide/show transitions.
+        google2Panel?.onHostPause()
+        googleMusicPanel?.onHostPause()
         super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        alicePanel?.onHostResume()
+        bingPanel?.onHostResume()
+        google2Panel?.onHostResume()
+        googleMusicPanel?.onHostResume()
     }
 
     override fun onDestroy() {
         videoStudioPlayer?.let { try { it.stopPlayback() } catch (_: Exception) { } }
         videoStudioPlayer = null
+        try { galleryMusicPlayer?.release() } catch (_: Exception) { }; galleryMusicPlayer = null
         if (::tts.isInitialized) tts.shutdown()
         flowPanel?.dispose(); flowPanel = null
+        google2Panel?.dispose(); google2Panel = null
+        googleMusicPanel?.dispose(); googleMusicPanel = null
         zskyPanel?.dispose(); zskyPanel = null
         loreMotionPanel?.dispose(); loreMotionPanel = null
         perchancePanel?.dispose(); perchancePanel = null
+        bingPanel?.dispose(); bingPanel = null
+        alicePanel?.dispose(); alicePanel = null
         worker.shutdownNow()
         super.onDestroy()
     }
@@ -192,12 +262,28 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     fun visibleRootView(): View? = visibleRoot
 
     private fun render() {
-        chatScrollView?.let { currentScroll -> chatScrollY = currentScroll.scrollY.coerceAtLeast(0) }
+        if (!scrollChatToBottom) chatScrollView?.let { currentScroll ->
+            val childHeight = currentScroll.getChildAt(0)?.height ?: 0
+            val maxScroll = (childHeight - currentScroll.height).coerceAtLeast(0)
+            chatWasAtBottom = currentScroll.scrollY >= (maxScroll - dp(48)).coerceAtLeast(0)
+            chatScrollY = currentScroll.scrollY.coerceAtLeast(0)
+        }
+        // For chat-to-chat updates, keep the Activity root, navigation and composer
+        // window stable. Replace only the chat content subtree to avoid a full-screen flash.
+        val existingRoot = contentRoot as? LinearLayout
+        if (currentTab == "chat" && existingRoot?.tag == "chat" && existingRoot.childCount >= 2) {
+            val updatedChat = buildChat()
+            existingRoot.addView(updatedChat, 0, LinearLayout.LayoutParams(-1, 0, 1f))
+            existingRoot.removeViewAt(1)
+            scrollChatToBottom = false
+            return
+        }
         videoStudioPlayer?.let { oldPlayer ->
             videoStudioPositionMs = oldPlayer.currentPosition.coerceAtLeast(0)
             try { oldPlayer.pause() } catch (_: Exception) { }
         }
         val root = LinearLayout(this).apply {
+            tag = currentTab
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(ink)
             setPadding(dp(14), dp(8), dp(14), dp(8))
@@ -207,17 +293,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "chat" -> root.addView(buildChat(), LinearLayout.LayoutParams(-1, 0, 1f))
             "gallery" -> root.addView(buildGallery(), LinearLayout.LayoutParams(-1, 0, 1f))
             "memory" -> root.addView(buildMemory(), LinearLayout.LayoutParams(-1, 0, 1f))
-            else -> root.addView(buildLab(), LinearLayout.LayoutParams(-1, 0, 1f))
+            "studio" -> root.addView(buildStudio(), LinearLayout.LayoutParams(-1, 0, 1f))
+            "lab" -> root.addView(buildLab(), LinearLayout.LayoutParams(-1, 0, 1f))
+            else -> root.addView(buildChat(), LinearLayout.LayoutParams(-1, 0, 1f))
         }
         root.addView(buildNavigation(), LinearLayout.LayoutParams(-1, dp(68)))
         visibleRoot = root
-        val shell = FrameLayout(this)
-        (workerHost.parent as? android.view.ViewGroup)?.removeView(workerHost)
-        // Keep the transparent automation host BEHIND the visible UI.
-        // An alpha=0 WebView still receives touch events when placed on top.
-        shell.addView(workerHost, FrameLayout.LayoutParams(-1, -1))
+        // Keep one window content hierarchy for the lifetime of the Activity.
+        // Add the replacement UI before removing the previous root so there is
+        // no empty frame during chat/tool/tab refreshes.
+        val shell = appShell ?: FrameLayout(this).also { container ->
+            (workerHost.parent as? android.view.ViewGroup)?.removeView(workerHost)
+            // The transparent automation host stays behind the visible UI.
+            container.addView(workerHost, FrameLayout.LayoutParams(-1, -1))
+            appShell = container
+            setContentView(container)
+        }
+        val previousRoot = contentRoot
         shell.addView(root, FrameLayout.LayoutParams(-1, -1))
-        setContentView(shell)
+        contentRoot = root
+        previousRoot?.let { shell.removeView(it) }
     }
 
     private fun buildTopBar(): View {
@@ -239,26 +334,35 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val outer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val control = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(13), dp(6), dp(8), dp(6))
-            background = round(surface, 19)
+            setPadding(dp(10), dp(6), dp(8), dp(6))
+            background = round(Color.rgb(17, 30, 45), 22)
         }
+        val mark = TextView(this).apply {
+            text = "◉"; textSize = 22f; gravity = Gravity.CENTER
+            setTextColor(cyan); background = round(Color.rgb(22, 68, 72), 14)
+        }
+        control.addView(mark, LinearLayout.LayoutParams(dp(43), dp(43)))
         val brand = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), 0, 0, 0)
         }
-        brand.addView(label("Лира · АСТРА", 17, white, true))
-        brand.addView(label(if (busy) "● думаю…" else "● личный ИИ-ассистент", 10, if (busy) violet else green, false, 1))
+        brand.addView(label("ASTRA", 16, white, true))
+        brand.addView(label(if (busy) "● Лира думает…" else "● Creative Intelligence", 10, if (busy) cyan else green, false, 1))
         control.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
         control.addView(iconButton("☷") { showHistory() })
         control.addView(iconButton("+") { newChat() })
         control.addView(iconButton("⚙") { showSettings() })
-        outer.addView(control, LinearLayout.LayoutParams(-1, dp(58)))
+        control.addView(iconButton("♫") { startActivity(Intent(this, RadioActivity::class.java)) })
+        outer.addView(control, LinearLayout.LayoutParams(-1, dp(56)))
 
+        val shouldFollowTail = scrollChatToBottom || chatWasAtBottom
         val scroll = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
             descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
             isFocusableInTouchMode = true
+            visibility = View.INVISIBLE
             setPadding(dp(2), dp(12), dp(2), dp(12))
         }
         chatScrollView = scroll
@@ -269,13 +373,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val content = msg.optString("content")
             if (role == "user") addUserBubble(content)
             else if (role == "assistant" && msg.optString("mediaUri").isNotBlank()) {
-                addMediaCard(transcript, Uri.parse(msg.optString("mediaUri")), msg.optString("mediaType", "video"), msg.optLong("created"), true)
+                addMediaCard(transcript, Uri.parse(msg.optString("mediaUri")), msg.optString("mediaType", "video"), msg.optLong("created"), true, msg.optString("prompt"), msg.optString("mediaSource", "flow"))
             } else if (role == "assistant") addAssistantBubble(content)
         }
         if (activeTool == "flow") addFlowPanel(transcript)
-        if (activeTool == "zsky") addZSkyPanel(transcript)
-        if (activeTool == "loremotion") addLoreMotionPanel(transcript)
+        if (activeTool == "google2") addGoogle2Panel(transcript)
+        if (activeTool == "google_music") addGoogleMusicPanel(transcript)
+        // Flow-only V2: ZSky and LoreMotion panels are intentionally not exposed.
         if (activeTool == "perchance") addPerchancePanel(transcript)
+        if (activeTool == "bing") addBingPanel(transcript)
+        if (activeTool == "alice") addAlicePanel(transcript)
         if (activeTool == "pillow") addPillowPanel(transcript)
         if (activeTool == "video") addVideoStudioPanel(transcript)
         scroll.addView(transcript)
@@ -283,35 +390,43 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // Preserve the reader's position when a tool control rebuilds the chat.
         scroll.setOnScrollChangeListener { _, _, y, _, _ -> chatScrollY = y }
         scroll.post {
-            scroll.requestFocus()
-            scroll.scrollTo(0, chatScrollY.coerceAtLeast(0))
-            scroll.postDelayed({ scroll.scrollTo(0, chatScrollY.coerceAtLeast(0)) }, 80)
+            val contentHeight = scroll.getChildAt(0)?.height ?: 0
+            val maxScroll = (contentHeight - scroll.height).coerceAtLeast(0)
+            val targetY = if (shouldFollowTail) maxScroll else chatScrollY.coerceIn(0, maxScroll)
+            scroll.scrollTo(0, targetY)
+            chatScrollY = targetY
+            chatWasAtBottom = shouldFollowTail
+            scrollChatToBottom = false
+            scroll.visibility = View.VISIBLE
         }
 
         val composerRow = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(5), dp(7), dp(5))
-            background = round(surface, 22)
+            setPadding(dp(7), dp(6), dp(7), dp(6))
+            background = round(Color.rgb(20, 42, 54), 22)
         }
         composer = EditText(this).apply {
             setTextColor(white)
             setHintTextColor(muted)
-            hint = "Напиши Лире что-нибудь…"
-            textSize = 15f
+            hint = "Создать что-нибудь необычное…"
+            textSize = 14f
             minLines = 1
             maxLines = 4
             background = null
-            setPadding(dp(5), dp(10), dp(5), dp(10))
+            setPadding(dp(6), dp(10), dp(5), dp(10))
             isEnabled = !busy
         }
-        val plusButton = actionButton("+", false, 48) { showComposerActions(composerRow.getChildAt(0)) }.apply { textSize = 22f }
-        composerRow.addView(plusButton, LinearLayout.LayoutParams(dp(52), dp(52)))
+        val plusButton = actionButton("＋", false, 48) { showComposerActions(composerRow.getChildAt(0)) }.apply {
+            textSize = 24f; setTextColor(cyan); background = round(Color.rgb(28, 61, 70), 15)
+        }
+        composerRow.addView(plusButton, LinearLayout.LayoutParams(dp(46), dp(48)))
         composerRow.addView(composer, LinearLayout.LayoutParams(0, -2, 1f).apply {
             leftMargin = dp(7); rightMargin = dp(5)
         })
-        composerRow.addView(actionButton("➤", true, 54) { sendChat() }.apply {
-            textSize = 21f
-            layoutParams = LinearLayout.LayoutParams(dp(60), dp(56))
+        composerRow.addView(actionButton("↑", true, 54) { sendChat() }.apply {
+            textSize = 23f; setTextColor(Color.rgb(7, 30, 35))
+            background = gradient(Color.rgb(91, 218, 202), Color.rgb(48, 184, 179), 15)
+            layoutParams = LinearLayout.LayoutParams(dp(54), dp(50))
         })
         outer.addView(composerRow, LinearLayout.LayoutParams(-1, -2))
 
@@ -319,14 +434,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             gravity = Gravity.CENTER
             setPadding(0, dp(4), 0, 0)
         }
-        voice.addView(chip("🎙 Говорить", true) { startVoiceInput() },
+        voice.addView(chip("🎙  Голос", true) { startVoiceInput() },
             LinearLayout.LayoutParams(0, dp(30), 1f).apply { rightMargin = dp(4) })
-        voice.addView(chip(if (speakReplies) "🔊 Озвучивание" else "🔇 Без озвучки") {
+        voice.addView(chip(if (speakReplies) "◖))  Озвучка" else "◖))  Тихо") {
             speakReplies = !speakReplies
             Toast.makeText(this@MainActivity, if (speakReplies) "Озвучивание включено" else "Озвучивание выключено", Toast.LENGTH_SHORT).show()
             render()
         }, LinearLayout.LayoutParams(0, dp(30), 1f).apply { rightMargin = dp(4) })
-        voice.addView(chip("■ Стоп") {
+        voice.addView(chip("■  Стоп") {
             if (::tts.isInitialized) tts.stop()
         }, LinearLayout.LayoutParams(0, dp(30), 1f))
         outer.addView(voice, LinearLayout.LayoutParams(-1, dp(34)).apply { topMargin = dp(0); bottomMargin = dp(4) })
@@ -340,11 +455,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun addAssistantBubble(text: String) {
         val bubble = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(15), dp(13), dp(15), dp(12))
-            background = round(surface, 20)
+            setPadding(dp(14), dp(12), dp(14), dp(11))
+            background = round(Color.rgb(19, 32, 48), 19)
         }
-        bubble.addView(label("Лира · сейчас", 10, green, true))
-        bubble.addView(label(text, 15, white, false, 7))
+        val identity = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val avatar = TextView(this).apply {
+            this.text = "✧"; textSize = 17f; gravity = Gravity.CENTER
+            setTextColor(cyan); background = round(Color.rgb(23, 69, 72), 11)
+        }
+        identity.addView(avatar, LinearLayout.LayoutParams(dp(30), dp(30)))
+        val who = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(8), 0, 0, 0)
+            addView(label("ЛИРА", 11, cyan, true))
+            addView(label("ASTRA assistant", 9, muted, false, 1))
+        }
+        identity.addView(who, LinearLayout.LayoutParams(0, -2, 1f))
+        identity.addView(label("●", 10, green, true))
+        bubble.addView(identity)
+        bubble.addView(label(text, 15, white, false, 10))
         val actions = LinearLayout(this).apply { gravity = Gravity.END }
         actions.addView(chip("Копировать") {
             val clip = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
@@ -363,27 +491,117 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             this.text = text
             textSize = 14f
             setTextColor(white)
-            setPadding(dp(14), dp(11), dp(14), dp(11))
-            background = gradient(Color.rgb(65, 43, 105), Color.rgb(42, 53, 105), 18)
+            setPadding(dp(15), dp(12), dp(15), dp(12))
+            background = gradient(Color.rgb(25, 105, 105), Color.rgb(29, 75, 100), 18)
         }
         transcript.addView(bubble, LinearLayout.LayoutParams(-2, -2).apply {
             gravity = Gravity.END
-            topMargin = dp(8)
+            topMargin = dp(9)
             leftMargin = dp(42)
+            rightMargin = dp(3)
         })
+    }
+
+    /** Persist a generation intent before the provider receives its prompt. */
+    private fun beginSiteTask(siteId: String, prompt: String): String {
+        val task = SiteTask.create(siteId, prompt)
+        // Synchronous commit is intentional: the durable intent must exist before
+        // submitPrompt can trigger any provider-side action.
+        val persisted = SiteTaskStore(this).save(task)
+        if (!persisted) throw IllegalStateException("Не удалось сохранить задачу ASTRA перед отправкой")
+        prefs.edit().putString("active_site_task_$siteId", task.id).commit()
+        SiteGenerationService.track(this, task)
+        SiteGenerationService.update(this, task.id, SiteTask.State.SUBMITTING,
+            "Промпт передаётся сайту")
+        return task.id
+    }
+
+    private fun recordProviderTaskId(siteId: String, providerTaskId: String) {
+        val taskId = prefs.getString("active_site_task_$siteId", null) ?: return
+        // Commit the provider identity synchronously before relying on the service
+        // intent, so process death cannot lose the only safe reconciliation key.
+        val store = SiteTaskStore(this)
+        val task = store.get(taskId) ?: return
+        if (!store.update(taskId, task.withProviderTaskId(providerTaskId))) {
+            android.util.Log.e("ASTRA-TASK", "Could not persist provider task ID for $siteId")
+            return
+        }
+        SiteGenerationService.providerTaskId(this, taskId, providerTaskId)
+        SiteGenerationService.update(this, taskId, SiteTask.State.GENERATING,
+            "ID задания сайта сохранён; ожидаю готовый файл")
+    }
+
+    /** Close the durable task only after the media has been saved into ASTRA. */
+    private fun completeSiteTask(siteId: String, uri: Uri) {
+        val key = "active_site_task_$siteId"
+        val taskId = prefs.getString(key, null) ?: return
+        SiteGenerationService.complete(this, taskId, uri.toString())
+        prefs.edit().remove(key).apply()
     }
 
     private fun ensureFlowPanel(prompt: String = flowPrompt) {
         if (flowPanel == null) {
-            flowPanel = FlowBrowserPanel(this, prompt, generatorListener)
+            flowPanel = SiteAdapterRegistry.create("google_flow", this, prompt, generatorListener) as FlowBrowserPanel
             workerHost.addView(flowPanel, FrameLayout.LayoutParams(-1, -1))
         }
         flowPanel?.onHostResume()
     }
 
+    private fun ensureGoogle2Panel(prompt: String = google2Prompt) {
+        if (google2Panel == null) {
+            // Opening the browser panel must never replay a saved editor draft.
+            google2Panel = SiteAdapterRegistry.create("google_2", this, "", google2Listener) as Google2BrowserPanel
+            workerHost.addView(google2Panel, FrameLayout.LayoutParams(-1, -1))
+        }
+        google2Panel?.onHostResume()
+    }
+
+    private val google2Listener = object : GeneratorResultListener {
+        override fun onFlowProgress(message: String) {
+            prefs.edit().putString("google2_last_status", message).apply()
+            main.post { if (!isFinishing && !isDestroyed) toast("Google 2: $message") }
+        }
+        override fun onFlowVideoReady(uri: Uri) {
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                val completedPrompt = prefs.getString("google2_inflight_prompt", google2Prompt).orEmpty()
+                if (saveGeneratedMedia(uri, "video", completedPrompt, "google2")) {
+                    history.add(JSONObject().put("role", "assistant")
+                        .put("content", "Видео Google 2 готово")
+                        .put("mediaUri", uri.toString()).put("mediaType", "video")
+                        .put("mediaSource", "google2").put("prompt", completedPrompt)
+                        .put("created", System.currentTimeMillis()))
+                    saveHistory()
+                    toast("Google 2: видео готово · результат добавлен в чат")
+                    if (currentTab == "chat") { scrollChatToBottom = true; render() }
+                }
+                prefs.edit().remove("google2_inflight_prompt").apply()
+            }
+        }
+        override fun onPerchanceImageReady(uri: Uri) { }
+    }
+
+    private fun ensureBingPanel(prompt: String = "") {
+        if (bingPanel == null) {
+            bingPanel = SiteAdapterRegistry.create("bing", this, prompt, generatorListener) as BingBrowserPanel
+            workerHost.addView(bingPanel, FrameLayout.LayoutParams(-1, -1))
+            SitePanelVisibility.hideForChat(this, bingPanel)
+        } else if (prompt.isNotBlank()) bingPanel?.submitPrompt(prompt)
+        bingPanel?.onHostResume()
+    }
+
+    private fun ensureAlicePanel() {
+        if (alicePanel == null) {
+            alicePanel = SiteAdapterRegistry.create("alice", this, "", generatorListener) as AliceBrowserPanel
+            workerHost.addView(alicePanel, FrameLayout.LayoutParams(-1, -1))
+            SitePanelVisibility.hideForChat(this, alicePanel)
+        }
+        alicePanel?.onHostResume()
+    }
+
     private fun ensurePerchancePanel(prompt: String = "") {
         if (perchancePanel == null) {
-            perchancePanel = PerchanceBrowserPanel(this, true, prompt, generatorListener)
+            perchancePanel = SiteAdapterRegistry.create("perchance", this, prompt, generatorListener) as PerchanceBrowserPanel
             workerHost.addView(perchancePanel, FrameLayout.LayoutParams(-1, -1))
         } else if (prompt.isNotBlank()) perchancePanel?.submitPrompt(prompt)
         perchancePanel?.onHostResume()
@@ -391,7 +609,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun ensureLoreMotionPanel() {
         if (loreMotionPanel == null) {
-            loreMotionPanel = LoreMotionBrowserPanel(this, generatorListener)
+            loreMotionPanel = SiteAdapterRegistry.create("loremotion", this, "", generatorListener) as LoreMotionBrowserPanel
             workerHost.addView(loreMotionPanel, FrameLayout.LayoutParams(-1, -1))
         }
         loreMotionPanel?.onHostResume()
@@ -399,13 +617,55 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun ensureZSkyPanel(prompt: String = zskyPrompt) {
         if (zskyPanel == null) {
-            zskyPanel = ZSkyBrowserPanel(this, "", generatorListener)
+            zskyPanel = SiteAdapterRegistry.create("zsky", this, "", generatorListener) as ZSkyBrowserPanel
             workerHost.addView(zskyPanel, FrameLayout.LayoutParams(-1, -1))
         } else if (prompt.isNotBlank()) zskyPanel?.submitPrompt(prompt)
         zskyPanel?.onHostResume()
     }
 
     private val generatorListener = object : GeneratorResultListener {
+        override fun onGoogleMusicTrackReady(uri: Uri, title: String, artworkPath: String) {
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                val prompt = prefs.getString("google_music_inflight_prompt", googleMusicPrompt).orEmpty()
+                if (saveGeneratedMedia(uri, "audio", title, "google_music")) {
+                    history.add(JSONObject().put("role", "assistant")
+                        .put("content", "Песня Google Music готова: $title")
+                        .put("mediaUri", uri.toString()).put("mediaType", "audio")
+                        .put("mediaSource", "google_music").put("prompt", prompt)
+                        .put("created", System.currentTimeMillis()))
+                    saveHistory()
+                    prefs.edit().remove("google_music_inflight_prompt").apply()
+                    toast("Google Music: MP3 добавлен в чат")
+                    if (currentTab == "chat" || currentTab == "gallery") { if (currentTab == "chat") scrollChatToBottom = true; render() }
+                    googleMusicPanel?.onTrackDelivered()
+                } else {
+                    toast("Google Music: файл не добавлен в чат — очередь остановлена, проверь сохранение")
+                }
+            }
+        }
+        override fun onLoreMotionTaskId(providerTaskId: String) {
+            main.post { if (!isFinishing && !isDestroyed) recordProviderTaskId("loremotion", providerTaskId) }
+        }
+        override fun onAliceProgress(message: String) {
+            prefs.edit().putString("alice_last_status", message).apply()
+            main.post { if (!isFinishing) toast("Alice: $message") }
+        }
+        override fun onAliceVideoReady(uri: Uri) {
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                if (saveGeneratedMedia(uri, "video", prefs.getString("alice_last_prompt", "").orEmpty(), "alice")) {
+                    history.add(JSONObject().put("role", "assistant")
+                        .put("content", "Видео Alice готово")
+                         .put("mediaUri", uri.toString()).put("mediaType", "video").put("mediaSource", "alice")
+                        .put("prompt", prefs.getString("alice_last_prompt", "").orEmpty())
+                        .put("created", System.currentTimeMillis()))
+                    saveHistory()
+                    toast("Alice: видео сохранено и добавлено в чат")
+                }
+                if (currentTab == "chat" || currentTab == "gallery") { if (currentTab == "chat") scrollChatToBottom = true; render() }
+            }
+        }
         override fun onFlowProgress(message: String) {
             prefs.edit().putString("flow_last_status", message).apply()
             main.post { if (!isFinishing) toast("Flow: $message") }
@@ -413,16 +673,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         override fun onFlowVideoReady(uri: Uri) {
             main.post {
                 if (isFinishing || isDestroyed) return@post
-                if (saveGeneratedMedia(uri, "video")) {
+                val completedPrompt = prefs.getString("flow_inflight_prompt", flowInFlightPrompt).orEmpty()
+                if (saveGeneratedMedia(uri, "video", completedPrompt, "flow")) {
                     history.add(JSONObject().put("role", "assistant")
                         .put("content", "Видео Google Flow готово")
                         .put("mediaUri", uri.toString())
                         .put("mediaType", "video")
+                        .put("prompt", completedPrompt)
                         .put("created", System.currentTimeMillis()))
                     saveHistory()
                     toast("Flow: видео готово · результат добавлен в чат")
                 }
-                if (currentTab == "chat" || currentTab == "gallery") render()
+                prefs.edit().remove("flow_inflight_prompt").apply()
+                flowInFlightPrompt = ""
+                if (currentTab == "chat" || currentTab == "gallery") {
+                    if (currentTab == "chat") scrollChatToBottom = true
+                    render()
+                }
             }
         }
         override fun onZSkyProgress(message: String) {
@@ -433,7 +700,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         override fun onZSkyVideoReady(uri: Uri) {
             main.post {
                 if (isFinishing || isDestroyed) return@post
-                if (saveGeneratedMedia(uri, "video")) {
+                if (saveGeneratedMedia(uri, "video", "", "zsky")) {
                     history.add(JSONObject().put("role", "assistant")
                         .put("content", "Видео ZSky готово")
                         .put("mediaUri", uri.toString())
@@ -442,7 +709,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     saveHistory()
                     toast("ZSky: видео сохранено и добавлено в чат")
                 }
-                if (currentTab == "chat" || currentTab == "gallery") render()
+                if (currentTab == "chat" || currentTab == "gallery") {
+                    if (currentTab == "chat") scrollChatToBottom = true
+                    render()
+                }
             }
         }
         override fun onLoreMotionProgress(message: String) {
@@ -453,29 +723,80 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         override fun onLoreMotionVideoReady(uri: Uri) {
             main.post {
                 if (isFinishing || isDestroyed) return@post
-                if (saveGeneratedMedia(uri, "video")) {
+                if (saveGeneratedMedia(uri, "video", "", "loremotion")) {
                     history.add(JSONObject().put("role", "assistant")
                         .put("content", "Видео LoreMotion готово")
                         .put("mediaUri", uri.toString())
                         .put("mediaType", "video")
                         .put("created", System.currentTimeMillis()))
                     saveHistory()
+                    completeSiteTask("loremotion", uri)
                     toast("LoreMotion: видео сохранено и добавлено в чат")
                 }
-                if (currentTab == "chat" || currentTab == "gallery") render()
+                if (currentTab == "chat" || currentTab == "gallery") {
+                    if (currentTab == "chat") scrollChatToBottom = true
+                    render()
+                }
+            }
+        }
+        override fun onBingProgress(message: String) {
+            prefs.edit().putString("bing_last_status", message).apply()
+        }
+        override fun onBingError(message: String) {
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                history.add(JSONObject().put("role", "assistant")
+                    .put("content", "⚠️ Bing Image Creator: $message")
+                    .put("created", System.currentTimeMillis()))
+                saveHistory()
+                toast("Bing: $message")
+                render()
+            }
+        }
+        override fun onBingImageReady(uri: Uri) {
+            val completedPrompt = prefs.getString("bing_active_prompt", prefs.getString("bing_prompt", "")).orEmpty()
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                if (saveGeneratedMedia(uri, "image", completedPrompt, "bing")) {
+                    history.add(JSONObject().put("role", "assistant").put("content", "Изображение Bing Image Creator готово")
+                        .put("mediaUri", uri.toString()).put("mediaType", "image").put("mediaSource", "bing")
+                        .put("prompt", completedPrompt).put("created", System.currentTimeMillis()))
+                    saveHistory()
+                    toast("Bing Image Creator: изображение сохранено и добавлено в чат")
+                }
+                if (currentTab == "chat" || currentTab == "gallery") {
+                    if (currentTab == "chat") scrollChatToBottom = true
+                    render()
+                }
             }
         }
         override fun onPerchanceImageReady(uri: Uri) {
-            saveGeneratedMedia(uri, "image")
-            main.post { if (!isFinishing) { toast("Изображение Perchance сохранено в галерею ASTRA"); if (currentTab == "gallery") render() } }
+            val completedPrompt = prefs.getString("perchance_active_prompt", prefs.getString("perchance_prompt", "")).orEmpty()
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                if (saveGeneratedMedia(uri, "image", completedPrompt, "perchance")) {
+                    history.add(JSONObject().put("role", "assistant")
+                        .put("content", "Изображение Perchance готово")
+                        .put("mediaUri", uri.toString())
+                        .put("mediaType", "image")
+                        .put("prompt", completedPrompt)
+                        .put("created", System.currentTimeMillis()))
+                    saveHistory()
+                    toast("Perchance: изображение сохранено и добавлено в чат")
+                }
+                if (currentTab == "chat" || currentTab == "gallery") {
+                    if (currentTab == "chat") scrollChatToBottom = true
+                    render()
+                }
+            }
         }
     }
 
-    private fun saveGeneratedMedia(uri: Uri, type: String): Boolean {
+    private fun saveGeneratedMedia(uri: Uri, type: String, prompt: String = "", source: String = "flow"): Boolean {
         val key = "generated_media"
         val arr = JSONArray(prefs.getString(key, "[]") ?: "[]")
         for (i in 0 until arr.length()) if (arr.optJSONObject(i)?.optString("uri") == uri.toString()) return false
-        arr.put(JSONObject().put("uri", uri.toString()).put("type", type).put("created", System.currentTimeMillis()))
+        arr.put(JSONObject().put("uri", uri.toString()).put("type", type).put("source", source).put("prompt", prompt).put("created", System.currentTimeMillis()))
         prefs.edit().putString(key, arr.toString()).apply()
         return true
     }
@@ -487,7 +808,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             background = round(Color.rgb(21, 22, 37), 20)
         }
         card.addView(label("✧  PERCHANCE", 15, white, true))
-        card.addView(label("Сначала открой сайт и войди в свой аккаунт. После входа вернись сюда для генерации.", 12, muted, false, 8))
+        card.addView(label("Войди в Perchance один раз. После входа ASTRA отправит запрос в фоновую вкладку и сохранит готовую картинку.", 12, muted, false, 8))
         card.addView(actionButton("Открыть Perchance и войти", false, 44) {
             openGeneratorWebsite("https://perchance.org/aigen-rus-edit", "Perchance", "")
         }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(10) })
@@ -502,7 +823,49 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (value.isBlank()) toast("Сначала введи описание изображения.")
             else {
                 prefs.edit().putString("perchance_prompt", value).apply()
-                openGeneratorWebsite("https://perchance.org/aigen-rus-edit", "Perchance", value)
+                prefs.edit().putString("perchance_active_prompt", value).commit()
+            ensurePerchancePanel(value)
+            toast("Perchance: передаю промпт в генератор…")
+            }
+        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(9) })
+        card.addView(chip("Свернуть инструмент") { activeTool = ""; render() },
+            LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(10) })
+        parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(13) })
+    }
+
+    private fun addBingPanel(parent: LinearLayout) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(13), dp(14), dp(13), dp(14))
+            background = round(Color.rgb(21, 22, 37), 20)
+        }
+        card.addView(label("✧  BING IMAGE CREATOR", 15, white, true))
+        card.addView(label("Используется прежний Bing Image Creator: тот же сайт, та же последовательность автоматизации, ожидание результата и сохранение в Pictures/ASTRA/Bing. Войди в Microsoft один раз.", 12, muted, false, 8))
+        card.addView(actionButton("Открыть Bing Image Creator и войти", false, 44) {
+            ensureBingPanel()
+            bingPanel?.showForLogin()
+        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(10) })
+        val prompt = EditText(this).apply {
+            setTextColor(white); setHintTextColor(muted)
+            hint = "Опиши изображение для Bing…"; minLines = 3; maxLines = 6
+            setPadding(dp(12), dp(12), dp(12), dp(12)); background = round(surface2, 14)
+            setText(prefs.getString("bing_prompt", "").orEmpty())
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(text: CharSequence?, start: Int, count: Int, after: Int) { }
+                override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) {
+                    prefs.edit().putString("bing_prompt", text?.toString().orEmpty()).apply()
+                }
+                override fun afterTextChanged(editable: android.text.Editable?) { }
+            })
+        }
+        card.addView(prompt, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        card.addView(actionButton("Создать изображение", true, 46) {
+            val value = prompt.text.toString().trim()
+            if (value.isBlank()) toast("Сначала введи описание изображения.")
+            else {
+                prefs.edit().putString("bing_prompt", value).putString("bing_active_prompt", value).commit()
+                ensureBingPanel(value)
+                toast("Bing Image Creator: передаю промпт в фоновую вкладку…")
             }
         }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(9) })
         card.addView(chip("Свернуть инструмент") { activeTool = ""; render() },
@@ -566,6 +929,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (flowPrompt.isBlank()) toast("Сначала введи промпт.")
                     else {
                         ensureFlowPanel()
+                        flowInFlightPrompt = flowPrompt
+                        prefs.edit().putString("flow_inflight_prompt", flowPrompt).commit()
                         flowPanel?.submitPrompt(flowPrompt)
                         toast("Передаю запрос Google Flow…")
                     }
@@ -585,7 +950,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         orientation = LinearLayout.VERTICAL
                     }
                     videos.asReversed().forEach { item ->
-                        addMediaCard(videoList, Uri.parse(item.optString("uri")), "video", item.optLong("created"), false)
+                        addMediaCard(videoList, Uri.parse(item.optString("uri")), "video", item.optLong("created"), false, item.optString("prompt"), item.optString("source", "flow"))
                     }
                     val videoScroll = ScrollView(this).apply {
                         isFillViewport = false
@@ -621,6 +986,237 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
 
+
+    private fun ensureGoogleMusicPanel() {
+        if (googleMusicPanel == null) {
+            googleMusicPanel = GoogleMusicBrowserPanel(this, "", generatorListener)
+            workerHost.addView(googleMusicPanel, FrameLayout.LayoutParams(-1, -1))
+            SitePanelVisibility.hideForBackgroundAutomation(this, googleMusicPanel)
+        }
+        googleMusicPanel?.onHostResume()
+    }
+
+    private fun addGoogleMusicPanel(parent: LinearLayout) {
+        googleMusicPrompt = prefs.getString("google_music_prompt", googleMusicPrompt).orEmpty()
+        googleMusicLyrics = prefs.getString("google_music_lyrics", googleMusicLyrics).orEmpty()
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(16), dp(14), dp(14))
+            background = round(Color.rgb(21, 22, 37), 20)
+        }
+        val heading = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        heading.addView(label("♫  GOOGLE MUSIC", 16, white, true), LinearLayout.LayoutParams(0, -2, 1f))
+        heading.addView(label("МУЗЫКА В ЧАТЕ", 9, green, true))
+        card.addView(heading)
+        card.addView(label("Создавай песни, не покидая чат ASTRA. Отдельная сессия Producer сохраняет вход и задание.", 13, muted, false, 12))
+        val musicSessionExists = googleMusicPanel != null
+        card.addView(actionButton(
+            if (musicSessionExists) "Продолжить в Google Music" else "Открыть Google Music и войти",
+            false, 44
+        ) {
+            // Reuse the existing WebView instance; do not recreate or reload the authenticated Producer page.
+            ensureGoogleMusicPanel()
+            googleMusicPanel?.showForLogin()
+        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+        val prompt = EditText(this).apply {
+            setText(googleMusicPrompt); setTextColor(white); setHintTextColor(muted)
+            hint = "Промпт + стиль: идея, жанр, настроение, темп, инструменты, вокал…"
+            minLines = 4; maxLines = 8; textSize = 14f; gravity = Gravity.TOP
+            setPadding(dp(13), dp(12), dp(13), dp(12)); background = round(surface2, 14)
+        }
+        googleMusicPromptInput = prompt
+        prompt.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                googleMusicPrompt = s?.toString().orEmpty()
+                prefs.edit().putString("google_music_prompt", googleMusicPrompt).apply()
+            }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        card.addView(prompt, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        val lyrics = EditText(this).apply {
+            setText(googleMusicLyrics); setTextColor(white); setHintTextColor(muted)
+            hint = "Текст песни целиком (необязательно)…"
+            minLines = 4; maxLines = 10; textSize = 14f; gravity = Gravity.TOP
+            setPadding(dp(13), dp(12), dp(13), dp(12)); background = round(surface2, 14)
+        }
+        googleMusicLyricsInput = lyrics
+        lyrics.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                googleMusicLyrics = s?.toString().orEmpty()
+                prefs.edit().putString("google_music_lyrics", googleMusicLyrics).apply()
+            }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        card.addView(lyrics, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        card.addView(actionButton("Создать песню", true, 48) {
+            googleMusicPrompt = googleMusicPromptInput?.text?.toString()?.trim().orEmpty()
+            googleMusicLyrics = googleMusicLyricsInput?.text?.toString()?.trim().orEmpty()
+            if (googleMusicPrompt.isBlank()) {
+                toast("Введи идею и стиль песни.")
+            } else {
+                val combined = if (googleMusicLyrics.isBlank()) googleMusicPrompt
+                    else googleMusicPrompt + "\\n\\nLyrics:\\n" + googleMusicLyrics
+                prefs.edit().putString("google_music_prompt", googleMusicPrompt)
+                    .putString("google_music_lyrics", googleMusicLyrics)
+                    .putString("google_music_inflight_prompt", combined)
+                    .remove("google_music_submitted_at").commit()
+                ensureGoogleMusicPanel()
+                googleMusicPanel?.submitPrompt(combined)
+                toast("Передаю песню в Google Music. Можно свернуть ASTRA.")
+            }
+        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
+        card.addView(label(prefs.getString("google_music_last_status", "Задание будет отслеживаться в фоновой сессии.") ?: "", 11, muted, false, 8))
+        card.addView(chip("Свернуть инструмент") { googleMusicPanel?.onHostPause(); activeTool = ""; render() },
+            LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(10) })
+        parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(13) })
+    }
+
+    private fun addGoogle2Panel(parent: LinearLayout) {
+        google2Prompt = prefs.getString("google2_prompt", google2Prompt).orEmpty()
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(13), dp(14), dp(13), dp(14))
+            background = round(Color.rgb(21, 22, 37), 20)
+        }
+        val title = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        title.addView(label("✧  GOOGLE 2", 15, white, true), LinearLayout.LayoutParams(0, -2, 1f))
+        title.addView(label("ВСТРОЕННЫЙ ИНСТРУМЕНТ", 8, green, true))
+        card.addView(title)
+        val tabs = LinearLayout(this).apply { gravity = Gravity.CENTER }
+        listOf("prompt" to "Промпт", "generation" to "Генерация", "videos" to "Мои видео").forEach { (key, name) ->
+            tabs.addView(chip(name, google2Section == key) {
+                if (google2Section == "prompt") google2Prompt = google2PromptInput?.text?.toString().orEmpty()
+                google2Section = key
+                render()
+            }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { rightMargin = dp(4) })
+        }
+        card.addView(tabs, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        when (google2Section) {
+            "prompt" -> {
+                card.addView(label("Тот же Google Flow · второй аккаунт", 17, white, true, 15))
+                card.addView(actionButton("Открыть Google 2 внутри ASTRA", false, 44) {
+                    ensureGoogle2Panel()
+                    google2Panel?.showForLogin()
+                }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+                val prompt = EditText(this).apply {
+                    setText(google2Prompt)
+                    setTextColor(white); setHintTextColor(muted)
+                    hint = "Опиши сцену, движение камеры, стиль и атмосферу…"
+                    minLines = 4; maxLines = 7; textSize = 14f; gravity = Gravity.TOP
+                    setPadding(dp(12), dp(12), dp(12), dp(12)); background = round(surface2, 14)
+                }
+                google2PromptInput = prompt
+                // Keep the visible editor and persisted draft in sync, including deletion.
+                prompt.addTextChangedListener(object : android.text.TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) { }
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                        google2Prompt = s?.toString().orEmpty()
+                        prefs.edit().putString("google2_prompt", google2Prompt).apply()
+                    }
+                    override fun afterTextChanged(s: android.text.Editable?) { }
+                })
+                card.addView(prompt, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+                card.addView(actionButton("Сохранить промпт", true, 44) {
+                    google2Prompt = prompt.text.toString().trim()
+                    prefs.edit().putString("google2_prompt", google2Prompt).apply()
+                    google2Section = "generation"; render()
+                }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(9) })
+            }
+            "generation" -> {
+                card.addView(label(if (google2Prompt.isBlank()) "Сначала подготовим промпт." else google2Prompt, 13, muted, false, 15))
+                card.addView(actionButton("Открыть Google 2 / войти во второй аккаунт", false, 44) {
+                    ensureGoogle2Panel(); google2Panel?.showForLogin()
+                }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+                card.addView(actionButton("Создать видео", true, 46) {
+                    google2Prompt = google2PromptInput?.text?.toString()?.trim().orEmpty()
+                    prefs.edit().putString("google2_prompt", google2Prompt).apply()
+                    if (google2Prompt.isBlank()) toast("Сначала введи промпт.")
+                    else {
+                        ensureGoogle2Panel()
+                        prefs.edit().putString("google2_inflight_prompt", google2Prompt).commit()
+                        google2Panel?.submitPrompt(google2Prompt)
+                        toast("Передаю запрос Google 2…")
+                    }
+                }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+            }
+            else -> {
+                val media = try { JSONArray(prefs.getString("generated_media", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
+                val videos = (0 until media.length()).mapNotNull { media.optJSONObject(it) }.filter { it.optString("type") == "video" && it.optString("source") == "google2" }
+                if (videos.isEmpty()) card.addView(label("Готовые видео Google 2 будут собираться здесь автоматически.", 13, muted, false, 14))
+                else {
+                    card.addView(label("Сохранённые видео · ${videos.size}", 13, muted, false, 12))
+                    val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                    videos.asReversed().forEach { item ->
+                        addMediaCard(list, Uri.parse(item.optString("uri")), "video", item.optLong("created"), false, item.optString("prompt"), "google2")
+                    }
+                    val scroll = ScrollView(this).apply {
+                        isFillViewport = false; isNestedScrollingEnabled = true
+                        addView(list, FrameLayout.LayoutParams(-1, -2))
+                    }
+                    card.addView(scroll, LinearLayout.LayoutParams(-1, dp(440)))
+                }
+                card.addView(actionButton("Вернуться в чат", true, 42) {
+                    google2Section = "prompt"; currentTab = "chat"; activeTool = ""; render()
+                }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(10) })
+            }
+        }
+        card.addView(chip("Свернуть инструмент") { google2Panel?.onHostPause(); activeTool = ""; render() },
+            LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(10) })
+        parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(13) })
+    }
+
+    private fun addAlicePanel(parent: LinearLayout) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(13), dp(14), dp(13), dp(14))
+            background = round(Color.rgb(21, 22, 37), 20)
+        }
+        card.addView(label("✧  ALICE · ОЖИВЛЕНИЕ КАРТИН", 15, white, true))
+        card.addView(label("Выбери фото прямо здесь и введи промпт. Alice будет работать в скрытом WebView, не открывая свою вкладку поверх чата.", 12, muted, false, 8))
+        card.addView(actionButton("Открыть Alice и войти", false, 44) {
+            ensureAlicePanel()
+            alicePanel?.showForLogin()
+        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+        val prompt = EditText(this).apply {
+            setTextColor(white); setHintTextColor(muted)
+            hint = "Опиши, как оживить картину…"
+            setText(prefs.getString("alice_last_prompt", "").orEmpty())
+            minLines = 3; maxLines = 6; textSize = 14f
+            setPadding(dp(12), dp(12), dp(12), dp(12)); background = round(surface2, 14)
+        }
+        alicePromptInput = prompt
+        card.addView(prompt, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        card.addView(label(aliceSelectedImageUri?.let { "Фото выбрано · готово к отправке" } ?: "Фото ещё не выбрано", 11, if (aliceSelectedImageUri != null) green else muted, false, 6))
+        card.addView(actionButton("Выбрать фото из галереи", false, 44) {
+            prefs.edit().putString("alice_last_prompt", prompt.text.toString()).apply()
+            val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE); type = "image/*"
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            }
+            try { startActivityForResult(pick, REQUEST_PICK_ALICE_IMAGE) }
+            catch (_: Exception) { toast("Не удалось открыть галерею.") }
+        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+        card.addView(actionButton("Оживить изображение", true, 46) {
+            val value = prompt.text.toString().trim()
+            val image = aliceSelectedImageUri
+            if (image == null) toast("Сначала выбери фотографию в галерее.")
+            else if (value.isBlank()) toast("Сначала опиши желаемое движение.")
+            else {
+                prefs.edit().putString("alice_last_prompt", value).commit()
+                ensureAlicePanel()
+                alicePanel?.submitImageAndPrompt(image, value)
+                aliceSelectedImageUri = null
+                currentTab = "chat"; activeTool = "alice"; scrollChatToBottom = true
+                render()
+                toast("Alice: отправляю фото и промпт в фоновом режиме…")
+            }
+        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(9) })
+        card.addView(chip("Свернуть инструмент") { alicePanel?.minimizeAlice(); activeTool = ""; render() },
+            LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(10) })
+        parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(13) })
+    }
 
     private fun addZSkyPanel(parent: LinearLayout) {
         val card = LinearLayout(this).apply {
@@ -688,7 +1284,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 else {
                     card.addView(label("Сохранённые видео · ${videos.size}", 13, muted, false, 12))
                     val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-                    videos.asReversed().forEach { item -> addMediaCard(list, Uri.parse(item.optString("uri")), "video", item.optLong("created"), false) }
+                    videos.asReversed().forEach { item -> addMediaCard(list, Uri.parse(item.optString("uri")), "video", item.optLong("created"), false, item.optString("prompt"), item.optString("source", "flow")) }
                     val scroll = ScrollView(this).apply {
                         isFillViewport = false; isNestedScrollingEnabled = true
                         addView(list, FrameLayout.LayoutParams(-1, -2))
@@ -736,6 +1332,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (loreMotionPrompt.isBlank()) toast("Сначала введи промпт.")
             else {
                 prefs.edit().putString("loremotion_prompt", loreMotionPrompt).apply()
+                beginSiteTask("loremotion", loreMotionPrompt)
                 ensureLoreMotionPanel()
                 loreMotionPanel?.submitPrompt(loreMotionPrompt)
                 loreMotionLastStatus = "Промпт передан сайту"
@@ -1001,14 +1598,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         page.addView(actionButton("＋  Добавить видео с телефона", true, 46) { pickVideoFromPhone() },
             LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(10); bottomMargin = dp(5) })
         page.addView(actionButton("Открыть «Мои видео» Flow", false, 42) {
-            currentTab = "chat"; activeTool = "flow"; flowSection = "videos"; render()
+            currentTab = "chat"; activeTool = "flow"; scrollChatToBottom = true; flowSection = "videos"; render()
         }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8); bottomMargin = dp(8) })
         if (items.length() == 0) page.addView(emptyCard("▧", "Здесь появятся готовые видео и изображения."))
         for (i in items.length() - 1 downTo 0) {
             val item = items.optJSONObject(i) ?: continue
             val uri = Uri.parse(item.optString("uri"))
             val type = item.optString("type")
-            addMediaCard(page, uri, type, item.optLong("created"), false)
+            addMediaCard(page, uri, type, item.optLong("created"), false, item.optString("prompt"), item.optString("source", "flow"))
         }
         // The gallery content must scroll independently between the top bar and bottom navigation.
         return ScrollView(this).apply {
@@ -1020,7 +1617,62 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun addMediaCard(parent: LinearLayout, uri: Uri, type: String, created: Long, compact: Boolean) {
+    private fun addAudioCard(parent: LinearLayout, uri: Uri, created: Long, title: String, source: String) {
+        val item = try { JSONArray(prefs.getString("generated_media", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
+        var artwork = ""
+        for (i in 0 until item.length()) {
+            val entry = item.optJSONObject(i) ?: continue
+            if (entry.optString("uri") == uri.toString()) { artwork = entry.optString("artworkPath"); break }
+        }
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            background = round(surface, 18)
+        }
+        val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val cover = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = round(surface2, 12)
+            if (artwork.isNotBlank() && java.io.File(artwork).exists()) setImageURI(Uri.fromFile(java.io.File(artwork)))
+            else setImageResource(android.R.drawable.ic_media_play)
+        }
+        row.addView(cover, LinearLayout.LayoutParams(dp(76), dp(76)))
+        val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(4), 0) }
+        info.addView(label(title.ifBlank { "Новая песня" }, 15, white, true))
+        info.addView(label("Google Music · аудиозапись", 11, muted, false, 4))
+        row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+        lateinit var play: TextView
+        play = actionButton("▶", true, 44) { playGalleryTrack(uri, play) }
+        row.addView(play, LinearLayout.LayoutParams(dp(58), dp(44)))
+        card.addView(row)
+        card.addView(label(if (created > 0) java.text.DateFormat.getDateTimeInstance().format(java.util.Date(created)) else "Сохранено в ASTRA", 10, muted, false, 8))
+        val actions = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        actions.addView(chip("Поделиться") { shareMedia(uri, "audio") }, LinearLayout.LayoutParams(0, dp(34), 1f).apply { rightMargin = dp(5) })
+        actions.addView(chip("Убрать") { removeMediaFromLibrary(uri) }, LinearLayout.LayoutParams(0, dp(34), 1f))
+        card.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+    }
+
+    private fun playGalleryTrack(uri: Uri, button: TextView) {
+        try {
+            if (galleryMusicUri == uri && galleryMusicPlayer?.isPlaying == true) {
+                galleryMusicPlayer?.pause(); button.text = "▶"; return
+            }
+            galleryMusicPlayer?.release()
+            galleryMusicPlayer = android.media.MediaPlayer().apply {
+                setDataSource(this@MainActivity, uri)
+                setOnPreparedListener { it.start(); button.text = "Ⅱ" }
+                setOnCompletionListener { button.text = "▶"; it.seekTo(0) }
+                setOnErrorListener { _, _, _ -> button.text = "▶"; toast("Не удалось воспроизвести аудио"); true }
+                prepareAsync()
+            }
+            galleryMusicUri = uri
+            button.text = "…"
+        } catch (e: Exception) { toast("Ошибка воспроизведения: ${e.message}") }
+    }
+
+    private fun addMediaCard(parent: LinearLayout, uri: Uri, type: String, created: Long, compact: Boolean, prompt: String = "", source: String = "flow") {
+        if (type == "audio") { addAudioCard(parent, uri, created, prompt, source); return }
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(9), dp(9), dp(9), dp(10))
@@ -1097,13 +1749,36 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         card.addView(preview, previewParams)
         val date = if (created > 0) java.text.DateFormat.getDateTimeInstance().format(java.util.Date(created)) else "Сохранено в ASTRA"
-        card.addView(label(if (type == "video") "▶  Видео Google Flow" else "▧  Изображение Perchance", 14, white, true, 5))
+        val sourceTitle = when (source) { "alice" -> "Видео Alice"; "phone" -> "Видео с телефона"; "perchance" -> "Изображение Perchance"; "loremotion" -> "Видео LoreMotion"; "zsky" -> "Видео ZSky"; else -> if (type == "video") "Видео Google Flow" else "Изображение" }
+        card.addView(label(if (type == "video") "▶  $sourceTitle" else "▧  $sourceTitle", 14, white, true, 5))
         card.addView(label("$date  ·  Нажми, чтобы открыть", 11, muted, false, 2))
+        if (prompt.isNotBlank()) {
+            card.addView(label("Промпт", 11, cyan, true, 7))
+            card.addView(label(prompt, 12, white, false, 4))
+            card.addView(chip("Копировать промпт") {
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Промпт генерации", prompt))
+                toast("Промпт скопирован")
+            }, LinearLayout.LayoutParams(-1, dp(34)).apply { topMargin = dp(5) })
+        }
         val actions = LinearLayout(this).apply { gravity = Gravity.END; setPadding(0, dp(8), 0, 0) }
         actions.addView(chip("Поделиться") { shareMedia(uri, type) }, LinearLayout.LayoutParams(0, dp(34), 1f).apply { rightMargin = dp(5) })
         actions.addView(chip("Сохранить копию") { saveMediaCopy(uri, type) }, LinearLayout.LayoutParams(0, dp(34), 1f).apply { rightMargin = dp(5) })
         actions.addView(chip("Убрать") { removeMediaFromLibrary(uri) }, LinearLayout.LayoutParams(0, dp(34), 1f))
         card.addView(actions)
+        if (type == "image") {
+            card.addView(chip("✨  Улучшить фото · RealSR x2 / x4") {
+                try {
+                    val intent = Intent(this, RealSrPhotoActivity::class.java).apply {
+                        putExtra("source_uri", uri.toString())
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(intent)
+                } catch (_: Exception) {
+                    toast("Не удалось открыть RealSR для этой фотографии.")
+                }
+            }, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(7) })
+        }
         parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(9) })
     }
 
@@ -1394,7 +2069,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     pillowStatus = "Кадр из видео на ${positionMs / 1000.0} с. Исходник сохранён в рабочей папке ASTRA."
                     videoStudioInfo = "Извлечён кадр на позиции ${positionMs / 1000.0} с."
                     toast("Кадр извлечён — открываю Pillow Studio")
-                    activeTool = "pillow"
+                    activeTool = "pillow"; scrollChatToBottom = true;
                 } else {
                     videoStudioInfo = "Не удалось извлечь кадр: ${error ?: "неизвестная ошибка"}"
                     toast(videoStudioInfo)
@@ -1781,11 +2456,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun addImportedVideo(uri: Uri) {
         try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
         val uriValue = uri.toString()
-        val addedToLibrary = saveGeneratedMedia(uri, "video")
+        val addedToLibrary = saveGeneratedMedia(uri, "video", "", "phone")
         val alreadyInChat = history.any { it.optString("mediaUri") == uriValue }
         if (!alreadyInChat) {
             history.add(JSONObject().put("role", "assistant").put("content", "Добавлено видео с телефона")
-                .put("mediaUri", uriValue).put("mediaType", "video").put("created", System.currentTimeMillis()))
+                 .put("mediaUri", uriValue).put("mediaType", "video").put("mediaSource", "phone").put("created", System.currentTimeMillis()))
         }
         if (addedToLibrary || !alreadyInChat) {
             saveHistory()
@@ -1798,7 +2473,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun shareMedia(uri: Uri, type: String) {
         try {
             val send = Intent(Intent.ACTION_SEND).apply {
-                this.type = if (type == "video") "video/*" else "image/*"
+                this.type = when (type) { "video" -> "video/*"; "audio" -> "audio/*"; else -> "image/*" }
                 putExtra(Intent.EXTRA_STREAM, uri)
                 clipData = android.content.ClipData.newUri(contentResolver, "ASTRA media", uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -1984,22 +2659,79 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return page
     }
 
+    private fun buildStudio(): View {
+        // Studio opens directly into the same complete tool catalogue.
+        // No duplicate onboarding, empty canvas, or second set of launch actions.
+        return buildLab()
+    }
+
     private fun buildLab(): View {
+        // A focused tool workspace: no duplicate brand header or decorative READY tiles.
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            isVerticalScrollBarEnabled = false
+        }
         val page = pageColumn()
-        page.addView(label("ТВОРЧЕСКИЙ ЦЕХ", 10, violet, true))
-        page.addView(label("Лаборатория", 27, white, true, 5))
-        page.addView(label("Инструменты, которые можно вызвать прямо из диалога.", 13, muted, false, 4))
-        page.addView(toolTile("Google Flow", "Видео · промпт · результаты") {
-            currentTab = "chat"; activeTool = "flow"; flowSection = "prompt"; render()
+        page.setPadding(dp(4), dp(12), dp(4), dp(16))
+
+        page.addView(label("ГЕНЕРАЦИЯ", 11, cyan, true, 4))
+        val generators = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        generators.addView(toolTile("Google 1 · Flow", "Основная сессия · генерация видео") {
+            currentTab = "chat"; activeTool = "flow"; scrollChatToBottom = true; flowSection = "prompt"; render()
         })
-        page.addView(toolTile("ZSky", "Видео · встроенный вход · результаты") { currentTab = "chat"; activeTool = "zsky"; zskySection = "prompt"; render() })
-        page.addView(toolTile("LoreMotion", "Видео · прежний сайт · вход внутри чата") { currentTab = "chat"; activeTool = "loremotion"; render() })
-        page.addView(toolTile("PixVerse", "Видео и анимация") { toast("Панель PixVerse добавим после подключения исполнителя.") })
-        page.addView(toolTile("Perchance", "Генерация изображений") { currentTab = "chat"; activeTool = "perchance"; render() })
-        page.addView(toolTile("Pillow Studio", "Изображения · размер · миниатюры") { currentTab = "chat"; activeTool = "pillow"; render() })
-        page.addView(toolTile("Video Studio", "Просмотр · кадры · подготовка видео") { currentTab = "chat"; activeTool = "video"; render() })
-        page.addView(toolTile("LIRA Motion Studio", "GIF · VIDEO · MOTION") { toast("Откроем LIRA Motion Studio отдельной встроенной панелью.") })
-        return page
+        generators.addView(toolTile("Google Music", "Создание песен · отдельная фоновая сессия") {
+            currentTab = "chat"; activeTool = "google_music"; scrollChatToBottom = true; render()
+        })
+        generators.addView(toolTile("Google 2 · Flow", "Вторая независимая сессия и аккаунт") {
+            currentTab = "chat"; activeTool = "google2"; scrollChatToBottom = true; google2Section = "prompt"; render()
+        })
+        generators.addView(toolTile("Bing Image Creator", "Генерация изображений") {
+            currentTab = "chat"; activeTool = "bing"; scrollChatToBottom = true; render()
+        })
+        generators.addView(toolTile("Perchance", "Генерация изображений") {
+            currentTab = "chat"; activeTool = "perchance"; scrollChatToBottom = true; render()
+        })
+        generators.addView(toolTile("Alice", "Оживление фотографий") {
+            currentTab = "chat"; activeTool = "alice"; scrollChatToBottom = true; render()
+        })
+        page.addView(generators, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(16) })
+
+        page.addView(label("ОБРАБОТКА И МОНТАЖ", 11, cyan, true, 4))
+        val editing = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        editing.addView(toolTile("Upscale · RealSR", "Увеличение и улучшение фотографий") {
+            startActivity(Intent(this, RealSrPhotoActivity::class.java))
+        })
+        editing.addView(toolTile("Pillow Studio", "Размер · кадрирование · цвет · миниатюры") {
+            currentTab = "chat"; activeTool = "pillow"; scrollChatToBottom = true; render()
+        })
+        editing.addView(toolTile("ASTRA VIDEO", "Плеер · камера · эффекты · монтаж · MP4") {
+            startActivity(Intent(this, VideoStudioActivity::class.java))
+        })
+        page.addView(editing)
+        scroll.addView(page, ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
+        return scroll
+    }
+
+    private fun openCreativeLaunchDialog() {
+        val choices = arrayOf("Изображение", "Видео", "Музыка", "Оживить фото", "Обработка изображения")
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Что будем создавать?")
+            .setMessage("Выбери направление. ASTRA откроет соответствующий инструмент, а не пустой чат.")
+            .setItems(choices) { _, which ->
+                when (which) {
+                    0 -> { currentTab = "chat"; activeTool = "bing"; scrollChatToBottom = true; render() }
+                    1 -> startActivity(Intent(this, VideoStudioActivity::class.java))
+                    2 -> { currentTab = "chat"; activeTool = "google_music"; scrollChatToBottom = true; render() }
+                    3 -> { currentTab = "chat"; activeTool = "alice"; scrollChatToBottom = true; render() }
+                    4 -> { currentTab = "chat"; activeTool = "pillow"; scrollChatToBottom = true; render() }
+                }
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
     }
 
     private fun buildNavigation(): View {
@@ -2008,14 +2740,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             background = round(surface, 21)
             setPadding(dp(5), dp(5), dp(5), dp(5))
         }
-        listOf(Triple("chat", "◉", "Чат"), Triple("gallery", "▧", "Галерея"),
-            Triple("memory", "◇", "Память"), Triple("lab", "⌘", "Лаборатория")).forEach { (key, glyph, title) ->
+        listOf(Triple("chat", "◉", "Чат"), Triple("gallery", "▧", "Проекты"),
+            Triple("memory", "◇", "Память"), Triple("studio", "✦", "Студия")).forEach { (key, glyph, title) ->
             val selected = currentTab == key
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                background = if (selected) round(Color.rgb(48, 35, 77), 16) else null
-                setOnClickListener { currentTab = key; render() }
+                background = if (selected) round(Color.rgb(25, 68, 73), 16) else null
+            }
+            item.setOnClickListener {
+                if (currentTab != key) {
+                    currentTab = key
+                    render()
+                }
             }
             item.addView(label(glyph, 19, if (selected) violet else muted, true).apply {
                 gravity = Gravity.CENTER
@@ -2051,14 +2788,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun toolTile(title: String, subtitle: String, click: () -> Unit): View {
         val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(15), dp(14), dp(15), dp(14))
-            background = round(surface, 17)
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(15), dp(13), dp(13), dp(13))
+            background = round(Color.rgb(20, 26, 40), 16)
             setOnClickListener { click() }
         }
-        box.addView(label(title, 16, white, true))
-        box.addView(label(subtitle, 11, muted, false, 4))
-        return box.apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) } }
+        val accent = View(this).apply { setBackgroundColor(cyan) }
+        box.addView(accent, LinearLayout.LayoutParams(dp(3), dp(38)))
+        val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(6), 0) }
+        copy.addView(label(title, 15, white, true))
+        copy.addView(label(subtitle, 11, muted, false, 3))
+        box.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
+        box.addView(label("›", 25, cyan, true))
+        return box.apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(9) } }
     }
 
     private fun sendChat() {
@@ -2070,8 +2813,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         history.add(JSONObject().put("role", "user").put("content", text))
         saveHistory()
         val lower = text.lowercase()
+        if (lower.contains("google 2") || lower.contains("google2") || lower.contains("гугл 2") || lower.contains("второй flow") || lower.contains("второй флоу")) {
+            activeTool = "google2"; scrollChatToBottom = true; google2Section = "prompt"
+            google2Prompt = prefs.getString("google2_prompt", google2Prompt).orEmpty()
+            ensureGoogle2Panel()
+            history.add(JSONObject().put("role", "assistant").put("content", "Открываю Google 2 — отдельную сессию второго аккаунта Google Flow. 💜"))
+            saveHistory(); render(); return
+        }
+        if (lower.contains("google music") || lower.contains("гугл музыка") || lower.contains("создать песню")) {
+            activeTool = "google_music"; currentTab = "chat"; scrollChatToBottom = true
+            ensureGoogleMusicPanel()
+            history.add(JSONObject().put("role", "assistant").put("content", "Открываю Google Music Producer. 💚"))
+            saveHistory(); render(); return
+        }
         if (lower.contains("flow") || lower.contains("флоу")) {
-            activeTool = "flow"; flowSection = "prompt"; ensureFlowPanel()
+            activeTool = "flow"; scrollChatToBottom = true; flowSection = "prompt"; ensureFlowPanel()
             history.add(JSONObject().put("role", "assistant").put("content", "Открываю Google Flow прямо здесь. Давай подготовим запрос вместе. 💜")); saveHistory()
             render()
             return
@@ -2299,6 +3055,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Deprecated("Deprecated in Android")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == AliceBrowserPanel.FILE_CHOOSER_REQUEST) {
+            alicePanel?.handleActivityResult(requestCode, resultCode, data)
+            return
+        }
         if (requestCode == REQUEST_PICK_VIDEO_STUDIO && resultCode == RESULT_OK) {
             data?.data?.let { uri ->
                 try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
@@ -2306,13 +3066,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 videoStudioPositionMs = 0
                 videoStudioInfo = readVideoStudioInfo(uri)
                 currentTab = "chat"
-                activeTool = "video"
+                activeTool = "video"; scrollChatToBottom = true;
                 render()
             } ?: toast("Видео не выбрано.")
             return
         }
         if (requestCode == REQUEST_PICK_VIDEO && resultCode == RESULT_OK) {
             data?.data?.let { addImportedVideo(it) } ?: toast("Видео не выбрано.")
+            return
+        }
+        if (requestCode == REQUEST_PICK_ALICE_IMAGE) {
+            if (resultCode == RESULT_OK) {
+                val uri = data?.data
+                if (uri != null) {
+                    try { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+                    aliceSelectedImageUri = uri
+                    currentTab = "chat"; activeTool = "alice"; scrollChatToBottom = false
+                    render()
+                    toast("Фото выбрано для Alice. Теперь добавь промпт и запусти.")
+                } else toast("Фото не выбрано.")
+            }
             return
         }
         if (requestCode == REQUEST_PICK_IMAGE && resultCode == RESULT_OK) {
@@ -2322,7 +3095,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 pillowResultFile = null
                 pillowStatus = "Изображение выбрано. Укажи максимальную ширину и нажми «Обработать»."
                 currentTab = "chat"
-                activeTool = "pillow"
+                activeTool = "pillow"; scrollChatToBottom = true;
                 render()
             } ?: toast("Изображение не выбрано.")
             return
@@ -2357,7 +3130,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         TextView(this).apply {
             this.text = text; textSize = 13f; gravity = Gravity.CENTER
             setTextColor(white); typeface = Typeface.DEFAULT_BOLD
-            background = if (primary) gradient(violet, Color.rgb(92, 109, 232), 14) else round(surface3, 14)
+            background = if (primary) gradient(Color.rgb(91, 218, 202), Color.rgb(48, 184, 179), 14) else round(surface3, 14)
             setOnClickListener { click() }
         }
 
@@ -2366,7 +3139,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             this.text = text; textSize = 10f; gravity = Gravity.CENTER
             setTextColor(if (selected) white else muted)
             setPadding(dp(7), 0, dp(7), 0)
-            background = round(if (selected) Color.rgb(56, 42, 88) else surface2, 30)
+            background = round(if (selected) Color.rgb(25, 68, 73) else surface2, 30)
             setOnClickListener { click() }
         }
 
@@ -2390,3 +3163,5 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
     private fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
 }
+
+// LIRA Motion Studio is wired to the local MotionRemixActivity.

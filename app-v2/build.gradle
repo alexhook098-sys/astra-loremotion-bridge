@@ -15,30 +15,71 @@ android {
         // FFmpegKit's maintained Android AAR currently ships 64-bit ARM and x86_64 only.
         // ASTRA targets modern 64-bit Android phones; the emulator ABI is not packaged in release APK.
         ndk { abiFilters 'arm64-v8a' }
+        externalNativeBuild {
+            cmake {
+                cppFlags '-std=c++17'
+                arguments '-DANDROID_STL=c++_shared'
+            }
+        }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = '17' }
-    packaging { jniLibs { pickFirsts += ['lib/arm64-v8a/libc++_shared.so', 'lib/x86_64/libc++_shared.so'] } }
-
+    externalNativeBuild {
+        cmake {
+            path file('src/main/cpp/CMakeLists.txt')
+            version '3.22.1'
+        }
+    }
+    packaging {
+        jniLibs {
+            pickFirsts += [
+                'lib/arm64-v8a/libc++_shared.so',
+                'lib/x86_64/libc++_shared.so'
+            ]
+        }
+    }
 }
 
 chaquopy {
     defaultConfig {
         version = '3.11'
-        // Explicitly select the matching host interpreter in CI and local builds.
         buildPython("python3.11")
         pip { install 'Pillow==11.0.0' }
     }
 }
+
+// The source artwork is kept as Base64 text so it can be versioned safely via GitHub.
+// Decode it into Android resources before resource merging.
+def launcherArtworkSource = file('icon-assets/launcher-foreground-128.png.b64')
+def launcherArtworkOutput = file('src/main/res/drawable-nodpi/ic_launcher_foreground_bitmap.png')
+tasks.register('installLauncherForeground') {
+    inputs.file(launcherArtworkSource)
+    outputs.file(launcherArtworkOutput)
+    doLast {
+        if (!launcherArtworkSource.isFile()) {
+            throw new GradleException("Missing ASTRA V2 launcher artwork: ${launcherArtworkSource}")
+        }
+        launcherArtworkOutput.parentFile.mkdirs()
+        launcherArtworkOutput.bytes = java.util.Base64.decoder.decode(launcherArtworkSource.text.trim())
+    }
+}
+tasks.named('preBuild').configure {
+    dependsOn tasks.named('installLauncherForeground')
+}
+
 dependencies {
     implementation 'androidx.core:core-ktx:1.15.0'
     implementation 'androidx.webkit:webkit:1.18.0'
+
+    def media3Version = '1.5.1'
+    implementation "androidx.media3:media3-common:$media3Version"
+    implementation "androidx.media3:media3-exoplayer:$media3Version"
+    implementation "androidx.media3:media3-transformer:$media3Version"
+    implementation "androidx.media3:media3-effect:$media3Version"
     implementation 'org.opencv:opencv:4.10.0'
-    // LGPL build: keep ASTRA distributable without inheriting GPL obligations.
     implementation 'dev.ffmpegkit-maintained:ffmpeg-kit-full:8.1.7'
-    // FFmpegKit references this runtime class; declare explicitly to prevent NoClassDefFoundError.
     implementation 'com.arthenica:smart-exception-java:0.2.1'
 }
