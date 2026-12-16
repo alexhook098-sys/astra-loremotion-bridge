@@ -233,6 +233,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // Google 2 owns a separate WebView profile and must receive Activity
         // lifecycle events just like its explicit panel hide/show transitions.
         google2Panel?.onHostPause()
+        google3Panel?.onHostPause()
         googleMusicPanel?.onHostPause()
         super.onPause()
     }
@@ -242,6 +243,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         alicePanel?.onHostResume()
         bingPanel?.onHostResume()
         google2Panel?.onHostResume()
+        google3Panel?.onHostResume()
         googleMusicPanel?.onHostResume()
     }
 
