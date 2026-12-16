@@ -55,7 +55,6 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
     private boolean generationActive;
     private long generationStartedAt;
     private int generationObserverPolls;
-    private final Runnable generationWakeTimeout = () -> releaseGenerationWakeLock("safety-timeout");
     private final Runnable generationObserver = new Runnable() {
         @Override public void run() {
             if (disposed || webView == null || !generationActive) return;
@@ -91,7 +90,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
                         PowerManager.PARTIAL_WAKE_LOCK, "ASTRA:GoogleMusicGeneration");
                     musicWakeLock.setReferenceCounted(false);
                 }
-                if (!musicWakeLock.isHeld()) musicWakeLock.acquire(8 * 60 * 1000L);
+                if (!musicWakeLock.isHeld()) musicWakeLock.acquire();
                 android.util.Log.i("ASTRA-MUSIC", "Partial WakeLock acquired for active generation");
             }
         } catch (Throwable e) {
@@ -103,14 +102,11 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         }
         mainHandler.removeCallbacks(generationObserver);
         mainHandler.postDelayed(generationObserver, 1500L);
-        mainHandler.removeCallbacks(generationWakeTimeout);
-        mainHandler.postDelayed(generationWakeTimeout, 8 * 60 * 1000L);
     }
 
     private void releaseGenerationWakeLock(String reason) {
         generationActive = false;
         mainHandler.removeCallbacks(generationObserver);
-        mainHandler.removeCallbacks(generationWakeTimeout);
         if (musicWakeLock != null && musicWakeLock.isHeld()) {
             try { musicWakeLock.release(); } catch (Throwable ignored) { }
         }
@@ -123,6 +119,21 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         this.resultListener = listener;
         setOrientation(VERTICAL);
         setBackgroundColor(android.graphics.Color.rgb(8, 11, 24));
+
+        // Match Google Flow: hold a partial CPU WakeLock for the lifetime of
+        // this persistent background WebView session, not only after prompt submit.
+        try {
+            PowerManager pm = (PowerManager) host.getSystemService(Context.POWER_SERVICE);
+            if (pm != null) {
+                musicWakeLock = pm.newWakeLock(
+                    PowerManager.PARTIAL_WAKE_LOCK, "ASTRA:GoogleMusicGeneration");
+                musicWakeLock.setReferenceCounted(false);
+                musicWakeLock.acquire();
+                android.util.Log.i("ASTRA-MUSIC", "Partial WakeLock acquired for persistent session (Flow parity)");
+            }
+        } catch (Throwable e) {
+            android.util.Log.w("ASTRA-MUSIC", "Persistent session WakeLock unavailable", e);
+        }
 
         LinearLayout top = new LinearLayout(host);
         top.setOrientation(HORIZONTAL);
