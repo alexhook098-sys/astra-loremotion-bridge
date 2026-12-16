@@ -48,6 +48,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
     private boolean producerOpenRequested;
     private boolean pageLoaded;
     private boolean promptAttemptRunning;
+    private boolean promptDelayPending;
     private String pendingPrompt;
     private long promptDeadlineMs;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -315,8 +316,13 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         pendingPrompt = next;
         generationInFlight = true;
         promptDeadlineMs = android.os.SystemClock.uptimeMillis() + 120000L;
-        status.setText("Отправляю песню. Следующие в очереди: " + promptQueue.size());
-        attemptPendingPrompt();
+        status.setText("Страница Producer загружена. Выдерживаю обязательные 30 секунд перед вводом промпта…");
+        promptDelayPending = true;
+        mainHandler.postDelayed(() -> {
+            if (disposed || pendingPrompt == null) { promptDelayPending = false; return; }
+            promptDelayPending = false;
+            attemptPendingPrompt();
+        }, 30000L);
     }
 
     /** Called only after the current audio file has been received and stored by ASTRA. */
@@ -336,7 +342,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
     }
 
     private void attemptPendingPrompt() {
-        if (disposed || pendingPrompt == null || promptAttemptRunning || webView == null) return;
+        if (disposed || pendingPrompt == null || promptAttemptRunning || promptDelayPending || webView == null) return;
         if (!pageLoaded) return;
         if (android.os.SystemClock.uptimeMillis() > promptDeadlineMs) {
             status.setText("Google Music не открыл поле Producer за 2 минуты. Текущее задание остановлено; очередь сохранена.");
