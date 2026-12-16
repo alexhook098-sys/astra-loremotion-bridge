@@ -1,6 +1,19 @@
 package com.astra.publicapp;
 
 import android.app.Activity;
+import android.content.ContentValues;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.MediaStore;
+import android.webkit.CookieManager;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -29,6 +42,10 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
     private int attempts;
     private boolean promptEntered;
     private final ImageDiagnostics imageDiagnostics = new ImageDiagnostics();
+    private final ImageDownloadBridge imageDownloadBridge = new ImageDownloadBridge();
+    private final ExecutorService imageExecutor = Executors.newSingleThreadExecutor();
+    private boolean autoOpenStarted;
+    private int autoOpenAttempts;
 
     public Google3BrowserPanel(Activity host, String prompt, GeneratorResultListener listener) {
         super(host);
@@ -72,6 +89,7 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
             return;
         }
         webView.addJavascriptInterface(imageDiagnostics, "ASTRAGoogle3Diag");
+        webView.addJavascriptInterface(imageDownloadBridge, "ASTRAGoogle3Image");
         webView.setWebChromeClient(new WebChromeClient());
         webView.setWebViewClient(new WebViewClient() {
             @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
@@ -142,6 +160,111 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
         });
     }
 
+    /** Locate the newest image tile, open it, then extract the full-size image URL from the viewer. */
+    private void tryOpenLatestImage() {
+        if (webView == null || autoOpenStarted) return;
+        if (++autoOpenAttempts > 40) { report("Не удалось найти новую карточку изображения"); return; }
+        String js = "(function(){try{if(!location.href.includes('/project/'))return 'NOT_PROJECT';"
+            + "if(window.__astraG3CardPending)return 'PENDING';"
+            + "const roots=[],seen=new Set();function walk(r){if(!r||seen.has(r))return;seen.add(r);roots.push(r);"
+            + "try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)walk(n.shadowRoot);});"
+            + "r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)walk(f.contentDocument);}catch(e){}});}catch(e){}}walk(document);"
+            + "const cards=[];roots.forEach(r=>{try{r.querySelectorAll('flow-grid-tile-container,flow-image-tile,[data-testid*=image]').forEach(t=>{"
+            + "const b=t.getBoundingClientRect(),s=getComputedStyle(t);if(b.width>80&&b.height>100&&s.display!=='none'&&s.visibility!=='hidden'"
+            + "&&t.querySelector('img,[style*=background]'))cards.push(t);});}catch(e){}});"
+            + "if(!cards.length)return 'NO_IMAGE_CARD';cards.sort((a,b)=>{const x=a.getBoundingClientRect(),y=b.getBoundingClientRect();return y.top-x.top;});"
+            + "const t=cards[0],target=t.closest('button,[role=button]')||t;window.__astraG3CardPending=true;"
+            + "setTimeout(()=>window.__astraG3CardPending=false,5000);try{target.click();}catch(e){}if(!target.matches('button,[role=button]'))try{t.click();}catch(e){}"
+            + "return 'OPENED:'+cards.length;}catch(e){return 'ERR:'+String(e);}})()";
+        webView.evaluateJavascript(js, value -> {
+            String v=value==null?"":value;
+            Log.i("ASTRA-GOOGLE3-AUTOOPEN","attempt="+autoOpenAttempts+" "+v);
+            if(v.contains("OPENED")) {
+                autoOpenStarted=true;
+                main.postDelayed(this::extractOpenedImage, 1300L);
+            } else {
+                main.postDelayed(this::tryOpenLatestImage, 1800L);
+            }
+        });
+    }
+
+    private void extractOpenedImage() {
+        if(webView==null)return;
+        String js="(function(){try{const imgs=Array.from(document.querySelectorAll('img')).filter(i=>{const b=i.getBoundingClientRect(),s=getComputedStyle(i);return b.width>180&&b.height>180&&s.display!=='none'&&s.visibility!=='hidden'&&i.complete;});"
+            +"imgs.sort((a,b)=>(b.naturalWidth*b.naturalHeight)-(a.naturalWidth*a.naturalHeight));"
+            +"const i=imgs[0];if(!i)return 'NO_VIEWER_IMAGE';const u=i.currentSrc||i.src||'';return u?'IMAGE_URL:'+u:'NO_SRC';"
+            +"}catch(e){return 'ERR:'+String(e);}})()";
+        webView.evaluateJavascript(js,value->{
+            String v=value==null?"":value;
+            if(v.startsWith("\"IMAGE_URL:")) {
+                try {
+                    String url=new org.json.JSONArray("["+v+"]").getString(0).substring("IMAGE_URL:".length());
+                    imageDownloadBridge.download(url);
+                } catch(Exception e){report("Не удалось разобрать ссылку изображения");}
+            } else {
+                report("Карточка открыта, но оригинал пока не найден · "+v);
+            }
+        });
+    }
+
+    private final class ImageDownloadBridge {
+        @JavascriptInterface public void download(String rawUrl) {
+            if(rawUrl==null||rawUrl.length()>8192)return;
+            Uri parsed=Uri.parse(rawUrl);
+            if(!"https".equalsIgnoreCase(parsed.getScheme())||parsed.getHost()==null
+                    ||(!"flow-content.google".equalsIgnoreCase(parsed.getHost())
+                    &&!"flow.google.com".equalsIgnoreCase(parsed.getHost()))) {
+                Log.w("ASTRA-GOOGLE3-IMAGE","Rejected non-Flow image URL");
+                return;
+            }
+            imageExecutor.execute(()->downloadImage(rawUrl));
+        }
+    }
+
+    private void downloadImage(String imageUrl) {
+        Uri target=null; boolean published=false; HttpURLConnection connection=null;
+        try {
+            connection=(HttpURLConnection)new URL(imageUrl).openConnection();
+            connection.setConnectTimeout(20000); connection.setReadTimeout(30000);
+            connection.setInstanceFollowRedirects(true);
+            connection.setRequestProperty("Accept","image/avif,image/webp,image/png,image/jpeg,*/*");
+            connection.setRequestProperty("Referer","https://flow.google.com/");
+            String cookie=CookieManager.getInstance().getCookie(imageUrl);
+            if(cookie!=null&&!cookie.isEmpty())connection.setRequestProperty("Cookie",cookie);
+            int code=connection.getResponseCode();
+            if(code!=200)throw new java.io.IOException("HTTP "+code);
+            String mime=connection.getContentType(); mime=mime==null?"":mime.split(";")[0].trim().toLowerCase(Locale.ROOT);
+            if(!mime.equals("image/png")&&!mime.equals("image/jpeg")&&!mime.equals("image/webp"))
+                throw new java.io.IOException("Неожиданный MIME: "+mime);
+            long expected=connection.getContentLengthLong();
+            if(expected>40L*1024L*1024L)throw new java.io.IOException("Изображение больше 40 МБ");
+            String ext=mime.equals("image/png")?".png":mime.equals("image/webp")?".webp":".jpg";
+            ContentValues values=new ContentValues();
+            values.put(MediaStore.Images.Media.DISPLAY_NAME,"ASTRA_Google3_"+System.currentTimeMillis()+ext);
+            values.put(MediaStore.Images.Media.MIME_TYPE,mime);
+            if(Build.VERSION.SDK_INT>=29){values.put(MediaStore.Images.Media.RELATIVE_PATH,Environment.DIRECTORY_PICTURES+"/ASTRA/Google3");values.put(MediaStore.Images.Media.IS_PENDING,1);}
+            target=host.getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,values);
+            if(target==null)throw new java.io.IOException("MediaStore insert failed");
+            long total=0;
+            try(InputStream in=connection.getInputStream();OutputStream out=host.getContentResolver().openOutputStream(target,"w")){
+                if(out==null)throw new java.io.IOException("Output stream unavailable");
+                byte[] buffer=new byte[32768];int n;
+                while((n=in.read(buffer))!=-1){total+=n;if(total>40L*1024L*1024L)throw new java.io.IOException("Image exceeds 40 MB");out.write(buffer,0,n);}
+                out.flush();
+            }
+            if(total==0)throw new java.io.IOException("Empty image");
+            if(Build.VERSION.SDK_INT>=29){ContentValues ready=new ContentValues();ready.put(MediaStore.Images.Media.IS_PENDING,0);host.getContentResolver().update(target,ready,null,null);}
+            published=true; Uri saved=target;
+            main.post(()->{report("Изображение сохранено · передаю в чат");if(listener!=null)listener.onGoogle3ImageReady(saved);});
+        } catch(Exception e) {
+            Log.e("ASTRA-GOOGLE3-IMAGE","Image download failed",e);
+            report("Не удалось скачать оригинал: "+e.getMessage());
+        } finally {
+            if(connection!=null)connection.disconnect();
+            if(!published&&target!=null)try{host.getContentResolver().delete(target,null,null);}catch(Exception ignored){}
+        }
+    }
+
     /** Observe only image-related Flow resources and shared-image references. No page images are downloaded here. */
     private void installImageDiagnostics() {
         if (webView == null) return;
@@ -202,7 +325,7 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
     @Override public void onHostPause() { if (webView != null) webView.onPause(); }
     @Override public void dispose() {
         main.removeCallbacksAndMessages(null);
-        if (webView != null) { webView.stopLoading(); webView.destroy(); webView = null; }
+        if (webView != null) { webView.stopLoading(); webView.destroy(); webView = null; }\n        imageExecutor.shutdownNow();
         setVisibility(GONE);
     }
 }
