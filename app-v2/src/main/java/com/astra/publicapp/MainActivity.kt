@@ -82,6 +82,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var googleMusicPromptInput: EditText? = null
     private var googleMusicLyricsInput: EditText? = null
     private var galleryMusicPlayer: android.media.MediaPlayer? = null
+    private var gallerySection = "video"
     private var galleryMusicUri: Uri? = null
     private var google2Section = "prompt"
     private var google2Prompt = ""
@@ -1602,21 +1603,36 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val page = pageColumn()
         page.addView(label("ТВОЯ БИБЛИОТЕКА", 10, violet, true))
         page.addView(label("Галерея", 27, white, true, 5))
-        page.addView(label("Результаты генерации Flow и Perchance.", 13, muted, false, 4))
+        page.addView(label("Музыка и видео хранятся отдельно.", 13, muted, false, 4))
         val items = try { JSONArray(prefs.getString("generated_media", "[]") ?: "[]") } catch (_: Exception) { JSONArray() }
-        page.addView(actionButton("＋  Добавить видео с телефона", true, 46) { pickVideoFromPhone() },
-            LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(10); bottomMargin = dp(5) })
-        page.addView(actionButton("Открыть «Мои видео» Flow", false, 42) {
-            currentTab = "chat"; activeTool = "flow"; scrollChatToBottom = true; flowSection = "videos"; render()
-        }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8); bottomMargin = dp(8) })
-        if (items.length() == 0) page.addView(emptyCard("▧", "Здесь появятся готовые видео и изображения."))
-        for (i in items.length() - 1 downTo 0) {
-            val item = items.optJSONObject(i) ?: continue
-            val uri = Uri.parse(item.optString("uri"))
-            val type = item.optString("type")
-            addMediaCard(page, uri, type, item.optLong("created"), false, item.optString("prompt"), item.optString("source", "flow"))
+        val all = (0 until items.length()).mapNotNull { items.optJSONObject(it) }
+        val audioItems = all.filter { it.optString("type") == "audio" }
+        val visualItems = all.filter { it.optString("type") != "audio" }
+        val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        tabs.addView(chip("Видео · ${visualItems.size}") { gallerySection = "video"; render() },
+            LinearLayout.LayoutParams(0, dp(40), 1f).apply { rightMargin = dp(5) })
+        tabs.addView(chip("Музыка · ${audioItems.size}") { gallerySection = "music"; render() },
+            LinearLayout.LayoutParams(0, dp(40), 1f))
+        page.addView(tabs, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(10); bottomMargin = dp(8) })
+        if (gallerySection == "video") {
+            page.addView(actionButton("＋  Добавить видео с телефона", true, 46) { pickVideoFromPhone() },
+                LinearLayout.LayoutParams(-1, dp(46)).apply { bottomMargin = dp(5) })
+            page.addView(actionButton("Открыть «Мои видео» Flow", false, 42) {
+                currentTab = "chat"; activeTool = "flow"; scrollChatToBottom = true; flowSection = "videos"; render()
+            }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8); bottomMargin = dp(8) })
+            if (visualItems.isEmpty()) page.addView(emptyCard("▧", "Здесь появятся готовые видео и изображения."))
+            visualItems.asReversed().forEach { item ->
+                addMediaCard(page, Uri.parse(item.optString("uri")), item.optString("type"),
+                    item.optLong("created"), false, item.optString("prompt"), item.optString("source", "flow"))
+            }
+        } else {
+            if (audioItems.isEmpty()) page.addView(emptyCard("♫", "Здесь появятся готовые песни Google Music."))
+            audioItems.asReversed().forEach { item ->
+                val title = item.optString("title").ifBlank { item.optString("prompt") }.ifBlank { "Новая песня" }
+                addAudioCard(page, Uri.parse(item.optString("uri")), item.optLong("created"), title, item.optString("source", "google_music"))
+            }
         }
-        // The gallery content must scroll independently between the top bar and bottom navigation.
+        // Keep the library independently scrollable between the top bar and bottom navigation.
         return ScrollView(this).apply {
             isFillViewport = false
             clipToPadding = false
@@ -2559,7 +2575,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (iterator.next().optString("mediaUri") == uriValue) iterator.remove()
         }
         saveHistory()
-        toast("Видео убрано из ASTRA и чата. Исходный файл не удалён.")
+        toast("Файл убран из ASTRA и чата. Исходный файл не удалён.")
         render()
     }
     private fun openMediaViewer(uri: Uri, type: String) {
