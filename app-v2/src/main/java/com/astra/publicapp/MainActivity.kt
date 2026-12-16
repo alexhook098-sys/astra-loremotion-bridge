@@ -1772,7 +1772,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val thumb = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
-            contentDescription = if (type == "video") "Кадр видео Flow" else "Изображение Perchance"
+            contentDescription = if (type == "video") "Кадр видео Flow" else if (source == "google3") "Изображение Google 3 Nano Banana" else "Изображение Perchance"
         }
         var bitmap: Bitmap? = null
         var mediaWidth = 16
@@ -1800,11 +1800,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (bitmap != null) thumb.setImageBitmap(bitmap)
         else {
             thumb.setBackgroundColor(Color.rgb(30, 34, 49))
-            thumb.setImageResource(android.R.drawable.ic_media_play)
+            thumb.setImageResource(if (type == "video") android.R.drawable.ic_media_play else android.R.drawable.ic_menu_gallery)
             thumb.scaleType = ImageView.ScaleType.CENTER
         }
         // Keep the source aspect ratio visible: portrait clips are no longer forced into a landscape frame.
-        thumb.scaleType = if (type == "video") ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
+        thumb.scaleType = ImageView.ScaleType.FIT_CENTER
         preview.addView(thumb, FrameLayout.LayoutParams(-1, -1))
         if (type == "video") {
             val play = TextView(this).apply {
@@ -1834,7 +1834,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         card.addView(preview, previewParams)
         val date = if (created > 0) java.text.DateFormat.getDateTimeInstance().format(java.util.Date(created)) else "Сохранено в ASTRA"
-        val sourceTitle = when (source) { "alice" -> "Видео Alice"; "phone" -> "Видео с телефона"; "perchance" -> "Изображение Perchance"; "loremotion" -> "Видео LoreMotion"; "zsky" -> "Видео ZSky"; else -> if (type == "video") "Видео Google Flow" else "Изображение" }
+        val sourceTitle = when (source) { "google3" -> "Изображение Google 3 · Nano Banana"; "alice" -> "Видео Alice"; "phone" -> "Видео с телефона"; "perchance" -> "Изображение Perchance"; "loremotion" -> "Видео LoreMotion"; "zsky" -> "Видео ZSky"; else -> if (type == "video") "Видео Google Flow" else "Изображение" }
         card.addView(label(if (type == "video") "▶  $sourceTitle" else "▧  $sourceTitle", 14, white, true, 5))
         card.addView(label("$date  ·  Нажми, чтобы открыть", 11, muted, false, 2))
         if (prompt.isNotBlank()) {
