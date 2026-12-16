@@ -1,0 +1,142 @@
+package com.astra.publicapp;
+
+import android.app.Activity;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Log;
+import android.view.View;
+import android.webkit.WebChromeClient;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+/**
+ * Isolated Google 3 Nano Banana session. Prompt submission is kept separate
+ * from Google 1 and Google 2; image acquisition is intentionally implemented
+ * by the dedicated image bridge, not by the video downloader.
+ */
+public final class Google3BrowserPanel extends LinearLayout implements SiteAdapter {
+    private final Activity host;
+    private final GeneratorResultListener listener;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private WebView webView;
+    private TextView status;
+    private String pendingPrompt;
+    private boolean pageLoaded;
+    private int attempts;
+    private boolean promptEntered;
+
+    public Google3BrowserPanel(Activity host, String prompt, GeneratorResultListener listener) {
+        super(host);
+        this.host = host;
+        this.listener = listener;
+        pendingPrompt = prompt == null ? "" : prompt.trim();
+        setOrientation(VERTICAL);
+        setBackgroundColor(android.graphics.Color.rgb(8, 11, 24));
+
+        LinearLayout top = new LinearLayout(host);
+        top.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        top.setPadding(18, 10, 18, 10);
+        TextView heading = new TextView(host);
+        heading.setText("GOOGLE 3 · NANO BANANA");
+        heading.setTextColor(android.graphics.Color.WHITE);
+        heading.setTextSize(14);
+        heading.setTypeface(null, android.graphics.Typeface.BOLD);
+        top.addView(heading, new LayoutParams(0, -2, 1f));
+        TextView back = new TextView(host);
+        back.setText("←  В ЧАТ");
+        back.setTextColor(android.graphics.Color.WHITE);
+        back.setPadding(16, 12, 16, 12);
+        back.setBackgroundColor(android.graphics.Color.rgb(83, 54, 130));
+        back.setOnClickListener(v -> SitePanelVisibility.hideForChat(host, this));
+        top.addView(back);
+        addView(top);
+
+        status = new TextView(host);
+        status.setText("Google 3: открываю отдельную сессию…");
+        status.setTextColor(android.graphics.Color.WHITE);
+        status.setPadding(20, 10, 20, 10);
+        addView(status);
+
+        webView = new WebView(host);
+        addView(webView, new LayoutParams(-1, 0, 1f));
+        try {
+            SiteWebViewFactory.configureIsolated(webView, profile(), "astra_google_3");
+        } catch (Exception e) {
+            status.setText("Google 3: изолированный профиль не поддерживается этой версией Android System WebView");
+            Log.e("ASTRA-GOOGLE3", "Could not configure isolated profile", e);
+            return;
+        }
+        webView.setWebChromeClient(new WebChromeClient());
+        webView.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView view, String url) {
+                pageLoaded = true;
+                status.setText("Google 3: страница загружена · русский интерфейс");
+                report("Страница Google 3 загружена");
+                if (!pendingPrompt.isEmpty()) main.postDelayed(Google3BrowserPanel.this::trySubmit, 1200L);
+            }
+        });
+        webView.loadUrl(profile().startUrl);
+    }
+
+    @Override public SiteProfile profile() { return SiteProfile.google3(); }
+    @Override public View panelView() { return this; }
+
+    @Override public void showForLogin() {
+        SitePanelVisibility.showForLogin(host, this);
+        onHostResume();
+    }
+
+    @Override public void submitPrompt(String prompt) {
+        if (prompt == null || prompt.trim().isEmpty() || webView == null) return;
+        pendingPrompt = prompt.trim();
+        attempts = 0;
+        promptEntered = false;
+        if (pageLoaded) main.postDelayed(this::trySubmit, 500L);
+    }
+
+    private void trySubmit() {
+        if (webView == null || pendingPrompt == null || pendingPrompt.isEmpty()) return;
+        if (++attempts > 45) {
+            report("Не удалось найти поле промпта или кнопку генерации");
+            return;
+        }
+        String p = org.json.JSONObject.quote(pendingPrompt);
+        String js;
+        if (promptEntered) {
+            js = "(function(){try{const b=Array.from(document.querySelectorAll('button,[role=button]')).find(x=>{const s=((x.getAttribute('aria-label')||'')+' '+(x.innerText||'')).toLowerCase();return s.includes('начать генерацию')||s.includes('generate');});if(!b||b.disabled)return 'WAIT';b.click();return 'GENERATE_CLICKED';}catch(e){return 'ERR:'+e;}})()";
+        } else {
+            js = "(function(p){try{const e=Array.from(document.querySelectorAll('[role=textbox]')).find(x=>x.getAttribute('aria-label')==='Что вы хотите создать?')||document.querySelector('.ProseMirror[contenteditable=true]');if(!e)return 'WAIT';e.focus();e.innerText=p;e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:p}));e.dispatchEvent(new Event('change',{bubbles:true}));return 'FIELD_SET';}catch(e){return 'ERR:'+e;}})(" + p + ")";
+        }
+        webView.evaluateJavascript(js, value -> {
+            String v = value == null ? "" : value;
+            if (v.contains("FIELD_SET")) {
+                promptEntered = true;
+                report("Промпт введён · запускаю генерацию");
+                main.postDelayed(this::trySubmit, 700L);
+            } else if (v.contains("GENERATE_CLICKED")) {
+                pendingPrompt = "";
+                report("Запрос отправлен в Google 3 · ожидаю результат");
+            } else {
+                main.postDelayed(this::trySubmit, 1000L);
+            }
+        });
+    }
+
+    private void report(String message) {
+        Log.i("ASTRA-GOOGLE3", message);
+        main.post(() -> {
+            if (status != null) status.setText("Google 3: " + message);
+            if (listener != null) listener.onGoogle3Progress(message);
+        });
+    }
+
+    @Override public void onHostResume() { if (webView != null) { webView.onResume(); webView.resumeTimers(); } }
+    @Override public void onHostPause() { if (webView != null) webView.onPause(); }
+    @Override public void dispose() {
+        main.removeCallbacksAndMessages(null);
+        if (webView != null) { webView.stopLoading(); webView.destroy(); webView = null; }
+        setVisibility(GONE);
+    }
+}
