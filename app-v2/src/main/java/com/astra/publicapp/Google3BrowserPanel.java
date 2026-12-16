@@ -325,7 +325,8 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
     @Override public void onHostPause() { if (webView != null) webView.onPause(); }
     @Override public void dispose() {
         main.removeCallbacksAndMessages(null);
-        if (webView != null) { webView.stopLoading(); webView.destroy(); webView = null; }\n        imageExecutor.shutdownNow();
+        if (webView != null) { webView.stopLoading(); webView.destroy(); webView = null; }
+        imageExecutor.shutdownNow();
         setVisibility(GONE);
     }
 }
