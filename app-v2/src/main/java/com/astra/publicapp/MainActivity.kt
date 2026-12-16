@@ -177,6 +177,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (!Python.isStarted()) Python.start(AndroidPlatform(this))
         tts = TextToSpeech(this, this)
         val pendingGoogle2Prompt = prefs.getString("google2_inflight_prompt", null)
+        val pendingGoogleMusicPrompt = prefs.getString("google_music_inflight_prompt", null)
         render()
         if (!pendingGoogle2Prompt.isNullOrBlank()) {
             google2Prompt = pendingGoogle2Prompt
@@ -189,6 +190,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 google2Panel?.resumePendingGeneration()
                 android.util.Log.i("ASTRA-GOOGLE2-RESTORE",
                     "Restored pending Google 2 after workerHost attachment")
+            }
+        }
+        if (!pendingGoogleMusicPrompt.isNullOrBlank()) {
+            googleMusicPrompt = pendingGoogleMusicPrompt
+            // Recreate the authenticated Producer WebView after process death.
+            // The JS observer restores its persisted baseline/armed flag and
+            // scans the existing result; this path must never submit the prompt again.
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                ensureGoogleMusicPanel()
+                googleMusicPanel?.resumePendingGeneration(pendingGoogleMusicPrompt)
+                android.util.Log.i("ASTRA-GOOGLE-MUSIC-RESTORE",
+                    "Restored pending Music observation without resubmitting prompt")
             }
         }
     }
