@@ -994,7 +994,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         heading.addView(label("МУЗЫКА В ЧАТЕ", 9, green, true))
         card.addView(heading)
         card.addView(label("Создавай песни, не покидая чат ASTRA. Отдельная сессия Producer сохраняет вход и задание.", 13, muted, false, 12))
-        card.addView(actionButton("Войти в аккаунт Google Music", false, 44) {
+        val musicSessionExists = googleMusicPanel != null
+        card.addView(actionButton(
+            if (musicSessionExists) "Продолжить в Google Music" else "Открыть Google Music и войти",
+            false, 44
+        ) {
+            // Reuse the existing WebView instance; do not recreate or reload the authenticated Producer page.
             ensureGoogleMusicPanel()
             googleMusicPanel?.showForLogin()
         }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
