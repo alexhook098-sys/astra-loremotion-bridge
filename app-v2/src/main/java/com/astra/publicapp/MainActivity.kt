@@ -557,6 +557,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     toast("Google Music: MP3 добавлен в чат")
                     if (currentTab == "chat" || currentTab == "gallery") { if (currentTab == "chat") scrollChatToBottom = true; render() }
                 }
+                googleMusicPanel?.onTrackDelivered()
             }
         }
         override fun onFlowProgress(message: String) {
