@@ -629,11 +629,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 if (isFinishing || isDestroyed) return@post
                 val prompt = prefs.getString("google_music_inflight_prompt", googleMusicPrompt).orEmpty()
                 if (saveGeneratedMedia(uri, "audio", title, "google_music")) {
+                    val mediaItems = JSONArray(prefs.getString("generated_media", "[]") ?: "[]")
+                    for (i in 0 until mediaItems.length()) {
+                        val entry = mediaItems.optJSONObject(i) ?: continue
+                        if (entry.optString("uri") == uri.toString()) {
+                            entry.put("artworkPath", artworkPath)
+                            entry.put("title", title)
+                        }
+                    }
+                    prefs.edit().putString("generated_media", mediaItems.toString()).apply()
                     history.add(JSONObject().put("role", "assistant")
                         .put("content", "Песня Google Music готова: $title")
                         .put("mediaUri", uri.toString()).put("mediaType", "audio")
-                        .put("mediaSource", "google_music").put("prompt", prompt)
-                        .put("created", System.currentTimeMillis()))
+                        .put("mediaSource", "google_music").put("title", title).put("artworkPath", artworkPath)
+                        .put("prompt", prompt).put("created", System.currentTimeMillis()))
                     saveHistory()
                     prefs.edit().remove("google_music_inflight_prompt").apply()
                     toast("Google Music: MP3 добавлен в чат")
@@ -1648,6 +1657,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         card.addView(label(if (created > 0) java.text.DateFormat.getDateTimeInstance().format(java.util.Date(created)) else "Сохранено в ASTRA", 10, muted, false, 8))
         val actions = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         actions.addView(chip("Поделиться") { shareMedia(uri, "audio") }, LinearLayout.LayoutParams(0, dp(34), 1f).apply { rightMargin = dp(5) })
+        actions.addView(chip("Сохранить на телефон") { saveAudioCopy(uri, title) }, LinearLayout.LayoutParams(0, dp(34), 1f).apply { rightMargin = dp(5) })
         actions.addView(chip("Убрать") { removeMediaFromLibrary(uri) }, LinearLayout.LayoutParams(0, dp(34), 1f))
         card.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
@@ -2480,6 +2490,35 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             startActivity(Intent.createChooser(send, "Поделиться из ASTRA"))
         } catch (_: Exception) { toast("Не удалось поделиться файлом.") }
+    }
+
+    private fun saveAudioCopy(uri: Uri, title: String) {
+        if (android.os.Build.VERSION.SDK_INT < 29) {
+            toast("Сохранение в Music/ASTRA доступно на Android 10 и новее.")
+            return
+        }
+        val safeTitle = title.replace(Regex("[^A-Za-z0-9А-Яа-я _-]"), "").trim().ifBlank { "ASTRA_Music" }
+        val values = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, "$safeTitle.mp3")
+            put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "audio/mpeg")
+            put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, "Music/ASTRA")
+            put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        try {
+            val target = contentResolver.insert(android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values)
+                ?: throw Exception("Не удалось создать MP3 в хранилище")
+            contentResolver.openInputStream(uri).use { input ->
+                contentResolver.openOutputStream(target).use { output ->
+                    if (input == null || output == null) throw Exception("Не удалось открыть аудиофайл")
+                    input.copyTo(output)
+                }
+            }
+            val done = android.content.ContentValues().apply { put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0) }
+            contentResolver.update(target, done, null, null)
+            toast("Песня сохранена: Музыка/ASTRA/$safeTitle.mp3")
+        } catch (e: Exception) {
+            toast("Не удалось сохранить MP3: " + (e.message ?: "ошибка"))
+        }
     }
 
     private fun saveMediaCopy(uri: Uri, type: String) {
