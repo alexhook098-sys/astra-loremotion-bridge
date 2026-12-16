@@ -2,7 +2,7 @@ name: Build APK
 on:
   workflow_dispatch:
   push:
-    branches: [ main, feature/alice-photo-picker-fix-v2-287 ]
+    branches: [ main, feature/alice-photo-picker-fix-v2-287, feature/google-3-nano-banana-clean ]
   pull_request:
     branches: [ main ]
 jobs:
