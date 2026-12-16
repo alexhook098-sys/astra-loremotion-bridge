@@ -1154,7 +1154,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(10) })
         card.addView(label(prefs.getString("google3_last_status", "Отдельная сессия Google 3.") ?: "", 11, muted, false, 8))
-        card.addView(chip("Свернуть инструмент") { google3Panel?.onHostPause(); activeTool = ""; render() },
+        card.addView(chip("Свернуть инструмент") { activeTool = ""; render() },
             LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(10) })
         parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(13) })
     }
