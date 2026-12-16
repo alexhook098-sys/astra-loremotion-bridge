@@ -316,6 +316,8 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         if (disposed) return;
         if (webView != null) webView.evaluateJavascript("if(window.__astraMusicDisarmGeneration)window.__astraMusicDisarmGeneration();", null);
         generationInFlight = false;
+        host.getSharedPreferences("astra_v2", Context.MODE_PRIVATE).edit()
+                .remove("google_music_submitted_at").apply();
         activePrompt = null;
         pendingPrompt = null;
         promptAttemptRunning = false;
@@ -373,6 +375,8 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
                 promptAttemptRunning = false;
                 if ("clicked".equals(state) || "form_submitted".equals(state)) {
                     pendingPrompt = null;
+                    host.getSharedPreferences("astra_v2", Context.MODE_PRIVATE).edit()
+                            .putLong("google_music_submitted_at", System.currentTimeMillis()).commit();
                     status.setText("Запрос отправлен. Отслеживаю появление новой песни и аудио. В очереди: " + promptQueue.size());
                 }
                 else if ("field_missing".equals(state) && pendingPrompt != null) {
