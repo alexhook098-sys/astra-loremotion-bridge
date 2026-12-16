@@ -22,11 +22,23 @@ public final class SitePanelVisibility {
     }
 
     public static void hideForChat(Activity host, View panel) {
+        hideForChatInternal(host, panel, false);
+    }
+
+    /**
+     * Google Music automation inspects DOM visibility before typing.
+     * Android INVISIBLE propagates CSS-like visibility to WebView descendants,
+     * making every Producer field look hidden to JavaScript. Keep the WebView
+     * VISIBLE and laid out, but fade its parent layer to alpha 0 and disable input.
+     */
+    public static void hideForBackgroundAutomation(Activity host, View panel) {
+        hideForChatInternal(host, panel, true);
+    }
+
+    private static void hideForChatInternal(Activity host, View panel, boolean keepDomVisible) {
         if (panel == null) return;
         View layer = panel.getParent() instanceof View ? (View) panel.getParent() : null;
-        // Keep the WebView laid out while hidden. GONE collapses it to 0x0, so
-        // DOM elements report empty bounds and background automation cannot find them.
-        panel.setVisibility(View.INVISIBLE);
+        panel.setVisibility(keepDomVisible ? View.VISIBLE : View.INVISIBLE);
         if (layer != null) {
             layer.setAlpha(0f);
             layer.setClickable(false);
