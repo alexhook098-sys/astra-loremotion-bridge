@@ -127,6 +127,8 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
         hideForBackground();
         onHostResume();
         pendingPrompt = prompt.trim();
+        autoOpenStarted = false;
+        autoOpenAttempts = 0;
         attempts = 0;
         promptEntered = false;
         if (pageLoaded) main.postDelayed(this::trySubmit, 500L);
