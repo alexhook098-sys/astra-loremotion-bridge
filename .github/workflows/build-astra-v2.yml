@@ -30,6 +30,7 @@ on:
       - feature/astra-v2-flow-only
       - feature/v2-universal-service-inspector
       - fix/google-music-auto-detect-download
+      - fix/google-music-resume-focus-refresh
       - fix/astra-v2-chat-scroll-and-composer
       - feature/astra-v2-modular-site-adapters
       - feature/astra-v2-clean-no-leonardo
