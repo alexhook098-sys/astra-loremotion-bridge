@@ -111,3 +111,5 @@ jobs:
 # Chaquopy mirror enabled in pluginManagement to improve plugin resolution reliability.
 
 # Build trigger: LIRA Motion Studio wiring and Google Music prompt persistence.
+
+# Google Music observer validation trigger
