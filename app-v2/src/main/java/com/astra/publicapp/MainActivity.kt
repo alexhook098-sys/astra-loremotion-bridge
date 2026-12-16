@@ -542,26 +542,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private val google2Listener = object : GeneratorResultListener {
-        override fun onGoogleMusicTrackReady(uri: Uri, title: String, artworkPath: String) {
-            main.post {
-                if (isFinishing || isDestroyed) return@post
-                val prompt = prefs.getString("google_music_inflight_prompt", googleMusicPrompt).orEmpty()
-                if (saveGeneratedMedia(uri, "audio", title, "google_music")) {
-                    history.add(JSONObject().put("role", "assistant")
-                        .put("content", "Песня Google Music готова: $title")
-                        .put("mediaUri", uri.toString()).put("mediaType", "audio")
-                        .put("mediaSource", "google_music").put("prompt", prompt)
-                        .put("created", System.currentTimeMillis()))
-                    saveHistory()
-                    prefs.edit().remove("google_music_inflight_prompt").apply()
-                    toast("Google Music: MP3 добавлен в чат")
-                    if (currentTab == "chat" || currentTab == "gallery") { if (currentTab == "chat") scrollChatToBottom = true; render() }
-                    googleMusicPanel?.onTrackDelivered()
-                } else {
-                    toast("Google Music: файл не добавлен в чат — очередь остановлена, проверь сохранение")
-                }
-            }
-        }
         override fun onFlowProgress(message: String) {
             prefs.edit().putString("google2_last_status", message).apply()
             main.post { if (!isFinishing && !isDestroyed) toast("Google 2: $message") }
@@ -629,6 +609,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private val generatorListener = object : GeneratorResultListener {
+        override fun onGoogleMusicTrackReady(uri: Uri, title: String, artworkPath: String) {
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                val prompt = prefs.getString("google_music_inflight_prompt", googleMusicPrompt).orEmpty()
+                if (saveGeneratedMedia(uri, "audio", title, "google_music")) {
+                    history.add(JSONObject().put("role", "assistant")
+                        .put("content", "Песня Google Music готова: $title")
+                        .put("mediaUri", uri.toString()).put("mediaType", "audio")
+                        .put("mediaSource", "google_music").put("prompt", prompt)
+                        .put("created", System.currentTimeMillis()))
+                    saveHistory()
+                    prefs.edit().remove("google_music_inflight_prompt").apply()
+                    toast("Google Music: MP3 добавлен в чат")
+                    if (currentTab == "chat" || currentTab == "gallery") { if (currentTab == "chat") scrollChatToBottom = true; render() }
+                    googleMusicPanel?.onTrackDelivered()
+                } else {
+                    toast("Google Music: файл не добавлен в чат — очередь остановлена, проверь сохранение")
+                }
+            }
+        }
         override fun onLoreMotionTaskId(providerTaskId: String) {
             main.post { if (!isFinishing && !isDestroyed) recordProviderTaskId("loremotion", providerTaskId) }
         }
