@@ -991,7 +991,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (googleMusicPanel == null) {
             googleMusicPanel = GoogleMusicBrowserPanel(this, "", generatorListener)
             workerHost.addView(googleMusicPanel, FrameLayout.LayoutParams(-1, -1))
-            SitePanelVisibility.hideForChat(this, googleMusicPanel)
+            SitePanelVisibility.hideForBackgroundAutomation(this, googleMusicPanel)
         }
         googleMusicPanel?.onHostResume()
     }
