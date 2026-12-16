@@ -7,6 +7,7 @@ import android.net.Uri;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.view.Gravity;
 import android.view.View;
 import android.webkit.CookieManager;
@@ -50,11 +51,19 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
     private String pendingPrompt;
     private long promptDeadlineMs;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private PowerManager.WakeLock musicWakeLock;
+    private long lastBackgroundHeartbeatAt = 0L;
 
     public GoogleMusicBrowserPanel(Activity host, String initialPrompt, GeneratorResultListener listener) {
         super(host);
         this.host = host;
         this.resultListener = listener;
+        PowerManager pm = (PowerManager) host.getSystemService(Context.POWER_SERVICE);
+        if (pm != null) {
+            musicWakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ASTRA:GoogleMusicGeneration");
+            musicWakeLock.setReferenceCounted(false);
+            musicWakeLock.acquire();
+        }
         setOrientation(VERTICAL);
         setBackgroundColor(android.graphics.Color.rgb(8, 11, 24));
 
@@ -94,6 +103,9 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         webView.setBackgroundColor(android.graphics.Color.WHITE);
         webView.setFocusable(true);
         webView.setFocusableInTouchMode(true);
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
+        }
         addView(webView, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f));
 
         // Separate persistent WebKit profile: Google Music cookies do not leak
@@ -379,8 +391,10 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
     }
 
     @Override public void onHostPause() {
+        // Keep the authenticated Producer page executing while ASTRA is backgrounded.
+        // Do not call WebView.onPause(): it suspends page timers used by generation observation.
         flushMusicSession();
-        if (webView != null) webView.onPause();
+        if (webView != null) { webView.onResume(); webView.resumeTimers(); }
     }
     private void hideForChat() {
         // Hide visually but keep WebView timers and the page running in the
@@ -395,6 +409,8 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         flushMusicSession();
         disposed = true;
         mainHandler.removeCallbacksAndMessages(null);
+        if (musicWakeLock != null && musicWakeLock.isHeld()) musicWakeLock.release();
+        musicWakeLock = null;
         if (webView != null) {
             webView.stopLoading();
             webView.destroy();
