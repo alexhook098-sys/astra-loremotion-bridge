@@ -49,7 +49,7 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
         back.setTextColor(android.graphics.Color.WHITE);
         back.setPadding(16, 12, 16, 12);
         back.setBackgroundColor(android.graphics.Color.rgb(83, 54, 130));
-        back.setOnClickListener(v -> SitePanelVisibility.hideForChat(host, this));
+        back.setOnClickListener(v -> hideForBackground());
         top.addView(back);
         addView(top);
 
@@ -74,6 +74,7 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
                 pageLoaded = true;
                 status.setText("Google 3: страница загружена · русский интерфейс");
                 report("Страница Google 3 загружена");
+                hideForBackground();
                 if (!pendingPrompt.isEmpty()) main.postDelayed(Google3BrowserPanel.this::trySubmit, 1200L);
             }
         });
@@ -90,6 +91,8 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
 
     @Override public void submitPrompt(String prompt) {
         if (prompt == null || prompt.trim().isEmpty() || webView == null) return;
+        hideForBackground();
+        onHostResume();
         pendingPrompt = prompt.trim();
         attempts = 0;
         promptEntered = false;
@@ -122,6 +125,10 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
                 main.postDelayed(this::trySubmit, 1000L);
             }
         });
+    }
+
+    private void hideForBackground() {
+        SitePanelVisibility.hideForBackgroundAutomation(host, this);
     }
 
     private void report(String message) {
