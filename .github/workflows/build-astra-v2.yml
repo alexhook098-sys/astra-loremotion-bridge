@@ -13,7 +13,6 @@ on:
       - '.github/workflows/build-astra-v2.yml'
   push:
     branches:
-      - fix/google-music-522-exact-two-5s-waits
       - feature/astra-v2-public
       - feature/v2-local-esrgan-upscaler
       - feature/v2-realsr-jni
