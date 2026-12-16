@@ -368,7 +368,26 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
 
     @Override public boolean observeTask(String providerTaskId) { return false; }
     @Override public void onHostResume() {
-        if (webView != null) { webView.onResume(); webView.resumeTimers(); if (pendingPrompt != null) mainHandler.postDelayed(() -> attemptPendingPrompt(), 500); }
+        if (webView != null) {
+            webView.onResume();
+            webView.resumeTimers();
+            if (pageLoaded && !disposed) {
+                // Restore the existing Producer page in place. Do not reload it
+                // and do not navigate through Library/Chat: that can lose SPA state.
+                mainHandler.postDelayed(() -> {
+                    if (webView == null || disposed) return;
+                    webView.evaluateJavascript(
+                            "(function(){try{window.dispatchEvent(new Event('focus'));"
+                                    + "document.dispatchEvent(new Event('visibilitychange'));"
+                                    + "window.dispatchEvent(new Event('pageshow'));"
+                                    + "return document.visibilityState;}catch(e){return 'error:'+e;}})()",
+                            null);
+                    installTrackObserver(webView);
+                }, 350);
+            }
+            if (pendingPrompt != null)
+                mainHandler.postDelayed(() -> attemptPendingPrompt(), 500);
+        }
     }
     private void flushMusicSession() {
         try {
