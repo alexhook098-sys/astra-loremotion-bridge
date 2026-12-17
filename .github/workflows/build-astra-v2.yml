@@ -38,6 +38,7 @@ on:
       - fix/astra-v2-bing-original-image-quality
       - fix/astra-v2-bing-multi-result-from-561
       - fix/astra-v2-bing-login-no-auto-generation
+      - fix/astra-v2-bing-session-persistence-from-564
     paths:
       - 'app-v2/**'
       - 'settings.gradle'
