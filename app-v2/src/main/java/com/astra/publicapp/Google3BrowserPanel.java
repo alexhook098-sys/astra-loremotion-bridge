@@ -18,8 +18,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 import android.view.View;
-import android.view.MotionEvent;
-import android.os.SystemClock;
 import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -146,10 +144,9 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
         String p = org.json.JSONObject.quote(pendingPrompt);
         String js;
         if (promptEntered) {
-            // The Nano Banana send control is a fixed white arrow at the bottom-right
-            // of Flow's composer. Use a real WebView touch at viewport-relative coordinates,
-            // rather than guessing button labels or dispatching synthetic DOM clicks.
-            js = "(function(){try{const roots=[],seen=new Set();function walk(r){if(!r||seen.has(r))return;seen.add(r);roots.push(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)walk(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)walk(f.contentDocument);}catch(e){}});}catch(e){}}walk(document);const editors=roots.flatMap(r=>{try{return Array.from(r.querySelectorAll('[role=textbox],.ProseMirror[contenteditable=true]'));}catch(e){return [];}});const editor=editors.find(e=>{const r=e.getBoundingClientRect(),s=e.ownerDocument.defaultView.getComputedStyle(e);return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden';});if(!editor)return 'WAIT_EDITOR';const w=window.innerWidth,h=window.innerHeight;if(w<150||h<250)return 'WAIT_VIEWPORT';return 'NANO_COORD:'+Math.round(w-38)+':'+Math.round(h-48);}catch(e){return 'ERR:'+String(e);}})()";
+            // Coordinate click inside the hidden Flow WebView. Coordinates are relative
+            // to the page viewport; no Android touch is dispatched and the panel stays hidden.
+            js = "(function(){try{const roots=[],seen=new Set();function walk(r){if(!r||seen.has(r))return;seen.add(r);roots.push(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)walk(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)walk(f.contentDocument);}catch(e){}});}catch(e){}}walk(document);const w=window.innerWidth,h=window.innerHeight;const x=Math.round(w-38),y=Math.round(h-48);let d=document;let el=d.elementFromPoint(x,y);if(!el){for(const r of roots){try{const f=r.elementFromPoint(x,y);if(f){el=f;d=r;break;}}catch(e){}}}if(!el)return 'WAIT_COORD_TARGET';const target=el.closest('button,[role=button]')||el;const opt={bubbles:true,cancelable:true,view:d.defaultView,clientX:x,clientY:y};try{target.dispatchEvent(new PointerEvent('pointerdown',{...opt,pointerId:1,pointerType:'mouse',isPrimary:true}));target.dispatchEvent(new MouseEvent('mousedown',opt));target.dispatchEvent(new PointerEvent('pointerup',{...opt,pointerId:1,pointerType:'mouse',isPrimary:true}));target.dispatchEvent(new MouseEvent('mouseup',opt));target.dispatchEvent(new MouseEvent('click',opt));}catch(e){}try{target.click();}catch(e){}return 'GENERATE_CLICKED:COORDINATE:'+x+':'+y+':'+(target.tagName||'');}catch(e){return 'ERR:'+String(e);}})()";
         } else {
             js = "(function(p){try{const e=Array.from(document.querySelectorAll('[role=textbox]')).find(x=>x.getAttribute('aria-label')==='Что вы хотите создать?')||document.querySelector('.ProseMirror[contenteditable=true]');if(!e)return 'WAIT';e.focus();e.innerText=p;e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:p}));e.dispatchEvent(new Event('change',{bubbles:true}));return 'FIELD_SET';}catch(e){return 'ERR:'+e;}})(" + p + ")";
         }
@@ -159,27 +156,10 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
                 promptEntered = true;
                 report("Промпт введён · запускаю генерацию");
                 main.postDelayed(this::trySubmit, 700L);
-            } else if (v.contains("NANO_COORD:")) {
-                try {
-                    String raw = v.replace("\\", "").replace("\"", "");
-                    String[] parts = raw.substring(raw.indexOf("NANO_COORD:") + 11).split(":");
-                    float x = Float.parseFloat(parts[0]) * webView.getScale();
-                    float y = Float.parseFloat(parts[1]) * webView.getScale();
-                    long down = SystemClock.uptimeMillis();
-                    MotionEvent press = MotionEvent.obtain(down, down, MotionEvent.ACTION_DOWN, x, y, 0);
-                    webView.dispatchTouchEvent(press);
-                    press.recycle();
-                    long up = SystemClock.uptimeMillis();
-                    MotionEvent release = MotionEvent.obtain(down, up, MotionEvent.ACTION_UP, x, y, 0);
-                    webView.dispatchTouchEvent(release);
-                    release.recycle();
-                    pendingPrompt = "";
-                    report("Нажатие по координатам стрелки отправки · ожидаю новую карточку изображения");
-                    main.postDelayed(Google3BrowserPanel.this::tryOpenLatestImage, 2500L);
-                } catch (Exception e) {
-                    Log.e("ASTRA-GOOGLE3", "Coordinate tap failed", e);
-                    report("Не удалось выполнить координатное нажатие · " + e.getMessage());
-                }
+            } else if (v.contains("GENERATE_CLICKED:COORDINATE:")) {
+                pendingPrompt = "";
+                report("Координатный клик отправки выполнен в фоновой вкладке · ожидаю изображение");
+                main.postDelayed(Google3BrowserPanel.this::tryOpenLatestImage, 2500L);
             } else {
                 main.postDelayed(this::trySubmit, 1000L);
             }
