@@ -67,18 +67,13 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
 
     private final Runnable generationObserver = new Runnable(){ public void run(){
         if(webView==null||host.isFinishing()||host.isDestroyed()||generationStartedAt==0L)return;
-        String js="(function(){try{const roots=[],seen=new Set();function w(r){if(!r||seen.has(r))return;seen.add(r);roots.push(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)w(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)w(f.contentDocument);}catch(e){}});}catch(e){}}w(document);const nodes=[];roots.forEach(r=>{try{r.querySelectorAll('flow-grid-tile-container flow-image-tile,flow-image-tile').forEach(t=>nodes.push(t));}catch(e){}});const sig=t=>{const i=t.querySelector('img');return (i?(i.currentSrc||i.src||''):'')+'|'+(t.getAttribute('data-state')||'')+'|'+((t.innerText||'').trim().slice(0,120));};let fresh=0,busy=0;const changed=[];nodes.forEach(t=>{const before=window.__astraG3BaselineSignatures&&window.__astraG3BaselineSignatures.get(t);const now=sig(t);if(!window.__astraG3BaselineCardNodes||!window.__astraG3BaselineCardNodes.has(t)||before!==now){fresh++;changed.push(t);}if(t.querySelector('[aria-busy=true],[role=progressbar],mat-progress-spinner,progress')||/generating|созда(е|ё)тся|обработка|processing/i.test(t.innerText||''))busy++;});window.__astraG3ChangedCards=changed;return {cards:nodes.length,fresh:fresh,busy:busy};}catch(e){return {error:String(e)};}})()";
+        String js="(function(){try{const roots=[],seen=new Set();function walk(r){if(!r||seen.has(r))return;seen.add(r);roots.push(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)walk(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)walk(f.contentDocument);}catch(e){}});}catch(e){}}walk(document);const nodes=[];roots.forEach(r=>{try{r.querySelectorAll('flow-grid-tile-container flow-image-tile,flow-image-tile').forEach(t=>nodes.push(t));}catch(e){}});const sig=t=>{const i=t.querySelector('img');return (i?(i.currentSrc||i.src||''):'')+'|'+(t.getAttribute('data-state')||'')+'|'+((t.innerText||'').trim().slice(0,120));};let fresh=0,busy=0,stable=0;const changed=[];window.__astraG3StableCandidates=window.__astraG3StableCandidates||new Map();nodes.forEach(t=>{const now=sig(t),base=window.__astraG3BaselineSignatures&&window.__astraG3BaselineSignatures.get(t),isFresh=!window.__astraG3BaselineCardNodes||!window.__astraG3BaselineCardNodes.has(t)||base!==now;if(isFresh){fresh++;changed.push(t);const old=window.__astraG3StableCandidates.get(t);const count=old&&old.sig===now?old.count+1:1;window.__astraG3StableCandidates.set(t,{sig:now,count:count});if(count>=2)stable++;}else window.__astraG3StableCandidates.delete(t);if(t.querySelector('[aria-busy=true],[role=progressbar],mat-progress-spinner,progress')||/generating|созда(е|ё)тся|обработка|processing/i.test(t.innerText||''))busy++;});window.__astraG3ChangedCards=changed;return {cards:nodes.length,fresh:fresh,busy:busy,stable:stable};}catch(e){return {error:String(e)};}})()";
         webView.evaluateJavascript(js,v->{
-            generationObserverPolls++;
-            generationEvidence=v==null?"":v;
-            try{
-                org.json.JSONObject o=new org.json.JSONObject(generationEvidence);
-                int cards=o.optInt("cards",0),busy=o.optInt("busy",0);
-                if(baselineFlowTileCount>=0 && (o.optInt("fresh",0)>0 || cards>baselineFlowTileCount) && !autoOpenStarted){
-                    generationState=busy>0?"running":"new_image_card_detected";
-                    if(busy==0)main.post(Google3BrowserPanel.this::tryOpenLatestImage);
-                }else if(busy>0)generationState="running";
-                else generationState="submitted_unconfirmed";
+            generationObserverPolls++;generationEvidence=v==null?"":v;
+            try{org.json.JSONObject o=new org.json.JSONObject(generationEvidence);int busy=o.optInt("busy",0),stable=o.optInt("stable",0);
+                if(busy>0)generationState="running";
+                else if(stable>0&&!autoOpenStarted){generationState="new_image_stable";main.post(Google3BrowserPanel.this::tryOpenLatestImage);}
+                else generationState="waiting_for_confirmed_result";
             }catch(Exception e){Log.w("ASTRA-GOOGLE3-OBSERVER","Could not parse page evidence: "+generationEvidence,e);}
             Log.i("ASTRA-GOOGLE3-OBSERVER","poll="+generationObserverPolls+" state="+generationState+" evidence="+generationEvidence);
             if(webView!=null&&!host.isFinishing()&&!host.isDestroyed())main.postDelayed(this,5000L);
@@ -154,6 +149,17 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
                     }
                 }
                 return super.shouldInterceptRequest(view, request);
+            }
+            @Override public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+                lastLifecycleEvent = "renderProcessGone";
+                generationState = "webview_renderer_crashed";
+                Log.e("ASTRA-GOOGLE3-CRASH", "WebView renderer gone didCrash="
+                        + (detail != null && detail.didCrash())
+                        + " priority=" + (detail == null ? -1 : detail.rendererPriorityAtExit()));
+                if (webView == view) webView = null;
+                try { view.destroy(); } catch (Exception ignored) { }
+                report("WebView аварийно завершился. ASTRA сохранена; повторный запуск Google 3 требуется вручную.");
+                return true;
             }
             @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
                 pageLoadHandled = false;
@@ -231,10 +237,10 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
                 generationState = "prompt_entered";
                 status.setText("ASTRA Flow: prompt entered");
                 main.postDelayed(Google3BrowserPanel.this::attemptFlowAutomation, 700L);
-            } else if (value.contains("GENERATE_CLICKED")) {
+            } else if (value.contains("GENERATE_CLICK_DISPATCHED")) {
                 try {
-                    int marker=value.indexOf("GENERATE_CLICKED:");
-                    baselineFlowTileCount=marker>=0?Integer.parseInt(value.substring(marker+"GENERATE_CLICKED:".length()).replaceAll("[^0-9].*$","")):-1;
+                    int marker=value.indexOf("GENERATE_CLICK_DISPATCHED:");
+                    baselineFlowTileCount=marker>=0?Integer.parseInt(value.substring(marker+"GENERATE_CLICK_DISPATCHED:".length()).replaceAll("[^0-9].*$","")):-1;
                 } catch(Exception ignored) { baselineFlowTileCount=-1; }
                 generationStartedAt = System.currentTimeMillis();
                 autoOpenAttempts = 0;
@@ -263,20 +269,24 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
         String quoted = org.json.JSONObject.quote(prompt);
         if (clickGenerate) {
             return "(function(){try{"
-                + "const b=Array.from(document.querySelectorAll('button,[role=button]')).find(x=>x.getAttribute('aria-label')==='Начать генерацию');"
-                + "if(!b)return 'GENERATE_BUTTON_NOT_FOUND';"
+                + "const roots=[],seen=new Set();function walk(r){if(!r||seen.has(r))return;seen.add(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)walk(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)walk(f.contentDocument);}catch(e){}});}catch(e){}}walk(document);"
+                + "const all=[];roots.forEach(r=>{try{r.querySelectorAll('button,[role=button]').forEach(x=>all.push(x));}catch(e){}});"
+                + "const norm=x=>(x||'').toLowerCase().replace(/\\s+/g,' ').trim();"
+                + "const b=all.find(x=>{const label=norm(x.getAttribute('aria-label')||x.getAttribute('title')||x.getAttribute('data-tooltip')||x.innerText||x.textContent);return /начать генерац|сгенерир|создать изображ|generate|create image/.test(label);});"
+                + "if(!b)return 'GENERATE_BUTTON_NOT_FOUND roots='+roots.length+' buttons='+all.length;"
                 + "if(b.disabled||b.getAttribute('aria-disabled')==='true')return 'GENERATE_BUTTON_DISABLED';"
-                + "const roots=[],seen=new Set();function collect(r){if(!r||seen.has(r))return;seen.add(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)collect(f.contentDocument);}catch(e){}});}catch(e){}}collect(document);const cards=[];roots.forEach(r=>{try{r.querySelectorAll('flow-grid-tile-container flow-image-tile,flow-image-tile').forEach(t=>cards.push(t));}catch(e){}});window.__astraG3BaselineCards=cards.length;window.__astraG3BaselineCardNodes=new Set(cards);window.__astraG3BaselineSignatures=new Map(cards.map(t=>{const i=t.querySelector('img');return [t,(i?(i.currentSrc||i.src||''):'')+'|'+(t.getAttribute('data-state')||'')+'|'+((t.innerText||'').trim().slice(0,120))];}));window.__astraG3BaselineReady=true;"
-                + "b.click();return 'GENERATE_CLICKED:'+cards.length;"
+                + "const cards=[];roots.forEach(r=>{try{r.querySelectorAll('flow-grid-tile-container flow-image-tile,flow-image-tile').forEach(t=>cards.push(t));}catch(e){}});"
+                + "window.__astraG3BaselineCards=cards.length;window.__astraG3BaselineCardNodes=new Set(cards);window.__astraG3BaselineSignatures=new Map(cards.map(t=>{const i=t.querySelector('img');return [t,(i?(i.currentSrc||i.src||''):'')+'|'+(t.getAttribute('data-state')||'')+'|'+((t.innerText||'').trim().slice(0,120))];}));window.__astraG3StableCandidates=new Map();window.__astraG3BaselineReady=true;"
+                + "b.click();return 'GENERATE_CLICK_DISPATCHED:'+cards.length+':'+norm(b.getAttribute('aria-label')||b.title||b.innerText);"
                 + "}catch(e){return 'ERROR:'+e.message;}})()";
         }
         return "(function(p){try{"
-            + "const e=Array.from(document.querySelectorAll('[role=textbox]')).find(x=>x.getAttribute('aria-label')==='Что вы хотите создать?')||document.querySelector('.ProseMirror[contenteditable=true]');"
-            + "if(!e)return 'PROMPT_FIELD_NOT_FOUND';"
-            + "e.focus();const setter=Object.getOwnPropertyDescriptor(HTMLElement.prototype,'innerText')?.set;"
-            + "if(setter)setter.call(e,p);else e.innerText=p;"
-            + "e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:p}));"
-            + "e.dispatchEvent(new Event('change',{bubbles:true}));"
+            + "const roots=[],seen=new Set();function walk(r){if(!r||seen.has(r))return;seen.add(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)walk(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)walk(f.contentDocument);}catch(e){}});}catch(e){}}walk(document);"
+            + "const fields=[];roots.forEach(r=>{try{r.querySelectorAll('[role=textbox],textarea,input,[contenteditable=true]').forEach(e=>fields.push(e));}catch(e){}});"
+            + "const e=fields.find(x=>(x.getAttribute('aria-label')||'').includes('Что вы хотите создать'))||fields.find(x=>x.matches('.ProseMirror[contenteditable=true]'))||fields.find(x=>x.isContentEditable);"
+            + "if(!e)return 'PROMPT_FIELD_NOT_FOUND roots='+roots.length;"
+            + "e.focus();if(e.isContentEditable){e.innerText=p;}else{const setter=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value')?.set||Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')?.set;if(setter)setter.call(e,p);else e.value=p;}"
+            + "e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:p}));e.dispatchEvent(new Event('change',{bubbles:true}));"
             + "return 'FIELD_SET';"
             + "}catch(e){return 'ERROR:'+e.message;}})(" + quoted + ")";
     }
