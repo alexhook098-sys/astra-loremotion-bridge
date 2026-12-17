@@ -1269,7 +1269,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             "generation" -> {
                 card.addView(label(if (google3Prompt.isBlank()) "Сначала подготовим промпт." else google3Prompt, 13, muted, false, 15))
-                card.addView(actionButton("Открыть Google 3 / войти во третий аккаунт", false, 44) {
+                card.addView(actionButton("Открыть Google 3 / войти в третий аккаунт", false, 44) {
                     ensureGoogle3Panel(); google3Panel?.showForLogin()
                 }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
                 card.addView(actionButton("Создать видео", true, 46) {
