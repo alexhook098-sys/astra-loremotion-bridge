@@ -44,6 +44,13 @@ public final class SiteProfile {
                 true, true, false, android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
     }
 
+    /** Dedicated persistent WebView profile for the third Google Flow account. */
+    public static SiteProfile google3() {
+        return new SiteProfile("google_3", "Google 3 · Nano Banana",
+                "https://flow.google.com/u/3/project/b4537b54-19b4-4342-b9d3-546b4fa2a823?hl=ru",
+                true, false, false, android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+    }
+
     public static SiteProfile google2() {
         return new SiteProfile("google_2", "Google 2",
                 "https://flow.google.com/u/2/project/4daa2354-7afc-44e5-b51d-1652eb4aaaac?hl=ru",
