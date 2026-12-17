@@ -76,7 +76,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var flowInFlightPrompt = ""
     private var flowPromptInput: EditText? = null
     private var google2Panel: Google2BrowserPanel? = null
-    private var google3Panel: Google3BrowserPanel? = null
     private var googleMusicPanel: GoogleMusicBrowserPanel? = null
     private var googleMusicPrompt = ""
     private var googleMusicLyrics = ""
@@ -87,8 +86,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var google2Section = "prompt"
     private var google2Prompt = ""
     private var google2PromptInput: EditText? = null
-    private var google3Prompt = ""
-    private var google3PromptInput: EditText? = null
     private var zskySection = "prompt"
     private var zskyPrompt = ""
     private var zskyPromptInput: EditText? = null
@@ -233,7 +230,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // Google 2 owns a separate WebView profile and must receive Activity
         // lifecycle events just like its explicit panel hide/show transitions.
         google2Panel?.onHostPause()
-        google3Panel?.onHostPause()
         googleMusicPanel?.onHostPause()
         super.onPause()
     }
@@ -243,7 +239,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         alicePanel?.onHostResume()
         bingPanel?.onHostResume()
         google2Panel?.onHostResume()
-        google3Panel?.onHostResume()
         googleMusicPanel?.onHostResume()
     }
 
@@ -254,7 +249,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (::tts.isInitialized) tts.shutdown()
         flowPanel?.dispose(); flowPanel = null
         google2Panel?.dispose(); google2Panel = null
-        google3Panel?.dispose(); google3Panel = null
         googleMusicPanel?.dispose(); googleMusicPanel = null
         zskyPanel?.dispose(); zskyPanel = null
         loreMotionPanel?.dispose(); loreMotionPanel = null
@@ -384,7 +378,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         if (activeTool == "flow") addFlowPanel(transcript)
         if (activeTool == "google2") addGoogle2Panel(transcript)
-        if (activeTool == "google3") addGoogle3Panel(transcript)
         if (activeTool == "google_music") addGoogleMusicPanel(transcript)
         // Flow-only V2: ZSky and LoreMotion panels are intentionally not exposed.
         if (activeTool == "perchance") addPerchancePanel(transcript)
@@ -586,42 +579,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         override fun onPerchanceImageReady(uri: Uri) { }
-    }
-
-    private fun ensureGoogle3Panel() {
-        if (google3Panel == null) {
-            google3Panel = SiteAdapterRegistry.create("google_3", this, "", google3Listener) as Google3BrowserPanel
-            workerHost.addView(google3Panel, FrameLayout.LayoutParams(-1, -1))
-            SitePanelVisibility.hideForBackgroundAutomation(this, google3Panel)
-        }
-        google3Panel?.onHostResume()
-    }
-
-    private val google3Listener = object : GeneratorResultListener {
-        override fun onFlowProgress(message: String) { onGoogle3Progress(message) }
-        override fun onFlowVideoReady(uri: Uri) { }
-        override fun onPerchanceImageReady(uri: Uri) { }
-        override fun onGoogle3Progress(message: String) {
-            prefs.edit().putString("google3_last_status", message).apply()
-            main.post { if (!isFinishing && !isDestroyed) toast("Google 3: $message") }
-        }
-        override fun onGoogle3ImageReady(uri: Uri) {
-            main.post {
-                if (isFinishing || isDestroyed) return@post
-                val prompt = prefs.getString("google3_inflight_prompt", google3Prompt).orEmpty()
-                if (saveGeneratedMedia(uri, "image", prompt, "google3")) {
-                    history.add(JSONObject().put("role", "assistant")
-                        .put("content", "Изображение Google 3 готово")
-                        .put("mediaUri", uri.toString()).put("mediaType", "image")
-                        .put("mediaSource", "google3").put("prompt", prompt)
-                        .put("created", System.currentTimeMillis()))
-                    saveHistory()
-                    toast("Google 3: изображение добавлено в чат")
-                    if (currentTab == "chat") { scrollChatToBottom = true; render() }
-                }
-                prefs.edit().remove("google3_inflight_prompt").apply()
-            }
-        }
     }
 
     private fun ensureBingPanel(prompt: String = "") {
@@ -1112,51 +1069,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
         card.addView(label(prefs.getString("google_music_last_status", "Задание будет отслеживаться в фоновой сессии.") ?: "", 11, muted, false, 8))
         card.addView(chip("Свернуть инструмент") { googleMusicPanel?.onHostPause(); activeTool = ""; render() },
-            LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(10) })
-        parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(13) })
-    }
-
-    private fun addGoogle3Panel(parent: LinearLayout) {
-        google3Prompt = prefs.getString("google3_prompt", google3Prompt).orEmpty()
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(13), dp(14), dp(13), dp(14))
-            background = round(Color.rgb(21, 22, 37), 20)
-        }
-        card.addView(label("✧  GOOGLE 3 · NANO BANANA", 15, white, true))
-        card.addView(label("Отдельный третий аккаунт Google · интерфейс на русском", 12, muted, false, 10))
-        card.addView(actionButton("Открыть Google 3 / войти в отдельный аккаунт", false, 44) {
-            ensureGoogle3Panel(); google3Panel?.showForLogin()
-        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
-        val prompt = EditText(this).apply {
-            setText(google3Prompt)
-            setTextColor(white); setHintTextColor(muted)
-            hint = "Опиши изображение, стиль, композицию и детали…"
-            minLines = 4; maxLines = 8; textSize = 14f; gravity = Gravity.TOP
-            setPadding(dp(12), dp(12), dp(12), dp(12)); background = round(surface2, 14)
-        }
-        google3PromptInput = prompt
-        prompt.addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) { }
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                google3Prompt = s?.toString().orEmpty()
-                prefs.edit().putString("google3_prompt", google3Prompt).apply()
-            }
-            override fun afterTextChanged(s: android.text.Editable?) { }
-        })
-        card.addView(prompt, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-        card.addView(actionButton("Создать изображение", true, 46) {
-            google3Prompt = prompt.text?.toString()?.trim().orEmpty()
-            if (google3Prompt.isBlank()) toast("Сначала введи промпт.")
-            else {
-                prefs.edit().putString("google3_prompt", google3Prompt)
-                    .putString("google3_inflight_prompt", google3Prompt).commit()
-                ensureGoogle3Panel(); google3Panel?.submitPrompt(google3Prompt)
-                toast("Передаю запрос в Google 3…")
-            }
-        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(10) })
-        card.addView(label(prefs.getString("google3_last_status", "Отдельная сессия Google 3.") ?: "", 11, muted, false, 8))
-        card.addView(chip("Свернуть инструмент") { activeTool = ""; render() },
             LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(10) })
         parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(13) })
     }
@@ -1837,7 +1749,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         card.addView(preview, previewParams)
         val date = if (created > 0) java.text.DateFormat.getDateTimeInstance().format(java.util.Date(created)) else "Сохранено в ASTRA"
-        val sourceTitle = when (source) { "google3" -> "Изображение Google 3 · Nano Banana"; "alice" -> "Видео Alice"; "phone" -> "Видео с телефона"; "perchance" -> "Изображение Perchance"; "loremotion" -> "Видео LoreMotion"; "zsky" -> "Видео ZSky"; else -> if (type == "video") "Видео Google Flow" else "Изображение" }
+        val sourceTitle = when (source) { "alice" -> "Видео Alice"; "phone" -> "Видео с телефона"; "perchance" -> "Изображение Perchance"; "loremotion" -> "Видео LoreMotion"; "zsky" -> "Видео ZSky"; else -> if (type == "video") "Видео Google Flow" else "Изображение" }
         card.addView(label(if (type == "video") "▶  $sourceTitle" else "▧  $sourceTitle", 14, white, true, 5))
         card.addView(label("$date  ·  Нажми, чтобы открыть", 11, muted, false, 2))
         if (prompt.isNotBlank()) {
@@ -2774,9 +2686,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         })
         generators.addView(toolTile("Google 2 · Flow", "Вторая независимая сессия и аккаунт") {
             currentTab = "chat"; activeTool = "google2"; scrollChatToBottom = true; google2Section = "prompt"; render()
-        })
-        generators.addView(toolTile("Google 3 · Nano Banana", "Изображения · отдельный третий аккаунт") {
-            currentTab = "chat"; activeTool = "google3"; scrollChatToBottom = true; render()
         })
         generators.addView(toolTile("Bing Image Creator", "Генерация изображений") {
             currentTab = "chat"; activeTool = "bing"; scrollChatToBottom = true; render()
