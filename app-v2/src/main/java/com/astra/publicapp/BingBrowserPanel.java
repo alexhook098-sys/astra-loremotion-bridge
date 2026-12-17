@@ -332,7 +332,7 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
     private void scanResults() {
         if (webView == null || !generationActive) return;
         String js = "(function(){const body=(document.body&&document.body.innerText||'').toLowerCase();if(/something went wrong|произошла ошибка|не удалось создать|try again later|content moderated|нарушает правила/.test(body))return 'BING_ERROR';const out=[];for(const i of [...document.images]){const u=i.currentSrc||i.src||'';const r=i.getBoundingClientRect();"
-                + "if(r.width<180||r.height<180||!i.complete||i.naturalWidth<180||i.naturalHeight<180)continue;"
+                + "if(r.width<70||r.height<70||!i.complete||i.naturalWidth<180||i.naturalHeight<180)continue;"
                 + "if(!/^https:\\/\\/th\\.bing\\.com\\/th\\/id\\//i.test(u))continue;"
                 + "if(!/(OIG|image)/i.test(u))continue;"
                 + "if(window.__astraBingBaseline&&window.__astraBingBaseline.has(u))continue;out.push(u);}return JSON.stringify([...new Set(out)]);})()";
