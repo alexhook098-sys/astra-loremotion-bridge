@@ -151,9 +151,9 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
         if (promptEntered) {
             // Resolve the actual Nano Banana send-arrow bounds in the hidden WebView,
             // then deliver a native touchscreen DOWN/UP pair (same mechanism as Alice).
-            js = "(function(){try{const roots=[],seen=new Set();function walk(r){if(!r||seen.has(r))return;seen.add(r);roots.push(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)walk(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)walk(f.contentDocument);}catch(e){}});}catch(e){}}walk(document);const editors=roots.flatMap(r=>{try{return Array.from(r.querySelectorAll('[role=textbox],.ProseMirror[contenteditable=true]'));}catch(e){return [];}});const field=editors.find(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0;});if(!field)return 'WAIT_EDITOR';const fr=field.getBoundingClientRect();const candidates=[];for(const r of roots){try{for(const e of r.querySelectorAll('button,[role=button]')){const b=e.getBoundingClientRect(),t=((e.getAttribute('aria-label')||'')+' '+(e.getAttribute('title')||'')+' '+(e.innerText||'')).toLowerCase();if(b.width<24||b.height<24||b.width>100||b.height>100)continue;if(b.left<fr.left||b.top<fr.top-80||b.top>fr.bottom+100)continue;if(b.right<fr.right-100)continue;const svg=!!e.querySelector('svg');const score=(b.right>=fr.right-10?8:0)+(b.bottom>=fr.bottom-30?4:0)+(svg?3:0)+(/send|отправ|созда|generate/i.test(t)?10:0);candidates.push({e,b,score,doc:r});}}catch(e){}}if(!candidates.length)return 'WAIT_ARROW';candidates.sort((a,b)=>b.score-a.score);const c=candidates[0],w=c.doc.defaultView||window;return 'NANO_TOUCH:'+JSON.stringify({x:c.b.left+c.b.width/2,y:c.b.top+c.b.height/2,vw:w.innerWidth,vh:w.innerHeight,score:c.score});}catch(e){return 'ERR:'+String(e);}})()";
+            js = "(function(){try{const roots=[],seen=new Set();function walk(r){if(!r||seen.has(r))return;seen.add(r);roots.push(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)walk(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)walk(f.contentDocument);}catch(e){}});}catch(e){}}walk(document);const editors=roots.flatMap(r=>{try{return Array.from(r.querySelectorAll('[role=textbox],.ProseMirror[contenteditable=true]'));}catch(e){return [];}});const field=editors.find(e=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0;});if(!field)return 'WAIT_EDITOR';const fr=field.getBoundingClientRect();const candidates=[];for(const r of roots){try{for(const e of r.querySelectorAll('button,[role=button]')){const b=e.getBoundingClientRect(),t=((e.getAttribute('aria-label')||'')+' '+(e.getAttribute('title')||'')+' '+(e.innerText||'')).toLowerCase();if(b.width<24||b.height<24||b.width>100||b.height>100||e.disabled||e.getAttribute('aria-disabled')==='true')continue;if(b.left<fr.left||b.top<fr.top-80||b.top>fr.bottom+100||b.right<fr.right-100)continue;const svg=!!e.querySelector('svg');const score=(b.right>=fr.right-10?8:0)+(b.bottom>=fr.bottom-30?4:0)+(svg?3:0)+(/send|отправ|созда|generate/i.test(t)?10:0);candidates.push({e,b,score});}}catch(e){}}if(!candidates.length)return 'WAIT_ARROW';candidates.sort((a,b)=>b.score-a.score);const c=candidates[0];if(!window.__astraG3BaselineReady)return 'BASELINE_MISSING';c.e.click();return 'NANO_CLICKED:'+JSON.stringify({score:c.score,baseline:window.__astraG3BaselineCards||0});}catch(e){return 'ERR:'+String(e);}})()";
         } else {
-            js = "(function(p){try{const e=Array.from(document.querySelectorAll('[role=textbox]')).find(x=>x.getAttribute('aria-label')==='Что вы хотите создать?')||document.querySelector('.ProseMirror[contenteditable=true]');if(!e)return 'WAIT';e.focus();e.innerText=p;e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:p}));e.dispatchEvent(new Event('change',{bubbles:true}));return 'FIELD_SET';}catch(e){return 'ERR:'+e;}})(" + p + ")";
+            js = "(function(p){try{const roots=[],seen=new Set();function walk(r){if(!r||seen.has(r))return;seen.add(r);roots.push(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)walk(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)walk(f.contentDocument);}catch(e){}});}catch(e){}}walk(document);const e=roots.flatMap(r=>{try{return Array.from(r.querySelectorAll('[role=textbox],.ProseMirror[contenteditable=true]'));}catch(x){return [];}}).find(x=>{const b=x.getBoundingClientRect();return b.width>0&&b.height>0;});if(!e)return 'WAIT';const cards=[];roots.forEach(r=>{try{r.querySelectorAll('flow-grid-tile-container flow-image-tile,flow-image-tile').forEach(t=>{const b=t.getBoundingClientRect(),s=t.ownerDocument.defaultView.getComputedStyle(t);if(b.width>80&&b.height>100&&s.display!=='none'&&s.visibility!=='hidden'&&t.querySelector('img,[style*=background]'))cards.push(t);});}catch(x){}});window.__astraG3BaselineCards=cards.length;window.__astraG3BaselineReady=true;e.focus();const setter=Object.getOwnPropertyDescriptor(HTMLElement.prototype,'innerText')?.set;if(setter)setter.call(e,p);else e.innerText=p;e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:p}));e.dispatchEvent(new Event('change',{bubbles:true}));return 'FIELD_SET:BASELINE:'+cards.length;}catch(e){return 'ERR:'+e;}})(" + p + ")";
         }
         webView.evaluateJavascript(js, value -> {
             String v = value == null ? "" : value;
@@ -170,48 +170,14 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
                 promptEntered = true;
                 report("Промпт введён · запускаю генерацию");
                 main.postDelayed(this::trySubmit, 700L);
+            } else if (v.contains("NANO_CLICKED:")) {
+                pendingPrompt = "";
+                report("Кнопка Nano Banana нажата · жду подтверждения запуска генерации");
+                Log.i("ASTRA-GOOGLE3", "Nano Banana DOM click dispatched; waiting for a new result tile");
+                main.postDelayed(Google3BrowserPanel.this::tryOpenLatestImage, 2500L);
             } else if (v.contains("NANO_TOUCH:")) {
-                try {
-                    String raw = v.substring(v.indexOf("NANO_TOUCH:") + 11);
-                    Object parsed = new org.json.JSONTokener(raw).nextValue();
-                    org.json.JSONObject point = parsed instanceof org.json.JSONObject
-                            ? (org.json.JSONObject) parsed : new org.json.JSONObject();
-                    int width = webView.getWidth(), height = webView.getHeight();
-                    double vw = point.optDouble("vw", 0), vh = point.optDouble("vh", 0);
-                    if (width <= 0 || height <= 0 || vw <= 0 || vh <= 0) {
-                        report("Не удалось определить размер скрытой вкладки для касания");
-                        return;
-                    }
-                    float x = (float) (point.optDouble("x") * width / vw);
-                    float y = (float) (point.optDouble("y") * height / vh);
-                    x = Math.max(1f, Math.min(x, width - 1f));
-                    y = Math.max(1f, Math.min(y, height - 1f));
-                    final float tx = x, ty = y;
-                    main.postDelayed(() -> {
-                        if (webView == null) return;
-                        int cw = webView.getWidth(), ch = webView.getHeight();
-                        if (cw <= 0 || ch <= 0) { report("Скрытая вкладка потеряла размер"); return; }
-                        float tapX = Math.max(1f, Math.min(tx, cw - 1f));
-                        float tapY = Math.max(1f, Math.min(ty, ch - 1f));
-                        long downTime = SystemClock.uptimeMillis();
-                        MotionEvent down = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, tapX, tapY, 0);
-                        down.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-                        try { webView.dispatchTouchEvent(down); } finally { down.recycle(); }
-                        main.postDelayed(() -> {
-                            if (webView == null) return;
-                            MotionEvent up = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, tapX, tapY, 0);
-                            up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
-                            try { webView.dispatchTouchEvent(up); } finally { up.recycle(); }
-                            Log.i("ASTRA-GOOGLE3", "Nano Banana native coordinate touch x=" + tapX + " y=" + tapY);
-                            pendingPrompt = "";
-                            report("Настоящее касание стрелки отправки выполнено в невидимой вкладке · проверяю запуск");
-                            main.postDelayed(Google3BrowserPanel.this::tryOpenLatestImage, 2500L);
-                        }, 75L);
-                    }, 4000L);
-                } catch (Exception e) {
-                    Log.e("ASTRA-GOOGLE3", "Native coordinate touch failed", e);
-                    report("Ошибка координатного касания: " + e.getMessage());
-                }
+                report("Получен устаревший ответ координатного касания · повторяю поиск кнопки");
+                main.postDelayed(this::trySubmit, 500L);
             } else {
                 main.postDelayed(this::trySubmit, 1000L);
             }
@@ -230,9 +196,11 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
             + "const cards=[];roots.forEach(r=>{try{r.querySelectorAll('flow-grid-tile-container flow-image-tile,flow-image-tile').forEach(t=>{"
             + "const b=t.getBoundingClientRect(),s=t.ownerDocument.defaultView.getComputedStyle(t);if(b.width>80&&b.height>100&&s.display!=='none'&&s.visibility!=='hidden'"
             + "&&t.querySelector('img,[style*=background]'))cards.push(t);});}catch(e){}});"
-            + "const baseline=Number(window.__astraG3BaselineCards||0);if(cards.length<=baseline)return 'NO_NEW_IMAGE_CARD:'+cards.length+':'+baseline;"
-+"cards.sort((a,b)=>{const x=a.getBoundingClientRect(),y=b.getBoundingClientRect();return y.top-x.top;});"
-            + "const t=cards[0],target=t.closest('button,[role=button]')||t;window.__astraG3CardPending=true;"
+            + "if(!window.__astraG3BaselineReady)return 'BASELINE_NOT_READY';const baseline=Number(window.__astraG3BaselineCards);if(!Number.isFinite(baseline))return 'BASELINE_INVALID';"
+            + "if(cards.length<=baseline)return 'NO_NEW_IMAGE_CARD:'+cards.length+':'+baseline;"
+            + "const fresh=cards.slice(0,cards.length-baseline);const ready=fresh.filter(t=>!t.querySelector('[aria-busy=true],[role=progressbar],mat-progress-spinner,progress')&&!/generating|созда(е|ё)тся|обработка|processing/i.test(t.innerText||''));"
+            + "if(!ready.length)return 'NEW_CARD_STILL_GENERATING:'+fresh.length;"
+            + "const t=ready[0],target=t.closest('button,[role=button]')||t;window.__astraG3CardPending=true;"
             + "setTimeout(()=>window.__astraG3CardPending=false,5000);try{target.click();}catch(e){}if(!target.matches('button,[role=button]'))try{t.click();}catch(e){}"
             + "return 'OPENED:'+cards.length;}catch(e){return 'ERR:'+String(e);}})()";
         webView.evaluateJavascript(js, value -> {
