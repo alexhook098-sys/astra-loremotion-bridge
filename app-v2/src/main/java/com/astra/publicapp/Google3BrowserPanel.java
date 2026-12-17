@@ -33,7 +33,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class Google3BrowserPanel extends LinearLayout implements SiteAdapter {
-    public static final String GOOGLE3_PROJECT_URL = "https://flow.google.com/u/2/project/4daa2354-7afc-44e5-b51d-1652eb4aaaac";
+    public static final String GOOGLE3_PROJECT_URL = "https://flow.google.com/u/0/project/4daa2354-7afc-44e5-b51d-1652eb4aaaac";
     public static final String EXTRA_AUTOMATE = "astra_flow_automate";
     public static final String EXTRA_PROMPT = "astra_flow_prompt";
     private final Activity host;
@@ -204,7 +204,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         flowTop.setPadding(18, 10, 18, 10);
         flowTop.setBackgroundColor(android.graphics.Color.rgb(18, 22, 36));
         TextView flowHeading = new TextView(host);
-        flowHeading.setText("GOOGLE 2");
+        flowHeading.setText("GOOGLE FLOW 3");
         flowHeading.setTextColor(android.graphics.Color.WHITE);
         flowHeading.setTextSize(14);
         flowHeading.setTypeface(null, android.graphics.Typeface.BOLD);
