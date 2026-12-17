@@ -16,6 +16,7 @@ public final class SiteAdapterRegistry {
         register("google_flow", (host, prompt, listener) -> new FlowBrowserPanel(host, prompt, listener));
         register("google_music", (host, prompt, listener) -> new GoogleMusicBrowserPanel(host, prompt, listener));
         register("google_2", (host, prompt, listener) -> new Google2BrowserPanel(host, prompt, listener));
+        register("google_3", (host, prompt, listener) -> new Google3BrowserPanel(host, prompt, listener));
         register("perchance", (host, prompt, listener) -> new PerchanceBrowserPanel(host, true, prompt, listener));
         register("bing", (host, prompt, listener) -> new BingBrowserPanel(host, prompt, listener));
         register("alice", (host, prompt, listener) -> new AliceBrowserPanel(host, prompt, listener));
