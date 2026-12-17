@@ -50,12 +50,6 @@ public final class SiteProfile {
                 true, false, false, android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
     }
 
-    /** Dedicated Nano Banana project and isolated third Google account. */
-    public static SiteProfile google3() {
-        return new SiteProfile("google_3", "Google 3 · Nano Banana",
-                "https://flow.google.com/u/3/project/b4537b54-19b4-4342-b9d3-546b4fa2a823?hl=ru",
-                true, false, false, android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-    }
 
     public static SiteProfile bing() {
         return new SiteProfile("bing", "Bing Image Creator",
