@@ -265,6 +265,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
     private void enqueueAudioDownload(String rawUrl, String userAgent, String mimeType) {
         if (rawUrl == null || rawUrl.trim().isEmpty()) return;
         if (rawUrl.startsWith("blob:")) {
+            // Capture the origin-bound Blob immediately through the page's existing bridge.
             if (status != null) status.setText("Получен аудиофайл · передаю в ASTRA…");
             String capture = "window.__astraCaptureMusicBlob&&window.__astraCaptureMusicBlob("
                     + org.json.JSONObject.quote(rawUrl) + ");";
