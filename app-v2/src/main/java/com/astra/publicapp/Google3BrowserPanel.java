@@ -18,6 +18,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.MotionEvent;
 import android.view.InputDevice;
 import android.os.SystemClock;
@@ -129,6 +130,7 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
     @Override public void submitPrompt(String prompt) {
         if (prompt == null || prompt.trim().isEmpty() || webView == null) return;
         hideForBackground();
+        prepareHiddenBackgroundSurface();
         onHostResume();
         pendingPrompt = prompt.trim();
         autoOpenStarted = false;
@@ -355,6 +357,39 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
                 Log.w("ASTRA-GOOGLE3-IMAGE-DIAG", "Invalid diagnostic event", e);
             }
         }
+    }
+
+    /**
+     * Match Alice's proven hidden-touch surface: keep Chromium laid out and its
+     * compositor alive, while the visible chat root stays above the worker host.
+     * A fully transparent host can suppress compositor/touch behavior on some devices.
+     */
+    private void prepareHiddenBackgroundSurface() {
+        View layer = getParent() instanceof View ? (View) getParent() : null;
+        setVisibility(View.VISIBLE);
+        if (layer != null) {
+            layer.setVisibility(View.VISIBLE);
+            layer.setAlpha(1f);
+            layer.setClickable(false);
+            layer.setFocusable(false);
+            if (layer.getParent() instanceof ViewGroup && host instanceof MainActivity) {
+                View chat = ((MainActivity) host).visibleRootView();
+                if (chat != null) ((ViewGroup) layer.getParent()).bringChildToFront(chat);
+            }
+        }
+        if (webView != null) {
+            webView.setVisibility(View.VISIBLE);
+            webView.setFocusable(true);
+            webView.setFocusableInTouchMode(true);
+            webView.onResume();
+            webView.resumeTimers();
+            webView.postInvalidateOnAnimation();
+        }
+        Log.i("ASTRA-GOOGLE3", "BACKGROUND_SURFACE attached="
+                + (webView != null && webView.isAttachedToWindow())
+                + " size=" + (webView == null ? "null" : webView.getWidth() + "x" + webView.getHeight())
+                + " panel=" + getVisibility()
+                + " hostAlpha=" + (layer == null ? -1f : layer.getAlpha()));
     }
 
     private void hideForBackground() {
