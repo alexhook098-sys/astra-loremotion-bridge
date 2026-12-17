@@ -35,6 +35,7 @@ on:
       - feature/alice-chat-first-background
       - refactor/google-music-v2-clean-rebuild
       - fix/astra-v2-google1-google2-session-persistence
+      - fix/astra-v2-bing-original-image-quality
     paths:
       - 'app-v2/**'
       - 'settings.gradle'
