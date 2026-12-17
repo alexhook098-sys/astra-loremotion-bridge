@@ -45,6 +45,10 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
     private boolean pageLoaded;
     private int attempts;
     private boolean promptEntered;
+    private boolean pageLoadHandled;
+    private boolean submitRequested;
+    private boolean submitCheckInFlight;
+    private boolean generationClicked;
     private final ImageDiagnostics imageDiagnostics = new ImageDiagnostics();
     private final ImageDownloadBridge imageDownloadBridge = new ImageDownloadBridge();
     private final ExecutorService imageExecutor = Executors.newSingleThreadExecutor();
@@ -56,6 +60,7 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
         this.host = host;
         this.listener = listener;
         pendingPrompt = prompt == null ? "" : prompt.trim();
+        submitRequested = !pendingPrompt.isEmpty();
         setOrientation(VERTICAL);
         setBackgroundColor(android.graphics.Color.rgb(8, 11, 24));
 
@@ -106,14 +111,21 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
                 }
                 return super.shouldInterceptRequest(view, request);
             }
+            @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                pageLoadHandled = false;
+                pageLoaded = false;
+            }
             @Override public void onPageFinished(WebView view, String url) {
                 pageLoaded = true;
-                status.setText("Google 3: страница загружена · русский интерфейс");
-                report("Страница Google 3 загружена");
-                // Keep the page visible after load so the user can finish Google sign-in and project setup.
-                // Background hiding is only applied when an actual generation task is submitted.
-                main.postDelayed(Google3BrowserPanel.this::installImageDiagnostics, 900L);
-                if (!pendingPrompt.isEmpty()) main.postDelayed(Google3BrowserPanel.this::trySubmit, 1200L);
+                if (!pageLoadHandled) {
+                    pageLoadHandled = true;
+                    status.setText("Google 3: страница загружена · русский интерфейс");
+                    report("Страница Google 3 загружена");
+                    main.postDelayed(Google3BrowserPanel.this::installImageDiagnostics, 900L);
+                }
+                if (submitRequested && !pendingPrompt.isEmpty() && !generationClicked && !submitCheckInFlight) {
+                    main.postDelayed(Google3BrowserPanel.this::trySubmit, 1200L);
+                }
             }
         });
         webView.loadUrl(profile().startUrl);
@@ -132,7 +144,14 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
         hideForBackground();
         prepareHiddenBackgroundSurface();
         onHostResume();
+        if (submitRequested && !generationClicked) {
+            report("Google 3: предыдущий запрос ещё выполняется · повторный запуск пропущен");
+            return;
+        }
         pendingPrompt = prompt.trim();
+        submitRequested = true;
+        submitCheckInFlight = false;
+        generationClicked = false;
         autoOpenStarted = false;
         autoOpenAttempts = 0;
         attempts = 0;
@@ -141,7 +160,9 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
     }
 
     private void trySubmit() {
-        if (webView == null || pendingPrompt == null || pendingPrompt.isEmpty()) return;
+        if (webView == null || pendingPrompt == null || pendingPrompt.isEmpty()
+                || !submitRequested || generationClicked || submitCheckInFlight) return;
+        submitCheckInFlight = true;
         if (++attempts > 45) {
             report("Не удалось найти поле промпта или кнопку генерации");
             return;
@@ -156,6 +177,7 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
             js = "(function(p){try{const roots=[],seen=new Set();function walk(r){if(!r||seen.has(r))return;seen.add(r);roots.push(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)walk(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)walk(f.contentDocument);}catch(e){}});}catch(e){}}walk(document);const e=roots.flatMap(r=>{try{return Array.from(r.querySelectorAll('[role=textbox],.ProseMirror[contenteditable=true]'));}catch(x){return [];}}).find(x=>x.getAttribute('aria-label')==='Что вы хотите создать?'&&x.getBoundingClientRect().width>0&&x.getBoundingClientRect().height>0)||roots.flatMap(r=>{try{return Array.from(r.querySelectorAll('.ProseMirror[contenteditable=true]'));}catch(x){return [];}}).find(x=>{const b=x.getBoundingClientRect();return b.width>0&&b.height>0;});if(!e)return 'WAIT';const cards=[];roots.forEach(r=>{try{r.querySelectorAll('flow-grid-tile-container flow-image-tile,flow-image-tile').forEach(t=>{const b=t.getBoundingClientRect(),s=t.ownerDocument.defaultView.getComputedStyle(t);if(b.width>80&&b.height>100&&s.display!=='none'&&s.visibility!=='hidden'&&t.querySelector('img,[style*=background]'))cards.push(t);});}catch(x){}});window.__astraG3BaselineCards=cards.length;window.__astraG3BaselineCardNodes=new WeakSet(cards);window.__astraG3BaselineReady=true;e.focus();const setter=Object.getOwnPropertyDescriptor(HTMLElement.prototype,'innerText')?.set;if(setter)setter.call(e,p);else e.innerText=p;e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:p}));e.dispatchEvent(new Event('change',{bubbles:true}));const actual=(e.innerText||e.textContent||'').replace(/\\s+/g,' ').trim();const expected=p.replace(/\\s+/g,' ').trim();if(actual!==expected)return 'FIELD_VERIFY_FAILED:'+JSON.stringify({actual:actual.slice(0,100),expected:expected.slice(0,100)});return 'FIELD_SET:BASELINE:'+cards.length;}catch(e){return 'ERR:'+e;}})(" + p + ")";
         }
         webView.evaluateJavascript(js, value -> {
+            submitCheckInFlight = false;
             String v = value == null ? "" : value;
             // evaluateJavascript returns a JSON-encoded JS string. Decode that
             // outer string before parsing the embedded NANO_TOUCH JSON payload.
@@ -171,6 +193,8 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
                 report("Промпт введён · запускаю генерацию");
                 main.postDelayed(this::trySubmit, 700L);
             } else if (v.contains("NANO_CLICKED:")) {
+                generationClicked = true;
+                submitRequested = false;
                 pendingPrompt = "";
                 report("Кнопка Nano Banana нажата · жду подтверждения запуска генерации");
                 Log.i("ASTRA-GOOGLE3", "Nano Banana DOM click dispatched; waiting for a new result tile");
@@ -179,7 +203,7 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
                 report("Получен устаревший ответ координатного касания · повторяю поиск кнопки");
                 main.postDelayed(this::trySubmit, 500L);
             } else {
-                main.postDelayed(this::trySubmit, 1000L);
+                if (submitRequested && !generationClicked) main.postDelayed(this::trySubmit, 1000L);
             }
         });
     }
