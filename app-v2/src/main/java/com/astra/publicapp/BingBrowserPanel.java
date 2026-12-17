@@ -478,8 +478,22 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
             if (!isMicrosoftAuthUrl(webView.getUrl())) inspectLoginState();
         }
     }
-    @Override public void onHostPause() { if (webView != null) webView.onPause(); }
+    /** Persist the default Bing WebView session before the app is paused or the panel is destroyed. */
+    private void flushBingSession() {
+        try {
+            CookieManager.getInstance().flush();
+            Log.i(TAG, "Bing session cookies flushed");
+        } catch (Throwable error) {
+            Log.w(TAG, "Could not flush Bing session cookies", error);
+        }
+    }
+
+    @Override public void onHostPause() {
+        flushBingSession();
+        if (webView != null) webView.onPause();
+    }
     @Override public void dispose() {
+        flushBingSession();
         disposed = true; main.removeCallbacks(observer);
         if (webView != null) { webView.stopLoading(); webView.destroy(); webView = null; }
         downloads.shutdown();
