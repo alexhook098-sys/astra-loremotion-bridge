@@ -46,6 +46,7 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
     private boolean promptInjected;
     private int automationAttempts;
     private boolean backgroundRequested=true;
+    private boolean autoOpenCompleted=false;
     private long generationStartedAt=0L;
     private int baselineFlowTileCount=-1;
     private String generationState="idle";
