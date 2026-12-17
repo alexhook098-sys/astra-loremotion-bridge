@@ -2764,6 +2764,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         generators.addView(toolTile("Google Music", "Создание песен · отдельная фоновая сессия") {
             currentTab = "chat"; activeTool = "google_music"; scrollChatToBottom = true; render()
         })
+        generators.addView(toolTile("Google 3 · Nano Banana", "Третий независимый аккаунт · генерация изображений") {
+            currentTab = "chat"; activeTool = "google3"; scrollChatToBottom = true; render()
+        })
         generators.addView(toolTile("Google 2 · Flow", "Вторая независимая сессия и аккаунт") {
             currentTab = "chat"; activeTool = "google2"; scrollChatToBottom = true; google2Section = "prompt"; render()
         })
@@ -2893,6 +2896,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         history.add(JSONObject().put("role", "user").put("content", text))
         saveHistory()
         val lower = text.lowercase()
+        if (lower.contains("google 3") || lower.contains("google3") || lower.contains("гугл 3") || lower.contains("nano banana") || lower.contains("нанобанана")) {
+            activeTool = "google3"; scrollChatToBottom = true; currentTab = "chat"; render(); return
+        }
         if (lower.contains("google 2") || lower.contains("google2") || lower.contains("гугл 2") || lower.contains("второй flow") || lower.contains("второй флоу")) {
             activeTool = "google2"; scrollChatToBottom = true; google2Section = "prompt"
             google2Prompt = prefs.getString("google2_prompt", google2Prompt).orEmpty()
