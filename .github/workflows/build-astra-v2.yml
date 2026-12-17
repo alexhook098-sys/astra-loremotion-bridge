@@ -42,6 +42,7 @@ on:
       - fix/astra-v2-bing-session-persistence-from-564
       - fix/google-music-mp3-menu-settle-from-566
       - fix/google-music-all-audio-formats-from-567
+      - fix/google-music-restore-audio-delivery-from-569
     paths:
       - 'app-v2/**'
       - 'settings.gradle'
