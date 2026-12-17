@@ -3,6 +3,11 @@ package com.astra.publicapp;
 import android.app.Activity;
 import android.app.DownloadManager;
 import android.content.Context;
+import android.content.ContentValues;
+import android.os.Build;
+import android.provider.MediaStore;
+import java.io.OutputStream;
+import android.util.Log;
 import android.net.Uri;
 import android.os.Environment;
 import android.os.Handler;
@@ -148,8 +153,8 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
     }
 
     private final class MusicBlobBridge {
-        @JavascriptInterface public void onTrack(String audioBase64, String title, String coverBase64, String mimeType) {
-            if (disposed || audioBase64 == null || audioBase64.isEmpty()) return;
+        @JavascriptInterface public void onTrack(String audioBase64, String title, String coverBase64, String mimeType, String deliveryKey) {
+            if (disposed || audioBase64 == null || audioBase64.isEmpty()) { acknowledgeDelivery(deliveryKey, false); return; }
             new Thread(() -> {
                 try {
                     byte[] audio = Base64.decode(audioBase64, Base64.DEFAULT);
@@ -158,9 +163,11 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
                     if (!dir.exists() && !dir.mkdirs()) throw new IllegalStateException("Не удалось создать папку Music");
                     String safe = (title == null ? "ASTRA_Music" : title).replaceAll("[^A-Za-z0-9А-Яа-я _-]", "").trim();
                     if (safe.isEmpty()) safe = "ASTRA_Music";
-                    String ext = mimeType != null && mimeType.toLowerCase(Locale.ROOT).contains("wav") ? ".wav" : mimeType != null && (mimeType.toLowerCase(Locale.ROOT).contains("mp4") || mimeType.toLowerCase(Locale.ROOT).contains("m4a")) ? ".m4a" : mimeType != null && mimeType.toLowerCase(Locale.ROOT).contains("ogg") ? ".ogg" : mimeType != null && mimeType.toLowerCase(Locale.ROOT).contains("mpeg") ? ".mp3" : ".audio";
+                    String normalizedMime = mimeType == null ? "" : mimeType.toLowerCase(Locale.ROOT);
+                    String ext = normalizedMime.contains("wav") || normalizedMime.contains("wave") ? ".wav" : normalizedMime.contains("mp4") || normalizedMime.contains("m4a") ? ".m4a" : normalizedMime.contains("ogg") ? ".ogg" : normalizedMime.contains("mpeg") || normalizedMime.contains("mp3") ? ".mp3" : ".audio";
                     File audioFile = new File(dir, safe + "_" + System.currentTimeMillis() + ext);
-                    try (FileOutputStream out = new FileOutputStream(audioFile)) { out.write(audio); }
+                    try (FileOutputStream out = new FileOutputStream(audioFile)) { out.write(audio); out.flush(); }
+                    savePublicAudio(audio, safe, ext, normalizedMime);
                     String coverPath = "";
                     if (coverBase64 != null && !coverBase64.isEmpty()) {
                         byte[] cover = Base64.decode(coverBase64, Base64.DEFAULT);
@@ -173,33 +180,82 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
                     final String name = safe;
                     final String art = coverPath;
                     host.runOnUiThread(() -> {
-                        if (!disposed && resultListener != null)
+                        if (!disposed && resultListener != null) {
                             resultListener.onGoogleMusicTrackReady(Uri.fromFile(audioFile), name, art);
+                            acknowledgeDelivery(deliveryKey, true);
+                        } else acknowledgeDelivery(deliveryKey, false);
                     });
                 } catch (Exception e) {
-                    host.runOnUiThread(() -> { if (status != null) status.setText("Не удалось сохранить песню: " + e.getMessage()); });
+                    host.runOnUiThread(() -> { if (status != null) status.setText("Не удалось сохранить песню: " + e.getMessage()); acknowledgeDelivery(deliveryKey, false); });
                 }
             }).start();
         }
     }
 
+    private void acknowledgeDelivery(String key, boolean success) {
+        if (key == null || key.isEmpty()) return;
+        String js = "window.__astraMusicDeliveryAck&&window.__astraMusicDeliveryAck("
+                + org.json.JSONObject.quote(key) + "," + success + ");";
+        host.runOnUiThread(() -> {
+            if (webView != null && !disposed) webView.evaluateJavascript(js, null);
+        });
+    }
+
+    /** Save a public Music copy in addition to the private file used by the chat player. */
+    private void savePublicAudio(byte[] audio, String title, String extension, String mimeType) {
+        String mime = mimeType;
+        if (mime == null || !mime.startsWith("audio/")) {
+            mime = ".mp3".equals(extension) ? "audio/mpeg"
+                    : ".m4a".equals(extension) ? "audio/mp4"
+                    : ".wav".equals(extension) ? "audio/wav" : "application/octet-stream";
+        }
+        String displayName = title + "_" + System.currentTimeMillis() + extension;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Audio.Media.DISPLAY_NAME, displayName);
+                values.put(MediaStore.Audio.Media.MIME_TYPE, mime);
+                values.put(MediaStore.Audio.Media.RELATIVE_PATH, Environment.DIRECTORY_MUSIC + "/ASTRA");
+                values.put(MediaStore.Audio.Media.IS_PENDING, 1);
+                Uri publicUri = host.getContentResolver().insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values);
+                if (publicUri == null) throw new IllegalStateException("MediaStore не создал запись");
+                try (OutputStream out = host.getContentResolver().openOutputStream(publicUri)) {
+                    if (out == null) throw new IllegalStateException("Не удалось открыть файл");
+                    out.write(audio);
+                    out.flush();
+                }
+                ContentValues ready = new ContentValues();
+                ready.put(MediaStore.Audio.Media.IS_PENDING, 0);
+                host.getContentResolver().update(publicUri, ready, null, null);
+            } else {
+                File directory = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "ASTRA");
+                if (!directory.exists() && !directory.mkdirs()) throw new IllegalStateException("Не удалось создать Music/ASTRA");
+                File publicFile = new File(directory, displayName);
+                try (FileOutputStream out = new FileOutputStream(publicFile)) { out.write(audio); }
+                android.media.MediaScannerConnection.scanFile(host, new String[]{publicFile.getAbsolutePath()}, new String[]{mime}, null);
+            }
+        } catch (Exception error) {
+            Log.w("ASTRA-GOOGLE-MUSIC", "Public audio copy failed", error);
+        }
+    }
+
     private void installTrackObserver(WebView view) {
         String js = "(function(){if(window.__astraMusicObserverV3)return;window.__astraMusicObserverV3=true;"
-            + "const b=window.ASTRAMusicBridge;if(!b)return;const sent=new Set(),busy=new Set(),attempted=new Set();let baseline=new Set();try{baseline=new Set(JSON.parse(localStorage.getItem('astraMusicBaselineV1')||'[]'));}catch(e){}let armed=localStorage.getItem('astraMusicArmedV1')==='1',started=Number(localStorage.getItem('astraMusicStartedV1')||0);"
+            + "const b=window.ASTRAMusicBridge;if(!b)return;const sent=new Set(),busy=new Set(),attempted=new Set();let baseline=new Set();try{baseline=new Set(JSON.parse(localStorage.getItem('astraMusicBaselineV1')||'[]'));}catch(e){}let armed=localStorage.getItem('astraMusicArmedV1')==='1',started=Number(localStorage.getItem('astraMusicStartedV1')||0);let manualDownloadUntil=0;"
             + "const norm=s=>(s||'').replace(/\\s+/g,' ').trim();"
             + "const visible=e=>{if(!e)return false;const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>24&&r.height>18&&s.display!=='none'&&s.visibility!=='hidden'};"
             + "const label=e=>norm([e.innerText,e.getAttribute('aria-label'),e.getAttribute('title'),e.getAttribute('data-testid'),e.getAttribute('data-tooltip')].join(' ')).toLowerCase();"
             + "const titleNow=()=>{const h=[...document.querySelectorAll('h1,h2,[data-testid*=title]')].find(visible);if(h&&norm(h.innerText))return norm(h.innerText);const a=document.querySelector('audio');if(a){const p=a.closest('article,section,[data-testid]')||a.parentElement?.parentElement;if(p&&norm(p.innerText))return norm(p.innerText).split('\\n')[0];}return 'Google Music';};"
             + "const songInfo=c=>{const lines=(c.innerText||'').split(/\\n+/).map(norm).filter(Boolean);const dl=lines.find(x=>/\\b\\d{1,2}:\\d{2}\\b/.test(x))||'';const dm=dl.match(/\\b\\d{1,2}:\\d{2}\\b/);const dur=dm?dm[0]:'';if(!dur)return null;const title=lines.find(x=>x!==dl&&x.length>1&&x.length<100&&!/^(download|скачать|mp3|m4a|wav)$/i.test(x))||'';if(!title)return null;const img=c.querySelector('img');const cover=img?(img.currentSrc||img.src||''):'';const link=[...c.querySelectorAll('a[href]')].map(a=>a.href).find(h=>/\\/song\\/[0-9a-f-]{20,}/i.test(h))||'';return {title,dur,cover,link,key:[title,dur,cover,link].join('|')};};"
             + "const cardCandidates=()=>{const all=[...document.querySelectorAll('article,[role=article],[data-testid],section,li,div')].filter(visible).map(c=>({c,r:c.getBoundingClientRect()})).filter(x=>x.r.width>180&&x.r.height>65&&x.r.height<420&&songInfo(x.c)&&x.c.querySelector('img')&&x.c.querySelector('button,[role=button]'));all.sort((a,b)=>(a.r.width*a.r.height)-(b.r.width*b.r.height));const out=[],seen=new Set();for(const x of all){const i=songInfo(x.c);if(!i||seen.has(i.key))continue;seen.add(i.key);out.push({c:x.c,i});}return out;};"
-            + "const sendBlob=async(blob,title)=>{try{if(!blob||blob.size<4096||blob.size>80*1024*1024)return;const type=blob.type||'application/octet-stream';if(!/audio|mpeg|mp4|wav|ogg|octet-stream/i.test(type))return;const key=(title||'')+'|'+blob.size+'|'+type;if(sent.has(key)||busy.has(key))return;busy.add(key);const base64=await new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(String(fr.result).split(',')[1]||'');fr.onerror=no;fr.readAsDataURL(blob);});if(base64){b.onTrack(base64,title||titleNow(),' ',type);sent.add(key);}busy.delete(key);}catch(e){}};"
+            + "const pendingAcks=new Map();window.__astraMusicDeliveryAck=(key,ok)=>{const done=pendingAcks.get(key);if(done){pendingAcks.delete(key);done(!!ok);}};const sendBlob=async(blob,title)=>{const type=blob&&blob.type||'application/octet-stream';if(!blob||blob.size<4096||blob.size>80*1024*1024||!/audio|mpeg|mp4|wav|ogg|octet-stream/i.test(type))return;const key=(title||'')+'|'+blob.size+'|'+type;if(sent.has(key)||busy.has(key))return;busy.add(key);try{const base64=await new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(String(fr.result).split(',')[1]||'');fr.onerror=no;fr.readAsDataURL(blob);});if(!base64)return;const delivered=await new Promise(resolve=>{const timer=setTimeout(()=>{pendingAcks.delete(key);resolve(false);},45000);pendingAcks.set(key,ok=>{clearTimeout(timer);resolve(ok);});try{b.onTrack(base64,title||titleNow(),' ',type,key);}catch(e){pendingAcks.delete(key);clearTimeout(timer);resolve(false);}});if(delivered)sent.add(key);}finally{busy.delete(key);}};"
             + "const fetchBlob=async(u,t)=>{try{const r=await fetch(u);if(r.ok)await sendBlob(await r.blob(),t||titleNow());}catch(e){}};"
-            + "const original=URL.createObjectURL.bind(URL);URL.createObjectURL=function(o){const u=original(o);try{if(armed&&o instanceof Blob)setTimeout(()=>sendBlob(o,titleNow()),0);}catch(e){}return u;};"
+            + "const original=URL.createObjectURL.bind(URL);URL.createObjectURL=function(o){const u=original(o);try{if((armed||Date.now()<manualDownloadUntil)&&o instanceof Blob)setTimeout(()=>sendBlob(o,titleNow()),0);}catch(e){}return u;};"
             + "const tap=async e=>{if(!e)return false;e.click();await new Promise(r=>setTimeout(r,650));return true;};"
-            + "const autoDownload=async(c,name,key)=>{if(attempted.has(key))return;const controls=[...c.querySelectorAll('button,[role=button]')].filter(visible);let more=controls.filter(e=>/more options|more|options|дополнительно|другие действия|меню/i.test(label(e)));if(more.length!==1){if(more.length>1)return;if(!controls.length)return;const ranked=controls.map(e=>({e,r:e.getBoundingClientRect(),svg:e.querySelector('svg')})).sort((a,b)=>{const score=x=>(x.r.right*2-x.r.top)+(x.svg&&/more|ellipsis|dots|horizontal/i.test([x.svg.getAttribute('aria-label'),x.svg.getAttribute('data-testid'),x.svg.innerHTML].join(' '))?100000:0);return score(b)-score(a);});more=[ranked[0].e];}attempted.add(key);try{await tap(more[0]);await new Promise(r=>setTimeout(r,5000));let items=[...document.querySelectorAll('button,[role=button],[role=menuitem]')].filter(visible);let dl=items.filter(e=>/^(download|скачать|загрузить)(\\\\b|$)/i.test(label(e)));if(dl.length!==1){attempted.delete(key);try{b.onDownloadState(name,'download_menu_not_found');}catch(_){}return;}await tap(dl[0]);await new Promise(r=>setTimeout(r,5000));let chosen=null,chosenFormat='',signature='',stable=0;const formatDeadline=Date.now()+15000;while(Date.now()<formatDeadline){items=[...document.querySelectorAll('button,[role=button],[role=menuitem]')].filter(visible);const formatOf=e=>{const t=label(e).toLowerCase();for(const f of ['m4a','mp3','wav'])if(t===f||t.startsWith(f+' ')||t.includes(' '+f+' '))return f;return '';};const candidates=items.filter(e=>formatOf(e));let next=null,nextFormat='';for(const wanted of ['m4a','mp3','wav']){next=candidates.find(e=>formatOf(e)===wanted)||null;if(next){nextFormat=wanted;break;}}if(next){const rect=next.getBoundingClientRect();const nextSignature=nextFormat+'|'+Math.round(rect.left)+'|'+Math.round(rect.top)+'|'+Math.round(rect.width)+'x'+Math.round(rect.height);if(nextSignature===signature)stable++;else{signature=nextSignature;stable=1;}chosen=next;chosenFormat=nextFormat;if(stable>=3)break;}else{chosen=null;chosenFormat='';signature='';stable=0;}await new Promise(r=>setTimeout(r,400));}if(!chosen||stable<3){attempted.delete(key);try{b.onDownloadState(name,'audio_format_menu_not_found');}catch(_){}return;}await tap(chosen);try{b.onDownloadState(name,chosenFormat+'_selected');}catch(_){}}catch(e){attempted.delete(key);try{b.onDownloadState(name,'download_menu_error');}catch(_){}}};"
-            + "const stable=new Map();const scan=()=>{if(armed)for(const el of document.querySelectorAll('audio,audio source,video,source[src],a[download]')){const u=el.currentSrc||el.src||el.href||el.getAttribute('src')||'';if(u.startsWith('blob:'))fetchBlob(u,titleNow());}"
+            + "const autoDownload=async(c,name,key)=>{if(attempted.has(key))return;const controls=[...c.querySelectorAll('button,[role=button]')].filter(visible);let more=controls.filter(e=>/more options|more|options|дополнительно|другие действия|меню/i.test(label(e)));if(more.length!==1){if(more.length>1)return;if(!controls.length)return;const ranked=controls.map(e=>({e,r:e.getBoundingClientRect(),svg:e.querySelector('svg')})).sort((a,b)=>{const score=x=>(x.r.right*2-x.r.top)+(x.svg&&/more|ellipsis|dots|horizontal/i.test([x.svg.getAttribute('aria-label'),x.svg.getAttribute('data-testid'),x.svg.innerHTML].join(' '))?100000:0);return score(b)-score(a);});more=[ranked[0].e];}attempted.add(key);try{await tap(more[0]);await new Promise(r=>setTimeout(r,5000));let items=[...document.querySelectorAll('button,[role=button],[role=menuitem]')].filter(visible);let dl=items.filter(e=>/^(download|скачать|загрузить)(\\\\b|$)/i.test(label(e)));if(dl.length!==1){attempted.delete(key);try{b.onDownloadState(name,'download_menu_not_found');}catch(_){}return;}await tap(dl[0]);await new Promise(r=>setTimeout(r,5000));let chosen=null,chosenFormat='',signature='',stable=0;const formatDeadline=Date.now()+15000;while(Date.now()<formatDeadline){items=[...document.querySelectorAll('button,[role=button],[role=menuitem]')].filter(visible);const formatOf=e=>{const t=label(e).toLowerCase();for(const f of ['m4a','mp3','wav'])if(t===f||t.startsWith(f+' ')||t.includes(' '+f+' '))return f;return '';};const candidates=items.filter(e=>formatOf(e));let next=null,nextFormat='';for(const wanted of ['m4a','mp3','wav']){next=candidates.find(e=>formatOf(e)===wanted)||null;if(next){nextFormat=wanted;break;}}if(next){const rect=next.getBoundingClientRect();const nextSignature=nextFormat+'|'+Math.round(rect.left)+'|'+Math.round(rect.top)+'|'+Math.round(rect.width)+'x'+Math.round(rect.height);if(nextSignature===signature)stable++;else{signature=nextSignature;stable=1;}chosen=next;chosenFormat=nextFormat;if(stable>=3)break;}else{chosen=null;chosenFormat='';signature='';stable=0;}await new Promise(r=>setTimeout(r,400));}if(!chosen||stable<3){attempted.delete(key);try{b.onDownloadState(name,'audio_format_menu_not_found');}catch(_){}return;}manualDownloadUntil=Date.now()+20000;await tap(chosen);try{b.onDownloadState(name,chosenFormat+'_selected');}catch(_){}}catch(e){attempted.delete(key);try{b.onDownloadState(name,'download_menu_error');}catch(_){}}};"
+            + "const stable=new Map();const scan=()=>{if(armed||Date.now()<manualDownloadUntil)for(const el of document.querySelectorAll('audio,audio source,video,source[src],a[download]')){const u=el.currentSrc||el.src||el.href||el.getAttribute('src')||'';if(u.startsWith('blob:'))fetchBlob(u,titleNow());}"
             + "for(const x of cardCandidates()){const c=x.c,i=x.i;if(!armed||Date.now()<started||baseline.has(i.key))continue;const prev=stable.get(i.key)||{n:0,at:Date.now(),card:c};prev.n++;prev.card=c;stable.set(i.key,prev);if(prev.n<3)continue;baseline.add(i.key);stable.delete(i.key);try{b.onTrackDetected(i.title,i.link,norm(c.innerText),i.dur);if(i.link)b.onSongUrl(i.title,i.link);}catch(e){}autoDownload(c,i.title,i.key);}for(const k of [...stable.keys()])if(Date.now()-(stable.get(k).at||Date.now())>12000)stable.delete(k);};"
-            + "document.addEventListener('click',e=>{const x=e.target&&e.target.closest('a[download],a,button,[role=button]');if(!x)return;const u=x.href||x.getAttribute('href')||'';if(armed&&u.startsWith('blob:'))fetchBlob(u,titleNow());},true);"
+            + "document.addEventListener('click',e=>{const x=e.target&&e.target.closest('a[download],a,button,[role=button]');if(!x)return;const t=label(x);if(/(m4a|mp3|wav)/i.test(t))manualDownloadUntil=Date.now()+20000;const u=x.href||x.getAttribute('href')||'';if(u.startsWith('blob:'))fetchBlob(u,titleNow());},true);"
             + "for(const x of cardCandidates())baseline.add(x.i.key);"
             + "const captureBaseline=()=>{baseline.clear();for(const x of cardCandidates())baseline.add(x.i.key);try{localStorage.setItem('astraMusicBaselineV1',JSON.stringify([...baseline]));}catch(e){}};window.__astraMusicArmGeneration=()=>{captureBaseline();started=Date.now();armed=true;try{localStorage.setItem('astraMusicArmedV1','1');localStorage.setItem('astraMusicStartedV1',String(started));}catch(e){}};window.__astraMusicDisarmGeneration=()=>{armed=false;try{localStorage.removeItem('astraMusicArmedV1');localStorage.removeItem('astraMusicStartedV1');localStorage.removeItem('astraMusicBaselineV1');}catch(e){}};"
             + "scan();new MutationObserver(scan).observe(document.documentElement,{childList:true,subtree:true,attributes:true});setInterval(scan,1200);})();";
