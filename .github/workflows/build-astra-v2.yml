@@ -19,6 +19,7 @@ on:
       - feature/v2-video-enhance
       - feature/v2-motion-remix
       - feature/google-2-flow
+      - feature/google-3-nano-banana-clean
       - feature/astra-lab-google-music
       - feature/astra-chat-visual-refresh
       - fix/google-music-result-blob-bridge
