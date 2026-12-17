@@ -1125,8 +1125,19 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         onHostPause();
     }
 
+    /** Persist the default Google 1 WebView session before pause or disposal. */
+    private void flushGoogle1Session() {
+        try {
+            CookieManager.getInstance().flush();
+            Log.i("ASTRA-GOOGLE1-SESSION", "Default Google 1 cookies flushed");
+        } catch (Throwable error) {
+            Log.w("ASTRA-GOOGLE1-SESSION", "Could not flush Google 1 cookies", error);
+        }
+    }
+
     public void onHostPause() {
         lastLifecycleEvent = "onPause";
+        flushGoogle1Session();
         if (webView != null) webView.onPause();
     }
     public void onHostResume() {
@@ -1135,6 +1146,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
     }
     public void dispose() {
         lastLifecycleEvent = "onDestroy";
+        flushGoogle1Session();
         main.removeCallbacks(diagPoll);
         main.removeCallbacks(generationObserver);
         if (flowWakeLock != null && flowWakeLock.isHeld()) flowWakeLock.release();
