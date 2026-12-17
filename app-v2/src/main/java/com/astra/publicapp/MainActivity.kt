@@ -75,6 +75,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var flowPrompt = ""
     private var flowInFlightPrompt = ""
     private var flowPromptInput: EditText? = null
+    private var google3Panel: Google3BrowserPanel? = null
+    private var google3Prompt = ""
+    private var google3PromptInput: EditText? = null
     private var google2Panel: Google2BrowserPanel? = null
     private var googleMusicPanel: GoogleMusicBrowserPanel? = null
     private var googleMusicPrompt = ""
@@ -229,6 +232,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         bingPanel?.onHostPause()
         // Google 2 owns a separate WebView profile and must receive Activity
         // lifecycle events just like its explicit panel hide/show transitions.
+        google3Panel?.onHostPause()
         google2Panel?.onHostPause()
         googleMusicPanel?.onHostPause()
         super.onPause()
@@ -238,6 +242,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onResume()
         alicePanel?.onHostResume()
         bingPanel?.onHostResume()
+        google3Panel?.onHostResume()
         google2Panel?.onHostResume()
         googleMusicPanel?.onHostResume()
     }
@@ -248,6 +253,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         try { galleryMusicPlayer?.release() } catch (_: Exception) { }; galleryMusicPlayer = null
         if (::tts.isInitialized) tts.shutdown()
         flowPanel?.dispose(); flowPanel = null
+        google3Panel?.dispose(); google3Panel = null
         google2Panel?.dispose(); google2Panel = null
         googleMusicPanel?.dispose(); googleMusicPanel = null
         zskyPanel?.dispose(); zskyPanel = null
@@ -378,6 +384,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         if (activeTool == "flow") addFlowPanel(transcript)
         if (activeTool == "google2") addGoogle2Panel(transcript)
+        if (activeTool == "google3") addGoogle3Panel(transcript)
         if (activeTool == "google_music") addGoogleMusicPanel(transcript)
         // Flow-only V2: ZSky and LoreMotion panels are intentionally not exposed.
         if (activeTool == "perchance") addPerchancePanel(transcript)
@@ -547,6 +554,34 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         flowPanel?.onHostResume()
     }
 
+    private fun ensureGoogle3Panel(prompt: String = google3Prompt) {
+        if (google3Panel == null) {
+            google3Panel = SiteAdapterRegistry.create("google_3", this, "", google3Listener) as Google3BrowserPanel
+            workerHost.addView(google3Panel, FrameLayout.LayoutParams(-1, -1))
+        }
+        google3Panel?.onHostResume()
+    }
+
+    private val google3Listener = object : GeneratorResultListener {
+        override fun onGoogle3Progress(message: String) {
+            prefs.edit().putString("google3_last_status", message).apply()
+        }
+        override fun onGoogle3ImageReady(uri: Uri) {
+            main.post {
+                if (isFinishing || isDestroyed) return@post
+                val prompt = prefs.getString("google3_inflight_prompt", google3Prompt).orEmpty()
+                if (saveGeneratedMedia(uri, "image", prompt, "google3")) {
+                    history.add(JSONObject().put("role", "assistant").put("content", "Изображение Nano Banana готово")
+                        .put("mediaUri", uri.toString()).put("mediaType", "image").put("mediaSource", "google3")
+                        .put("prompt", prompt).put("created", System.currentTimeMillis()))
+                    saveHistory()
+                    toast("Google 3: изображение сохранено и добавлено в чат")
+                    if (currentTab == "chat") { scrollChatToBottom = true; render() }
+                }
+                prefs.edit().remove("google3_inflight_prompt").apply()
+            }
+        }
+    }
     private fun ensureGoogle2Panel(prompt: String = google2Prompt) {
         if (google2Panel == null) {
             // Opening the browser panel must never replay a saved editor draft.
