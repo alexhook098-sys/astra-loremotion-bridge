@@ -54,8 +54,22 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
     private int generationObserverPolls=0;
     private final Runnable generationObserver = new Runnable(){ public void run(){
         if(webView==null||host.isFinishing()||host.isDestroyed()||generationStartedAt==0L)return;
-        String js="(function(){try{const roots=[],seen=new Set();function w(r){if(!r||seen.has(r))return;seen.add(r);roots.push(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)w(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)w(f.contentDocument);}catch(e){}});}catch(e){}}w(document);let cards=0,busy=0;roots.forEach(r=>{try{cards+=r.querySelectorAll('flow-grid-tile-container flow-image-tile,flow-image-tile').length;busy+=r.querySelectorAll('[aria-busy=true],[role=progressbar],mat-progress-spinner,progress').length;}catch(e){}});return JSON.stringify({cards:cards,busy:busy});}catch(e){return JSON.stringify({error:String(e)});}})()";
-        webView.evaluateJavascript(js,v->{generationObserverPolls++;generationEvidence=v==null?"":v;try{org.json.JSONObject o=new org.json.JSONObject(generationEvidence);int cards=o.optInt("cards",0),busy=o.optInt("busy",0);if(baselineFlowTileCount<0)baselineFlowTileCount=0;if(cards>baselineFlowTileCount){generationState="image_ready_or_generating";main.post(Google3BrowserPanel.this::tryOpenLatestImage);}else if(busy>0)generationState="running";else generationState="submitted_unconfirmed";}catch(Exception ignored){}if(webView!=null&&!host.isFinishing()&&!host.isDestroyed())main.postDelayed(this,4000L);});
+        String js="(function(){try{const roots=[],seen=new Set();function w(r){if(!r||seen.has(r))return;seen.add(r);roots.push(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)w(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)w(f.contentDocument);}catch(e){}});}catch(e){}}w(document);let cards=0,busy=0;roots.forEach(r=>{try{cards+=r.querySelectorAll('flow-grid-tile-container flow-image-tile,flow-image-tile').length;busy+=r.querySelectorAll('[aria-busy=true],[role=progressbar],mat-progress-spinner,progress').length;}catch(e){}});return {cards:cards,busy:busy};}catch(e){return {error:String(e)};}})()";
+        webView.evaluateJavascript(js,v->{
+            generationObserverPolls++;
+            generationEvidence=v==null?"":v;
+            try{
+                org.json.JSONObject o=new org.json.JSONObject(generationEvidence);
+                int cards=o.optInt("cards",0),busy=o.optInt("busy",0);
+                if(baselineFlowTileCount>=0 && cards>baselineFlowTileCount && !autoOpenStarted){
+                    generationState=busy>0?"running":"new_image_card_detected";
+                    if(busy==0)main.post(Google3BrowserPanel.this::tryOpenLatestImage);
+                }else if(busy>0)generationState="running";
+                else generationState="submitted_unconfirmed";
+            }catch(Exception e){Log.w("ASTRA-GOOGLE3-OBSERVER","Could not parse page evidence: "+generationEvidence,e);}
+            Log.i("ASTRA-GOOGLE3-OBSERVER","poll="+generationObserverPolls+" state="+generationState+" evidence="+generationEvidence);
+            if(webView!=null&&!host.isFinishing()&&!host.isDestroyed())main.postDelayed(this,5000L);
+        });
     }};
     private android.os.PowerManager.WakeLock wakeLock;
     private int attempts;
@@ -173,6 +187,7 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
         attempts = 0;
         promptEntered = false;
         promptInjected=false; automationAttempts=0;
+        generationStartedAt=0L; baselineFlowTileCount=-1; generationState="queued"; generationObserverPolls=0;
         if (pageLoaded) main.postDelayed(this::attemptFlowAutomation, 500L);
     }
 
@@ -193,11 +208,14 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
                 status.setText("ASTRA Flow: prompt entered");
                 main.postDelayed(Google3BrowserPanel.this::attemptFlowAutomation, 700L);
             } else if (value.contains("GENERATE_CLICKED")) {
+                try {
+                    int marker=value.indexOf("GENERATE_CLICKED:");
+                    baselineFlowTileCount=marker>=0?Integer.parseInt(value.substring(marker+"GENERATE_CLICKED:".length()).replaceAll("[^0-9].*$","")):-1;
+                } catch(Exception ignored) { baselineFlowTileCount=-1; }
                 generationStartedAt = System.currentTimeMillis();
-                baselineFlowTileCount = 0;
                 autoOpenAttempts = 0;
                 autoOpenCompleted = false;
-                baselineFlowTileCount = -1;
+                autoOpenStarted = false;
                 generationState = "submitted_unconfirmed";
                 generationEvidence = "Generate button click dispatched; awaiting page evidence";
                 status.setText("ASTRA Flow: отправлено · проверяю выполнение");
@@ -225,7 +243,7 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
                 + "if(!b)return 'GENERATE_BUTTON_NOT_FOUND';"
                 + "if(b.disabled||b.getAttribute('aria-disabled')==='true')return 'GENERATE_BUTTON_DISABLED';"
                 + "const roots=[],seen=new Set();function collect(r){if(!r||seen.has(r))return;seen.add(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)collect(f.contentDocument);}catch(e){}});}catch(e){}}collect(document);const cards=[];roots.forEach(r=>{try{r.querySelectorAll('flow-grid-tile-container flow-image-tile,flow-image-tile').forEach(t=>cards.push(t));}catch(e){}});window.__astraG3BaselineCards=cards.length;window.__astraG3BaselineCardNodes=new Set(cards);window.__astraG3BaselineReady=true;"
-                + "b.click();return 'GENERATE_CLICKED';"
+                + "b.click();return 'GENERATE_CLICKED:'+cards.length;"
                 + "}catch(e){return 'ERROR:'+e.message;}})()";
         }
         return "(function(p){try{"
