@@ -1159,8 +1159,20 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         onHostPause();
     }
 
+    /** Persist only the isolated Google 3 profile; never touch Google 1/2 cookies. */
+    private void flushGoogle3Session() {
+        if (webView == null) return;
+        try {
+            androidx.webkit.WebViewCompat.getProfile(webView).getCookieManager().flush();
+            Log.i("ASTRA-GOOGLE3-SESSION", "Isolated astra_google_3 cookies flushed");
+        } catch (Throwable error) {
+            Log.w("ASTRA-GOOGLE3-SESSION", "Could not flush isolated Google 3 cookies", error);
+        }
+    }
+
     public void onHostPause() {
         lastLifecycleEvent = "onPause";
+        flushGoogle3Session();
         if (webView != null) webView.onPause();
     }
     public void onHostResume() {
@@ -1169,6 +1181,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
     }
     public void dispose() {
         lastLifecycleEvent = "onDestroy";
+        flushGoogle3Session();
         main.removeCallbacks(diagPoll);
         main.removeCallbacks(generationObserver);
         if (flowWakeLock != null && flowWakeLock.isHeld()) flowWakeLock.release();
