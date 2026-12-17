@@ -1159,8 +1159,20 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
         onHostPause();
     }
 
+    /** Persist only the isolated astra_google_2 WebView profile. */
+    private void flushGoogle2Session() {
+        if (webView == null) return;
+        try {
+            androidx.webkit.WebViewCompat.getProfile(webView).getCookieManager().flush();
+            Log.i("ASTRA-GOOGLE2-SESSION", "Isolated astra_google_2 cookies flushed");
+        } catch (Throwable error) {
+            Log.w("ASTRA-GOOGLE2-SESSION", "Could not flush isolated Google 2 cookies", error);
+        }
+    }
+
     public void onHostPause() {
         lastLifecycleEvent = "onPause";
+        flushGoogle2Session();
         if (webView != null) webView.onPause();
     }
     public void onHostResume() {
@@ -1169,6 +1181,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
     }
     public void dispose() {
         lastLifecycleEvent = "onDestroy";
+        flushGoogle2Session();
         main.removeCallbacks(diagPoll);
         main.removeCallbacks(generationObserver);
         if (flowWakeLock != null && flowWakeLock.isHeld()) flowWakeLock.release();
