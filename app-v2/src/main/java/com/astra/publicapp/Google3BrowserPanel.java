@@ -18,6 +18,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 import android.view.View;
+import android.view.MotionEvent;
+import android.os.SystemClock;
 import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -144,7 +146,10 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
         String p = org.json.JSONObject.quote(pendingPrompt);
         String js;
         if (promptEntered) {
-            js = "(function(){try{const roots=[],seen=new Set();function walk(r){if(!r||seen.has(r))return;seen.add(r);roots.push(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)walk(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)walk(f.contentDocument);}catch(e){}});}catch(e){}}walk(document);const count=roots.reduce((n,r)=>{try{return n+r.querySelectorAll('flow-grid-tile-container flow-image-tile,flow-image-tile').length;}catch(e){return n;}},0);window.__astraG3BaselineCards=count;const visible=e=>{const b=e.getBoundingClientRect(),s=e.ownerDocument.defaultView.getComputedStyle(e);return b.width>0&&b.height>0&&s.display!=='none'&&s.visibility!=='hidden'&&Number(s.opacity||1)>0;};const editors=roots.flatMap(r=>{try{return Array.from(r.querySelectorAll('[role=textbox],.ProseMirror[contenteditable=true]'));}catch(e){return [];}});const editor=editors.find(e=>visible(e)&&((e.getAttribute('aria-label')||'')==='Что вы хотите создать?'||e.matches('.ProseMirror[contenteditable=true]')));if(!editor)return 'WAIT_EDITOR';let scope=editor;for(let i=0;i<7&&scope;i++,scope=scope.parentElement){const bs=Array.from(scope.querySelectorAll('button,[role=button]')).filter(b=>visible(b)&&!b.disabled&&b.getAttribute('aria-disabled')!=='true');const scored=bs.map(b=>{const label=((b.getAttribute('aria-label')||'')+' '+(b.getAttribute('title')||'')+' '+(b.innerText||'')+' '+(b.getAttribute('data-testid')||'')).toLowerCase();let score=0;if(/send|submit|создать|сгенер|отправ|generate/.test(label))score+=20;if(/arrow|send|submit|create|generate/.test(label))score+=8;if(b.querySelector('svg'))score+=3;const r=b.getBoundingClientRect(),er=editor.getBoundingClientRect();if(r.left>=er.left&&r.top>=er.top-24)score+=2;return {b,score};}).sort((a,b)=>b.score-a.score);if(scored.length){const best=scored[0];if(best.score>=3){best.b.click();return 'GENERATE_CLICKED:arrow-or-submit:baseline='+count+':score='+best.score;}}}const er=editor.getBoundingClientRect();const candidates=roots.flatMap(r=>{try{return Array.from(r.querySelectorAll('button,[role=button],[tabindex]'));}catch(e){return [];}}).filter(b=>visible(b)&&!b.disabled&&b.getAttribute('aria-disabled')!=='true').map(b=>{const r=b.getBoundingClientRect(),s=b.ownerDocument.defaultView.getComputedStyle(b),label=((b.getAttribute('aria-label')||'')+' '+(b.getAttribute('title')||'')+' '+(b.innerText||'')).toLowerCase(),cx=r.left+r.width/2,cy=r.top+r.height/2;let score=0;if(/send|submit|отправ|создать|generate|arrow/.test(label))score+=30;if(b.querySelector('svg'))score+=5;if(r.width>=34&&r.width<=90&&r.height>=34&&r.height<=90)score+=8;if(cx>er.left+er.width*.65)score+=8;if(cy>=er.top-12&&cy<er.bottom+110)score+=10;return {b,r,cx,cy,score};}).sort((a,b)=>b.score-a.score);const c=candidates[0];if(c&&c.score>=18){const doc=c.b.ownerDocument,hit=doc.elementFromPoint(c.cx,c.cy)||c.b;try{['pointerdown','mousedown','pointerup','mouseup','click'].forEach(type=>{const C=type.startsWith('pointer')&&typeof PointerEvent!=='undefined'?PointerEvent:MouseEvent;hit.dispatchEvent(new C(type,{bubbles:true,cancelable:true,view:doc.defaultView,clientX:c.cx,clientY:c.cy,button:0,buttons:type.endsWith('down')?1:0,pointerId:1,pointerType:'mouse'}));});}catch(e){}try{c.b.click();}catch(e){}return 'GENERATE_CLICKED:COORDINATE_FALLBACK:x='+Math.round(c.cx)+':y='+Math.round(c.cy)+':score='+c.score+':baseline='+count;}return 'WAIT_SEND_BUTTON';}catch(e){return 'ERR:'+e;}})()";
+            // The Nano Banana send control is a fixed white arrow at the bottom-right
+            // of Flow's composer. Use a real WebView touch at viewport-relative coordinates,
+            // rather than guessing button labels or dispatching synthetic DOM clicks.
+            js = "(function(){try{const roots=[],seen=new Set();function walk(r){if(!r||seen.has(r))return;seen.add(r);roots.push(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)walk(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)walk(f.contentDocument);}catch(e){}});}catch(e){}}walk(document);const editors=roots.flatMap(r=>{try{return Array.from(r.querySelectorAll('[role=textbox],.ProseMirror[contenteditable=true]'));}catch(e){return [];}});const editor=editors.find(e=>{const r=e.getBoundingClientRect(),s=e.ownerDocument.defaultView.getComputedStyle(e);return r.width>0&&r.height>0&&s.display!=='none'&&s.visibility!=='hidden';});if(!editor)return 'WAIT_EDITOR';const w=window.innerWidth,h=window.innerHeight;if(w<150||h<250)return 'WAIT_VIEWPORT';return 'NANO_COORD:'+Math.round(w-38)+':'+Math.round(h-48);}catch(e){return 'ERR:'+String(e);}})()";
         } else {
             js = "(function(p){try{const e=Array.from(document.querySelectorAll('[role=textbox]')).find(x=>x.getAttribute('aria-label')==='Что вы хотите создать?')||document.querySelector('.ProseMirror[contenteditable=true]');if(!e)return 'WAIT';e.focus();e.innerText=p;e.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:p}));e.dispatchEvent(new Event('change',{bubbles:true}));return 'FIELD_SET';}catch(e){return 'ERR:'+e;}})(" + p + ")";
         }
@@ -154,10 +159,27 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
                 promptEntered = true;
                 report("Промпт введён · запускаю генерацию");
                 main.postDelayed(this::trySubmit, 700L);
-            } else if (v.contains("GENERATE_CLICKED")) {
-                pendingPrompt = "";
-                report("Запрос отправлен в Google 3 · ожидаю новую карточку изображения");
-                main.postDelayed(Google3BrowserPanel.this::tryOpenLatestImage, 2500L);
+            } else if (v.contains("NANO_COORD:")) {
+                try {
+                    String raw = v.replace("\\", "").replace("\"", "");
+                    String[] parts = raw.substring(raw.indexOf("NANO_COORD:") + 11).split(":");
+                    float x = Float.parseFloat(parts[0]) * webView.getScale();
+                    float y = Float.parseFloat(parts[1]) * webView.getScale();
+                    long down = SystemClock.uptimeMillis();
+                    MotionEvent press = MotionEvent.obtain(down, down, MotionEvent.ACTION_DOWN, x, y, 0);
+                    webView.dispatchTouchEvent(press);
+                    press.recycle();
+                    long up = SystemClock.uptimeMillis();
+                    MotionEvent release = MotionEvent.obtain(down, up, MotionEvent.ACTION_UP, x, y, 0);
+                    webView.dispatchTouchEvent(release);
+                    release.recycle();
+                    pendingPrompt = "";
+                    report("Нажатие по координатам стрелки отправки · ожидаю новую карточку изображения");
+                    main.postDelayed(Google3BrowserPanel.this::tryOpenLatestImage, 2500L);
+                } catch (Exception e) {
+                    Log.e("ASTRA-GOOGLE3", "Coordinate tap failed", e);
+                    report("Не удалось выполнить координатное нажатие · " + e.getMessage());
+                }
             } else {
                 main.postDelayed(this::trySubmit, 1000L);
             }
