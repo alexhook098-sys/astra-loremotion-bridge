@@ -263,7 +263,7 @@ PowerManager powerManager = (PowerManager) host.getSystemService(android.content
                 request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
                 request.setDestinationInExternalPublicDir(Environment.DIRECTORY_MOVIES,
                         "ASTRA/Google3/flow_" + System.currentTimeMillis() + ".mp4");
-                String downloadCookies = CookieManager.getInstance().getCookie(downloadUrl);
+                String downloadCookies = androidx.webkit.WebViewCompat.getProfile(webView).getCookieManager().getCookie(downloadUrl);
                 if (downloadCookies != null && !downloadCookies.isEmpty()) request.addRequestHeader("Cookie", downloadCookies);
                 if (userAgent != null && !userAgent.isEmpty()) request.addRequestHeader("User-Agent", userAgent);
                 manager.enqueue(request);
