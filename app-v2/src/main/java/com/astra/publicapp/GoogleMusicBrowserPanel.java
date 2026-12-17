@@ -158,7 +158,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
             new Thread(() -> {
                 try {
                     byte[] audio = Base64.decode(audioBase64, Base64.DEFAULT);
-                    if (audio.length < 4096 || audio.length > 80 * 1024 * 1024) return;
+                    if (audio.length < 4096 || audio.length > 80 * 1024 * 1024) { acknowledgeDelivery(deliveryKey, false); return; }
                     File dir = new File(host.getFilesDir(), "music");
                     if (!dir.exists() && !dir.mkdirs()) throw new IllegalStateException("Не удалось создать папку Music");
                     String safe = (title == null ? "ASTRA_Music" : title).replaceAll("[^A-Za-z0-9А-Яа-я _-]", "").trim();
