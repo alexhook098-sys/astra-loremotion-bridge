@@ -18,6 +18,4 @@ public interface GeneratorResultListener {
     default void onLoreMotionProgress(String message) { }
     default void onLoreMotionVideoReady(Uri uri) { }
     default void onGoogleMusicTrackReady(Uri uri, String title, String artworkPath) { }
-    default void onGoogle3Progress(String message) { }
-    default void onGoogle3ImageReady(Uri uri) { }
 }
