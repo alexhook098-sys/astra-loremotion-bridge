@@ -68,6 +68,8 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
     private int baselineImages;
     private boolean generationActive;
     private boolean loginRequired;
+    // A page becoming ready is not a generation request. Only an explicit prompt may start automation.
+    private boolean promptSubmitted;
 
     private final Runnable observer = new Runnable() {
         @Override public void run() {
@@ -81,7 +83,8 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
         super(host);
         this.host = host;
         this.resultListener = resultListener;
-        pendingPrompt = prompt == null ? null : prompt.trim();
+        pendingPrompt = prompt == null || prompt.trim().isEmpty() ? null : prompt.trim();
+        promptSubmitted = pendingPrompt != null;
         setOrientation(VERTICAL);
         setBackgroundColor(Color.rgb(8, 11, 24));
         LinearLayout header = new LinearLayout(host);
@@ -195,7 +198,7 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
                 warmupFinished = true;
                 warmupUntilMs = 0L;
                 setStatus("BING · интерфейс готов · запускаю цепочку");
-                if (pendingPrompt != null) main.post(this::attemptPrompt);
+                if (promptSubmitted && pendingPrompt != null) main.post(this::attemptPrompt);
             } else if (check < 3) {
                 setStatus("BING · интерфейс ещё загружается · проверка " + (check + 1) + "/3 через 30 секунд");
                 main.postDelayed(this::probeWarmup, 30_000L);
@@ -203,7 +206,7 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
                 warmupFinished = true;
                 warmupUntilMs = 0L;
                 setStatus("BING · прогрев 90 секунд завершён · проверяю элементы генератора");
-                if (pendingPrompt != null) main.post(this::attemptPrompt);
+                if (promptSubmitted && pendingPrompt != null) main.post(this::attemptPrompt);
             }
         });
     }
@@ -211,6 +214,7 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
     public void submitPrompt(String prompt) {
         if (disposed || prompt == null || prompt.trim().isEmpty()) return;
         pendingPrompt = prompt.trim();
+        promptSubmitted = true;
         editorOpened = false;
         ratioMenuOpened = false;
         ratioConfigured = false;
@@ -220,7 +224,8 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
     }
 
     private void attemptPrompt() {
-        if (disposed || webView == null || !pageLoaded || pendingPrompt == null
+        if (disposed || webView == null || !pageLoaded || !promptSubmitted
+                || pendingPrompt == null || pendingPrompt.trim().isEmpty()
                 || host.isFinishing() || host.isDestroyed()) return;
         if (!warmupFinished) {
             setStatus("BING · ожидаю подтверждения готовности интерфейса");
@@ -236,6 +241,7 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
             reportError("Не удалось открыть редактор, выбрать формат 2:3 или запустить генерацию. Проверь соединение и вход в Microsoft.");
             Log.w(TAG, "Automation timeout; url=" + webView.getUrl());
             pendingPrompt = null;
+            promptSubmitted = false;
             return;
         }
         String script;
@@ -301,6 +307,7 @@ public final class BingBrowserPanel extends LinearLayout implements SiteAdapter 
                 main.postDelayed(this::attemptPrompt, 650L);
             } else if (value.contains("GENERATE_CLICKED")) {
                 pendingPrompt = null;
+                promptSubmitted = false;
                 baselineImages = -1;
                 generationActive = true;
                 generationStartedAt = SystemClock.elapsedRealtime();
