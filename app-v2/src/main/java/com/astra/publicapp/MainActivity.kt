@@ -1108,6 +1108,51 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(13) })
     }
 
+    private fun addGoogle3Panel(parent: LinearLayout) {
+        google3Prompt = prefs.getString("google3_prompt", google3Prompt).orEmpty()
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(13), dp(14), dp(13), dp(14))
+            background = round(Color.rgb(21, 22, 37), 20)
+        }
+        card.addView(label("✧  GOOGLE 3 · NANO BANANA", 15, white, true))
+        card.addView(label("Отдельная сессия Google Flow · аккаунт 3", 12, muted, false, 8))
+        card.addView(actionButton("Войти в отдельный Google 3", false, 44) {
+            ensureGoogle3Panel()
+            google3Panel?.showForLogin()
+        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+        val prompt = EditText(this).apply {
+            setText(google3Prompt)
+            setTextColor(white); setHintTextColor(muted)
+            hint = "Опиши изображение для Nano Banana…"
+            minLines = 4; maxLines = 7; textSize = 14f; gravity = Gravity.TOP
+            setPadding(dp(12), dp(12), dp(12), dp(12)); background = round(surface2, 14)
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) { }
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    google3Prompt = s?.toString().orEmpty()
+                    prefs.edit().putString("google3_prompt", google3Prompt).apply()
+                }
+                override fun afterTextChanged(s: android.text.Editable?) { }
+            })
+        }
+        google3PromptInput = prompt
+        card.addView(prompt, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        card.addView(actionButton("Создать изображение", true, 46) {
+            google3Prompt = prompt.text.toString().trim()
+            if (google3Prompt.isBlank()) toast("Сначала введи описание изображения.")
+            else {
+                prefs.edit().putString("google3_prompt", google3Prompt).putString("google3_inflight_prompt", google3Prompt).commit()
+                ensureGoogle3Panel()
+                google3Panel?.submitPrompt(google3Prompt)
+                toast("Google 3 · Nano Banana: передаю промпт…")
+            }
+        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(9) })
+        card.addView(label(prefs.getString("google3_last_status", "Отдельная авторизация не выполнена.") ?: "", 11, muted, false, 8))
+        card.addView(chip("Свернуть инструмент") { google3Panel?.onHostPause(); activeTool = ""; render() },
+            LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(10) })
+        parent.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(13) })
+    }
     private fun addGoogle2Panel(parent: LinearLayout) {
         google2Prompt = prefs.getString("google2_prompt", google2Prompt).orEmpty()
         val card = LinearLayout(this).apply {
