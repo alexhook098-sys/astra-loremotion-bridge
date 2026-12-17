@@ -52,6 +52,19 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
     private String generationState="idle";
     private String generationEvidence="";
     private int generationObserverPolls=0;
+    private int diagPollCount=0;
+    private long lastDiagAt=0L;
+    private String lastPageDiag="";
+    private String lastLifecycleEvent="created";
+    private final Runnable diagPoll=new Runnable(){public void run(){
+        if(webView==null||host.isFinishing()||host.isDestroyed())return;
+        String js="(function(){const d=document,t=(d.body&&d.body.innerText)||'';return {visibility:d.visibilityState,hidden:d.hidden,ready:d.readyState,title:d.title,tail:t.slice(-900)};})()";
+        webView.evaluateJavascript(js,value->{
+            if(value!=null){lastPageDiag=value;lastDiagAt=SystemClock.elapsedRealtime();diagPollCount++;Log.i("ASTRA-GOOGLE3-DIAG","poll="+diagPollCount+" lifecycle="+lastLifecycleEvent+" page="+value);}
+            if(webView!=null&&!host.isFinishing()&&!host.isDestroyed())main.postDelayed(this,5000L);
+        });
+    }};
+
     private final Runnable generationObserver = new Runnable(){ public void run(){
         if(webView==null||host.isFinishing()||host.isDestroyed()||generationStartedAt==0L)return;
         String js="(function(){try{const roots=[],seen=new Set();function w(r){if(!r||seen.has(r))return;seen.add(r);roots.push(r);try{r.querySelectorAll('*').forEach(n=>{if(n.shadowRoot)w(n.shadowRoot);});r.querySelectorAll('iframe').forEach(f=>{try{if(f.contentDocument)w(f.contentDocument);}catch(e){}});}catch(e){}}w(document);let cards=0,busy=0;roots.forEach(r=>{try{cards+=r.querySelectorAll('flow-grid-tile-container flow-image-tile,flow-image-tile').length;busy+=r.querySelectorAll('[aria-busy=true],[role=progressbar],mat-progress-spinner,progress').length;}catch(e){}});return {cards:cards,busy:busy};}catch(e){return {error:String(e)};}})()";
@@ -154,13 +167,24 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
                     report("Страница Google 3 загружена");
                     main.postDelayed(Google3BrowserPanel.this::installImageDiagnostics, 900L);
                 }
-                main.postDelayed(Google3BrowserPanel.this::installImageDiagnostics, 1400L);
+                lastLifecycleEvent="pageFinished";
+                main.postDelayed(Google3BrowserPanel.this::diagnoseFlowPage,700L);
+                main.postDelayed(Google3BrowserPanel.this::installImageDiagnostics,1400L);
+                view.evaluateJavascript("(function(){if(window.__astraG3Heartbeat)clearInterval(window.__astraG3Heartbeat);window.__astraG3Heartbeat=setInterval(function(){window.__astraG3HeartbeatAt=Date.now();},2000);return 'heartbeat-installed';})()",v->Log.i("ASTRA-GOOGLE3-DIAG","heartbeat="+v));
+                main.removeCallbacks(diagPoll);
+                main.postDelayed(diagPoll,2000L);
                 if (submitRequested && !pendingPrompt.isEmpty() && !generationClicked) {
                     main.postDelayed(Google3BrowserPanel.this::attemptFlowAutomation, 1200L);
                 }
             }
         });
         webView.loadUrl(profile().startUrl);
+    }
+
+    private void diagnoseFlowPage() {
+        if(webView==null||host.isFinishing()||host.isDestroyed())return;
+        String js="(function(){try{const roots=[],frames=[],seen=new Set();function collect(r){if(!r||seen.has(r))return;seen.add(r);roots.push(r);try{Array.from(r.querySelectorAll('iframe')).forEach((f,i)=>{let same=false;try{same=!!f.contentDocument;}catch(e){}frames.push({index:i,src:f.src||'',title:f.title||'',sameOrigin:same});if(same)collect(f.contentDocument);});Array.from(r.querySelectorAll('*')).forEach(n=>{if(n.shadowRoot)collect(n.shadowRoot);});}catch(e){}}collect(document);const visible=e=>{try{const b=e.getBoundingClientRect(),s=e.ownerDocument.defaultView.getComputedStyle(e);return b.width>0&&b.height>0&&s.display!=='none'&&s.visibility!=='hidden';}catch(x){return false;}};const fields=[],buttons=[];roots.forEach((r,i)=>{try{Array.from(r.querySelectorAll('textarea,input,[contenteditable],[role=textbox]')).filter(visible).slice(0,35).forEach(e=>fields.push({root:i,tag:e.tagName,placeholder:e.getAttribute('placeholder')||'',aria:e.getAttribute('aria-label')||'',role:e.getAttribute('role')||'',disabled:!!e.disabled}));Array.from(r.querySelectorAll('button,[role=button],[role=tab]')).filter(visible).slice(0,60).forEach(e=>buttons.push({root:i,text:((e.innerText||e.textContent||'').replace(/\\s+/g,' ').trim()).slice(0,90),aria:e.getAttribute('aria-label')||'',disabled:!!e.disabled}));}catch(e){}});return {url:location.href,title:document.title,ready:document.readyState,frameCount:frames.length,rootCount:roots.length,fields:fields,buttons:buttons,frames:frames};}catch(e){return {error:String(e),url:location.href};}})()";
+        webView.evaluateJavascript(js,value->{lastPageDiag=value==null?"":value;Log.i("ASTRA-GOOGLE3-DIAG","FLOW_PAGE_DIAGNOSTIC "+lastPageDiag);});
     }
 
     @Override public SiteProfile profile() { return SiteProfile.google3(); }
@@ -454,9 +478,11 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
         });
     }
 
-    @Override public void onHostResume() { if (webView != null) { webView.onResume(); webView.resumeTimers(); } }
-    @Override public void onHostPause() { if (webView != null) webView.onPause(); }
+    @Override public void onHostResume() { lastLifecycleEvent="onResume"; if (webView != null) { webView.onResume(); webView.resumeTimers(); } }
+    @Override public void onHostPause() { lastLifecycleEvent="onPause"; if (webView != null) webView.onPause(); }
     @Override public void dispose() {
+        lastLifecycleEvent="onDestroy";
+        main.removeCallbacks(diagPoll);
         main.removeCallbacksAndMessages(null);
         main.removeCallbacks(generationObserver);
         if (webView != null) { webView.stopLoading(); webView.destroy(); webView = null; }
