@@ -157,6 +157,15 @@ public final class Google3BrowserPanel extends LinearLayout implements SiteAdapt
         }
         webView.evaluateJavascript(js, value -> {
             String v = value == null ? "" : value;
+            // evaluateJavascript returns a JSON-encoded JS string. Decode that
+            // outer string before parsing the embedded NANO_TOUCH JSON payload.
+            try {
+                v = new org.json.JSONArray("[" + v + "]").getString(0);
+            } catch (Exception decodeError) {
+                Log.e("ASTRA-GOOGLE3", "Could not decode WebView callback: " + v, decodeError);
+                report("Не удалось разобрать ответ скрытой вкладки");
+                return;
+            }
             if (v.contains("FIELD_SET")) {
                 promptEntered = true;
                 report("Промпт введён · запускаю генерацию");
