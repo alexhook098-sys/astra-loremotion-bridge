@@ -50,6 +50,13 @@ public final class SiteProfile {
                 true, false, false, android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
     }
 
+    /** Third independent Google Flow profile; keeps its cookies and storage separate from Google 1 and Google 2. */
+    public static SiteProfile google3() {
+        return new SiteProfile("google_3", "Google 3",
+                "https://flow.google.com/u/2/project/4daa2354-7afc-44e5-b51d-1652eb4aaaac",
+                true, false, false, android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+    }
+
     public static SiteProfile bing() {
         return new SiteProfile("bing", "Bing Image Creator",
                 "https://www.bing.com/images/create",
