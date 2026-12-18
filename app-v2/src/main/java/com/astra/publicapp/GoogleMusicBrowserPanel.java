@@ -3,6 +3,7 @@ package com.astra.publicapp;
 import android.app.Activity;
 import android.app.DownloadManager;
 import android.content.Context;
+import android.content.ClipboardManager;
 import android.content.ContentValues;
 import android.os.Build;
 import android.provider.MediaStore;
@@ -153,6 +154,41 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
     }
 
     private final class MusicBlobBridge {
+        @JavascriptInterface public void onTrackDetected(String title, String link, String cardText, String duration) {
+            if (disposed || link == null || link.trim().isEmpty()) return;
+            host.runOnUiThread(() -> {
+                if (disposed || webView == null) return;
+                status.setText("Новая песня найдена · открываю меню Share…");
+                String js = "window.__astraCopySongShareLink&&window.__astraCopySongShareLink(" + JSONObject.quote(title == null ? "Google Music" : title) + "," + JSONObject.quote(link) + ");";
+                webView.evaluateJavascript(js, null);
+            });
+        }
+        @JavascriptInterface public void onSongUrl(String title, String link) {
+            if (disposed || link == null || link.trim().isEmpty()) return;
+            host.runOnUiThread(() -> {
+                if (disposed || webView == null) return;
+                String js = "window.__astraCopySongShareLink&&window.__astraCopySongShareLink(" + JSONObject.quote(title == null ? "Google Music" : title) + "," + JSONObject.quote(link) + ");";
+                webView.evaluateJavascript(js, null);
+            });
+        }
+        @JavascriptInterface public void onShareLinkCopied(String title) {
+            if (disposed) return;
+            host.runOnUiThread(() -> {
+                try {
+                    ClipboardManager cm = (ClipboardManager) host.getSystemService(Context.CLIPBOARD_SERVICE);
+                    CharSequence value = cm != null && cm.hasPrimaryClip() && cm.getPrimaryClip().getItemCount() > 0 ? cm.getPrimaryClip().getItemAt(0).coerceToText(host) : null;
+                    String link = value == null ? "" : value.toString().trim();
+                    if (!link.startsWith("https://") && !link.startsWith("http://")) { status.setText("Share не скопировал ссылку. Остановилась без повторных нажатий."); return; }
+                    status.setText("Ссылка песни скопирована · проверяю доступные аудиоресурсы…");
+                    String js = "window.__astraResolveSharedSong&&window.__astraResolveSharedSong(" + JSONObject.quote(title == null ? "Google Music" : title) + "," + JSONObject.quote(link) + ");";
+                    if (webView != null) webView.evaluateJavascript(js, null);
+                } catch (Exception e) { status.setText("Не удалось прочитать ссылку: " + e.getMessage()); }
+            });
+        }
+        @JavascriptInterface public void onShareFlowState(String message) {
+            if (disposed) return;
+            host.runOnUiThread(() -> { if (status != null) status.setText(message == null ? "Share: ошибка" : message); });
+        }
         @JavascriptInterface public void onTrack(String audioBase64, String title, String coverBase64, String mimeType, String deliveryKey) {
             if (disposed || audioBase64 == null || audioBase64.isEmpty()) { acknowledgeDelivery(deliveryKey, false); return; }
             new Thread(() -> {
