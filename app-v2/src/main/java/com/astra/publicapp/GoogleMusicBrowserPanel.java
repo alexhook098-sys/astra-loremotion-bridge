@@ -1,6 +1,7 @@
 package com.astra.publicapp;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.DownloadManager;
 import android.content.Context;
 import android.content.ContentValues;
@@ -104,6 +105,14 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         status.setPadding(14, 7, 14, 7);
         addView(status, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
+        TextView diagnostics = new TextView(host);
+        diagnostics.setText("⌕  ДИАГНОСТИКА GOOGLE MUSIC");
+        diagnostics.setTextColor(android.graphics.Color.rgb(104, 204, 255));
+        diagnostics.setTextSize(12);
+        diagnostics.setPadding(14, 8, 14, 8);
+        diagnostics.setOnClickListener(v -> captureDiagnostics());
+        addView(diagnostics, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
         // The prompt editor lives in ASTRA chat. This surface is only the
         // authenticated Google Music workspace; do not duplicate the form here.
 
@@ -150,6 +159,41 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         webView.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) ->
                 enqueueAudioDownload(url, userAgent, mimeType));
         webView.loadUrl(profile().startUrl);
+    }
+
+
+    /** Read-only snapshot; does not click controls, fetch media, or change generation state. */
+    private void captureDiagnostics() {
+        if (status != null) status.setText("Google Music · снимаю диагностический снимок…");
+        GoogleMusicDiagnostics.capture(webView, report -> host.runOnUiThread(() -> {
+            if (disposed || report == null) return;
+            JSONObject counts = report.optJSONObject("counts");
+            String summary = report.optBoolean("ok", false)
+                    ? "Снимок готов · controls=" + (counts == null ? 0 : counts.optInt("controls"))
+                      + " links=" + (counts == null ? 0 : counts.optInt("links"))
+                      + " media=" + (counts == null ? 0 : counts.optInt("media"))
+                      + " songCards=" + (counts == null ? 0 : counts.optInt("songCards"))
+                      + " mediaResources=" + (counts == null ? 0 : counts.optInt("mediaResources"))
+                    : "Ошибка диагностики";
+            if (status != null) status.setText("Google Music · " + summary);
+            String pretty;
+            try { pretty = report.toString(2); } catch (Exception e) { pretty = report.toString(); }
+            TextView output = new TextView(host);
+            output.setText(pretty);
+            output.setTextColor(Color.WHITE);
+            output.setTextSize(11);
+            output.setTextIsSelectable(true);
+            output.setPadding(24, 20, 24, 20);
+            new AlertDialog.Builder(host)
+                    .setTitle("ASTRA · Google Music Diagnostics")
+                    .setView(new android.widget.ScrollView(host) {{
+                        addView(output, new android.widget.ScrollView.LayoutParams(
+                                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+                    }})
+                    .setPositiveButton("ЗАКРЫТЬ", null)
+                    .show();
+        }));
     }
 
     private final class MusicBlobBridge {
