@@ -153,6 +153,111 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
     }
 
     private final class MusicBlobBridge {
+        private File pendingFile;
+        private FileOutputStream pendingOut;
+        private String pendingTitle;
+        private String pendingMime;
+        private String pendingKey;
+        private long pendingExpected;
+        private long pendingWritten;
+
+        @JavascriptInterface public synchronized boolean onTrackStart(String title, String mimeType, long totalBytes, String deliveryKey) {
+            try {
+                abortPending();
+                if (disposed || totalBytes < 4096 || totalBytes > 512L * 1024L * 1024L) return false;
+                File dir = new File(host.getFilesDir(), "music");
+                if (!dir.exists() && !dir.mkdirs()) return false;
+                pendingFile = File.createTempFile("astra_music_", ".part", dir);
+                pendingOut = new FileOutputStream(pendingFile, false);
+                pendingTitle = title == null ? "ASTRA_Music" : title;
+                pendingMime = mimeType == null ? "" : mimeType.toLowerCase(Locale.ROOT);
+                pendingKey = deliveryKey;
+                pendingExpected = totalBytes;
+                pendingWritten = 0;
+                return true;
+            } catch (Exception e) {
+                abortPending();
+                Log.e("ASTRA-GOOGLE-MUSIC", "Audio transfer start failed", e);
+                return false;
+            }
+        }
+
+        @JavascriptInterface public synchronized boolean onTrackChunk(String deliveryKey, String chunkBase64) {
+            try {
+                if (pendingOut == null || chunkBase64 == null || !java.util.Objects.equals(pendingKey, deliveryKey)) return false;
+                byte[] chunk = Base64.decode(chunkBase64, Base64.DEFAULT);
+                if (chunk.length == 0 || pendingWritten + chunk.length > pendingExpected) return false;
+                pendingOut.write(chunk);
+                pendingWritten += chunk.length;
+                return true;
+            } catch (Exception e) {
+                Log.e("ASTRA-GOOGLE-MUSIC", "Audio chunk write failed", e);
+                abortPending();
+                return false;
+            }
+        }
+
+        @JavascriptInterface public synchronized void onTrackFinish(String deliveryKey) {
+            File completed = pendingFile;
+            String title = pendingTitle;
+            String mime = pendingMime;
+            long expected = pendingExpected;
+            long written = pendingWritten;
+            try {
+                if (pendingOut == null || !java.util.Objects.equals(pendingKey, deliveryKey) || written != expected) {
+                    abortPending();
+                    acknowledgeDelivery(deliveryKey, false);
+                    return;
+                }
+                pendingOut.flush();
+                pendingOut.getFD().sync();
+                pendingOut.close();
+                pendingOut = null;
+                if (completed == null || !completed.isFile() || completed.length() != expected) {
+                    abortPending();
+                    acknowledgeDelivery(deliveryKey, false);
+                    return;
+                }
+                String safe = title.replaceAll("[^A-Za-z0-9А-Яа-я _-]", "").trim();
+                if (safe.isEmpty()) safe = "ASTRA_Music";
+                String ext = mime.contains("wav") || mime.contains("wave") ? ".wav" : mime.contains("mp4") || mime.contains("m4a") ? ".m4a" : mime.contains("mpeg") || mime.contains("mp3") ? ".mp3" : mime.contains("ogg") ? ".ogg" : ".audio";
+                File audioFile = new File(completed.getParentFile(), safe + "_" + System.currentTimeMillis() + ext);
+                if (!completed.renameTo(audioFile)) {
+                    try (java.io.InputStream in = new java.io.FileInputStream(completed); FileOutputStream out = new FileOutputStream(audioFile)) {
+                        byte[] buffer = new byte[64 * 1024]; int n;
+                        while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+                    }
+                    completed.delete();
+                }
+                savePublicAudio(audioFile, safe, ext, mime);
+                abortPendingState();
+                host.runOnUiThread(() -> {
+                    if (!disposed && resultListener != null) {
+                        resultListener.onGoogleMusicTrackReady(Uri.fromFile(audioFile), safe, "");
+                        acknowledgeDelivery(deliveryKey, true);
+                    } else acknowledgeDelivery(deliveryKey, false);
+                });
+            } catch (Exception e) {
+                Log.e("ASTRA-GOOGLE-MUSIC", "Audio transfer finalization failed", e);
+                abortPending();
+                host.runOnUiThread(() -> {
+                    if (status != null) status.setText("Не удалось завершить передачу аудио: " + e.getMessage());
+                    acknowledgeDelivery(deliveryKey, false);
+                });
+            }
+        }
+
+        private void abortPendingState() {
+            pendingFile = null; pendingOut = null; pendingTitle = null; pendingMime = null;
+            pendingKey = null; pendingExpected = 0; pendingWritten = 0;
+        }
+
+        private void abortPending() {
+            try { if (pendingOut != null) pendingOut.close(); } catch (Exception ignored) { }
+            try { if (pendingFile != null && pendingFile.exists()) pendingFile.delete(); } catch (Exception ignored) { }
+            abortPendingState();
+        }
+
         @JavascriptInterface public void onTrack(String audioBase64, String title, String coverBase64, String mimeType, String deliveryKey) {
             if (disposed || audioBase64 == null || audioBase64.isEmpty()) { acknowledgeDelivery(deliveryKey, false); return; }
             new Thread(() -> {
@@ -202,6 +307,49 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
     }
 
     /** Save a public Music copy in addition to the private file used by the chat player. */
+    private void savePublicAudio(File audioFile, String title, String extension, String mimeType) {
+        String mime = mimeType;
+        if (mime == null || !mime.startsWith("audio/")) {
+            mime = ".mp3".equals(extension) ? "audio/mpeg"
+                    : ".m4a".equals(extension) ? "audio/mp4"
+                    : ".wav".equals(extension) ? "audio/wav" : "application/octet-stream";
+        }
+        String displayName = title + "_" + System.currentTimeMillis() + extension;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ContentValues values = new ContentValues();
+                values.put(MediaStore.Audio.Media.DISPLAY_NAME, displayName);
+                values.put(MediaStore.Audio.Media.MIME_TYPE, mime);
+                values.put(MediaStore.Audio.Media.RELATIVE_PATH, Environment.DIRECTORY_MUSIC + "/ASTRA");
+                values.put(MediaStore.Audio.Media.IS_PENDING, 1);
+                Uri publicUri = host.getContentResolver().insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values);
+                if (publicUri == null) throw new IllegalStateException("MediaStore не создал запись");
+                try (java.io.InputStream in = new java.io.FileInputStream(audioFile);
+                     OutputStream out = host.getContentResolver().openOutputStream(publicUri)) {
+                    if (out == null) throw new IllegalStateException("Не удалось открыть файл");
+                    byte[] buffer = new byte[64 * 1024]; int n;
+                    while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+                    out.flush();
+                }
+                ContentValues ready = new ContentValues();
+                ready.put(MediaStore.Audio.Media.IS_PENDING, 0);
+                host.getContentResolver().update(publicUri, ready, null, null);
+            } else {
+                File directory = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "ASTRA");
+                if (!directory.exists() && !directory.mkdirs()) throw new IllegalStateException("Не удалось создать Music/ASTRA");
+                File publicFile = new File(directory, displayName);
+                try (java.io.InputStream in = new java.io.FileInputStream(audioFile); FileOutputStream out = new FileOutputStream(publicFile)) {
+                    byte[] buffer = new byte[64 * 1024]; int n;
+                    while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+                }
+                android.media.MediaScannerConnection.scanFile(host, new String[]{publicFile.getAbsolutePath()}, new String[]{mime}, null);
+            }
+        } catch (Exception error) {
+            Log.w("ASTRA-GOOGLE-MUSIC", "Public audio copy failed", error);
+            host.runOnUiThread(() -> { if (status != null) status.setText("Песня получена, но не сохранена в Музыка/ASTRA: " + error.getMessage()); });
+        }
+    }
+
     private void savePublicAudio(byte[] audio, String title, String extension, String mimeType) {
         String mime = mimeType;
         if (mime == null || !mime.startsWith("audio/")) {
@@ -248,7 +396,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
             + "const titleNow=()=>{const h=[...document.querySelectorAll('h1,h2,[data-testid*=title]')].find(visible);if(h&&norm(h.innerText))return norm(h.innerText);const a=document.querySelector('audio');if(a){const p=a.closest('article,section,[data-testid]')||a.parentElement?.parentElement;if(p&&norm(p.innerText))return norm(p.innerText).split('\\n')[0];}return 'Google Music';};"
             + "const songInfo=c=>{const lines=(c.innerText||'').split(/\\n+/).map(norm).filter(Boolean);const dl=lines.find(x=>/\\b\\d{1,2}:\\d{2}\\b/.test(x))||'';const dm=dl.match(/\\b\\d{1,2}:\\d{2}\\b/);const dur=dm?dm[0]:'';if(!dur)return null;const title=lines.find(x=>x!==dl&&x.length>1&&x.length<100&&!/^(download|скачать|mp3|m4a|wav)$/i.test(x))||'';if(!title)return null;const img=c.querySelector('img');const cover=img?(img.currentSrc||img.src||''):'';const link=[...c.querySelectorAll('a[href]')].map(a=>a.href).find(h=>/\\/song\\/[0-9a-f-]{20,}/i.test(h))||'';return {title,dur,cover,link,key:[title,dur,cover,link].join('|')};};"
             + "const cardCandidates=()=>{const all=[...document.querySelectorAll('article,[role=article],[data-testid],section,li,div')].filter(visible).map(c=>({c,r:c.getBoundingClientRect()})).filter(x=>x.r.width>180&&x.r.height>65&&x.r.height<420&&songInfo(x.c)&&x.c.querySelector('img')&&x.c.querySelector('button,[role=button]'));all.sort((a,b)=>(a.r.width*a.r.height)-(b.r.width*b.r.height));const out=[],seen=new Set();for(const x of all){const i=songInfo(x.c);if(!i||seen.has(i.key))continue;seen.add(i.key);out.push({c:x.c,i});}return out;};"
-            + "const pendingAcks=new Map();window.__astraMusicDeliveryAck=(key,ok)=>{const done=pendingAcks.get(key);if(done){pendingAcks.delete(key);done(!!ok);}};const sendBlob=async(blob,title)=>{const type=blob&&blob.type||'application/octet-stream';if(!blob||blob.size<4096||blob.size>80*1024*1024||!/audio|mpeg|mp4|wav|ogg|octet-stream/i.test(type))return;const key=(title||'')+'|'+blob.size+'|'+type;if(sent.has(key)||busy.has(key))return;busy.add(key);try{const base64=await new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(String(fr.result).split(',')[1]||'');fr.onerror=no;fr.readAsDataURL(blob);});if(!base64)return;const delivered=await new Promise(resolve=>{const timer=setTimeout(()=>{pendingAcks.delete(key);resolve(false);},45000);pendingAcks.set(key,ok=>{clearTimeout(timer);resolve(ok);});try{b.onTrack(base64,title||titleNow(),' ',type,key);}catch(e){pendingAcks.delete(key);clearTimeout(timer);resolve(false);}});if(delivered)sent.add(key);}finally{busy.delete(key);}};"
+            + "const pendingAcks=new Map();window.__astraMusicDeliveryAck=(key,ok)=>{const done=pendingAcks.get(key);if(done){pendingAcks.delete(key);done(!!ok);}};const sendBlob=async(blob,title)=>{const type=blob&&blob.type||'application/octet-stream';if(!blob||blob.size<4096||blob.size>512*1024*1024||!/audio|mpeg|mp4|wav|ogg|octet-stream/i.test(type))return;const key=(title||'')+'|'+blob.size+'|'+type;if(sent.has(key)||busy.has(key))return;busy.add(key);try{const delivered=await new Promise(async resolve=>{let done=false;const finish=ok=>{if(done)return;done=true;clearTimeout(timer);pendingAcks.delete(key);resolve(!!ok);};const timer=setTimeout(()=>finish(false),120000);pendingAcks.set(key,finish);try{if(!b.onTrackStart(title||titleNow(),type,blob.size,key)){finish(false);return;}const chunkSize=192*1024;for(let offset=0;offset<blob.size;offset+=chunkSize){const part=blob.slice(offset,Math.min(blob.size,offset+chunkSize));const base64=await new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(String(fr.result).split(',')[1]||'');fr.onerror=no;fr.readAsDataURL(part);});if(!base64||!b.onTrackChunk(key,base64)){finish(false);return;}}b.onTrackFinish(key);}catch(e){finish(false);}});if(delivered)sent.add(key);}finally{busy.delete(key);}};"
             + "const fetchBlob=async(u,t)=>{try{const r=await fetch(u);if(r.ok)await sendBlob(await r.blob(),t||titleNow());}catch(e){}};"
             + "const original=URL.createObjectURL.bind(URL);URL.createObjectURL=function(o){const u=original(o);try{if((armed||Date.now()<manualDownloadUntil)&&o instanceof Blob)setTimeout(()=>sendBlob(o,titleNow()),0);}catch(e){}return u;};"
             + "const tap=async e=>{if(!e)return false;e.click();await new Promise(r=>setTimeout(r,650));return true;};"
