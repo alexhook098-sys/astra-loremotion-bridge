@@ -44,6 +44,8 @@ on:
       - fix/google-music-mp3-menu-settle-from-566
       - fix/google-music-all-audio-formats-from-567
       - fix/google-music-restore-audio-delivery-from-569
+      - feature/v2-google-music-click-visual-diagnostics
+      - feature/v2-google-music-single-download-chain
     paths:
       - 'app-v2/**'
       - 'settings.gradle'
