@@ -16,6 +16,7 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.view.Gravity;
 import android.view.View;
+import android.view.MotionEvent;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
 import android.webkit.WebChromeClient;
@@ -189,6 +190,32 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
             if (disposed) return;
             host.runOnUiThread(() -> { if (status != null) status.setText(message == null ? "Share: ошибка" : message); });
         }
+        @JavascriptInterface public void onNativeTapAt(float cssX, float cssY) {
+            if (disposed) return;
+            mainHandler.post(() -> {
+                if (disposed || webView == null || !webView.isShown()) return;
+                try {
+                    float density = host.getResources().getDisplayMetrics().density;
+                    float scale = webView.getScale();
+                    float x = cssX * density * scale;
+                    float y = cssY * density * scale;
+                    if (x < 0 || y < 0 || x >= webView.getWidth() || y >= webView.getHeight()) {
+                        if (status != null) status.setText("Share: координаты кнопки вне WebView, остановилась.");
+                        return;
+                    }
+                    long downTime = android.os.SystemClock.uptimeMillis();
+                    MotionEvent down = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, x, y, 0);
+                    MotionEvent up = MotionEvent.obtain(downTime, downTime + 90, MotionEvent.ACTION_UP, x, y, 0);
+                    boolean downOk = webView.dispatchTouchEvent(down);
+                    boolean upOk = webView.dispatchTouchEvent(up);
+                    down.recycle();
+                    up.recycle();
+                    if (status != null) status.setText(downOk && upOk ? "Share: выполнено касание кнопки · проверяю буфер…" : "Share: WebView не принял касание.");
+                } catch (Exception e) {
+                    if (status != null) status.setText("Share: ошибка касания — " + e.getMessage());
+                }
+            });
+        }
         @JavascriptInterface public void onTrack(String audioBase64, String title, String coverBase64, String mimeType, String deliveryKey) {
             if (disposed || audioBase64 == null || audioBase64.isEmpty()) { acknowledgeDelivery(deliveryKey, false); return; }
             new Thread(() -> {
@@ -294,7 +321,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
             + "document.addEventListener('click',e=>{const x=e.target&&e.target.closest('a[download],a,button,[role=button]');if(!x)return;const t=label(x);if(/(m4a|mp3|wav)/i.test(t))manualDownloadUntil=Date.now()+20000;const u=x.href||x.getAttribute('href')||'';if(u.startsWith('blob:'))fetchBlob(u,titleNow());},true);"
             + "for(const x of cardCandidates())baseline.add(x.i.key);"
             + "const captureBaseline=()=>{baseline.clear();for(const x of cardCandidates())baseline.add(x.i.key);try{localStorage.setItem('astraMusicBaselineV1',JSON.stringify([...baseline]));}catch(e){}};window.__astraMusicArmGeneration=()=>{captureBaseline();started=Date.now();armed=true;try{localStorage.setItem('astraMusicArmedV1','1');localStorage.setItem('astraMusicStartedV1',String(started));}catch(e){}};window.__astraMusicDisarmGeneration=()=>{armed=false;try{localStorage.removeItem('astraMusicArmedV1');localStorage.removeItem('astraMusicStartedV1');localStorage.removeItem('astraMusicBaselineV1');}catch(e){}};"
-            + "window.__astraCopySongShareLink=async(title,link)=>{if(window.__astraShareBusy)return;window.__astraShareBusy=true;const say=s=>{try{b.onShareFlowState(s);}catch(e){}};try{const card=[...document.querySelectorAll('article,[role=article],[data-testid],section,li,div')].filter(visible).find(c=>{const i=songInfo(c);return i&&i.link===link;});if(!card){say('Не нашла карточку песни для Share. Остановилась.');return;}const more=[...card.querySelectorAll('button,[role=button]')].filter(visible).filter(e=>/(more|options|menu|ещ[её]|дополн|меню)/i.test(label(e)));if(more.length!==1){say('Не удалось однозначно найти три точки. Остановилась.');return;}more[0].click();await new Promise(r=>setTimeout(r,5000));const shares=[...document.querySelectorAll('button,[role=button],a')].filter(visible).filter(e=>/(share|поделиться)/i.test(label(e)));if(shares.length!==1){say('Меню открыто, но Share не распознан однозначно.');return;}shares[0].click();say('Share нажата · жду подтверждение копирования ссылки…');await new Promise(r=>setTimeout(r,900));b.onShareLinkCopied(title);}catch(e){say('Ошибка Share: '+String(e));}finally{window.__astraShareBusy=false;}};"
+            + "window.__astraCopySongShareLink=async(title,link)=>{if(window.__astraShareBusy)return;window.__astraShareBusy=true;const say=s=>{try{b.onShareFlowState(s);}catch(e){}};try{const card=[...document.querySelectorAll('article,[role=article],[data-testid],section,li,div')].filter(visible).find(c=>{const i=songInfo(c);return i&&i.link===link;});if(!card){say('Не нашла карточку песни для Share. Остановилась.');return;}const more=[...card.querySelectorAll('button,[role=button]')].filter(visible).filter(e=>/(more|options|menu|ещ[её]|дополн|меню)/i.test(label(e)));if(more.length!==1){say('Не удалось однозначно найти три точки. Остановилась.');return;}more[0].click();await new Promise(r=>setTimeout(r,5000));const shares=[...document.querySelectorAll('button,[role=button],a')].filter(visible).filter(e=>/(share|поделиться)/i.test(label(e)));if(shares.length!==1){say('Меню открыто, но Share не распознан однозначно.');return;}const sr=shares[0].getBoundingClientRect();if(sr.width<20||sr.height<20){say('Кнопка Share не имеет корректных границ. Остановилась.');return;}say('Share: выполняю настоящий Android tap по центру кнопки…');b.onNativeTapAt(sr.left+sr.width/2,sr.top+sr.height/2);await new Promise(r=>setTimeout(r,1600));b.onShareLinkCopied(title);}catch(e){say('Ошибка Share: '+String(e));}finally{window.__astraShareBusy=false;}};"
             + "window.__astraResolveSharedSong=async(title,shareUrl)=>{const say=s=>{try{b.onShareFlowState(s);}catch(e){}};try{const urls=new Set();const add=u=>{try{const x=new URL(u,location.href);if(x.protocol==='https:'&&/(audio|music|song|media|\\.mp3|\\.m4a|\\.wav|\\.ogg)/i.test(x.href))urls.add(x.href);}catch(e){}};for(const e of document.querySelectorAll('audio,source,a[download]'))add(e.currentSrc||e.src||e.href);for(const e of performance.getEntriesByType('resource'))add(e.name);const response=await fetch(shareUrl,{credentials:'include'});if(response.ok){const doc=new DOMParser().parseFromString(await response.text(),'text/html');for(const e of doc.querySelectorAll('audio,source,a[download],meta[property*=audio],meta[name*=audio]'))add(e.src||e.href||e.content);}for(const u of urls){try{const r=await fetch(u,{credentials:'include'});if(!r.ok)continue;const blob=await r.blob();if(blob.size>4096&&blob.size<80*1024*1024&&(/audio|mpeg|mp4|wav|ogg|octet-stream/i.test(blob.type)||/\\.(mp3|m4a|wav|ogg)(\\?|$)/i.test(u))){const ok=await sendBlob(blob,title);if(ok){say('Аудио получено и передано в ASTRA.');return;}}}catch(e){}}say('Share-ссылка скопирована, но прямой аудиоресурс не найден.');}catch(e){say('Не удалось извлечь аудио: '+String(e));}};"
             + "scan();new MutationObserver(scan).observe(document.documentElement,{childList:true,subtree:true,attributes:true});setInterval(scan,1200);})();";
         view.evaluateJavascript(js, null);
