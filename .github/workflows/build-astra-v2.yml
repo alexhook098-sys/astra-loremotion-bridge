@@ -44,6 +44,7 @@ on:
       - fix/google-music-all-audio-formats-from-567
       - fix/google-music-restore-audio-delivery-from-569
       - fix/google-music-share-link-downloader-from-571
+      - fix/google-music-share-581-visible-target
     paths:
       - 'app-v2/**'
       - 'settings.gradle'
