@@ -197,6 +197,10 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
             }
         }
 
+        @JavascriptInterface public synchronized void onTrackAbort(String deliveryKey) {
+            if (java.util.Objects.equals(pendingKey, deliveryKey)) abortPending();
+        }
+
         @JavascriptInterface public synchronized void onTrackFinish(String deliveryKey) {
             File completed = pendingFile;
             String title = pendingTitle;
@@ -218,10 +222,10 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
                     acknowledgeDelivery(deliveryKey, false);
                     return;
                 }
-                String safe = title.replaceAll("[^A-Za-z0-9А-Яа-я _-]", "").trim();
-                if (safe.isEmpty()) safe = "ASTRA_Music";
+                String cleaned = title.replaceAll("[^A-Za-z0-9А-Яа-я _-]", "").trim();
+                final String safeTitle = cleaned.isEmpty() ? "ASTRA_Music" : cleaned;
                 String ext = mime.contains("wav") || mime.contains("wave") ? ".wav" : mime.contains("mp4") || mime.contains("m4a") ? ".m4a" : mime.contains("mpeg") || mime.contains("mp3") ? ".mp3" : mime.contains("ogg") ? ".ogg" : ".audio";
-                File audioFile = new File(completed.getParentFile(), safe + "_" + System.currentTimeMillis() + ext);
+                File audioFile = new File(completed.getParentFile(), safeTitle + "_" + System.currentTimeMillis() + ext);
                 if (!completed.renameTo(audioFile)) {
                     try (java.io.InputStream in = new java.io.FileInputStream(completed); FileOutputStream out = new FileOutputStream(audioFile)) {
                         byte[] buffer = new byte[64 * 1024]; int n;
@@ -229,11 +233,11 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
                     }
                     completed.delete();
                 }
-                savePublicAudio(audioFile, safe, ext, mime);
+                savePublicAudio(audioFile, safeTitle, ext, mime);
                 abortPendingState();
                 host.runOnUiThread(() -> {
                     if (!disposed && resultListener != null) {
-                        resultListener.onGoogleMusicTrackReady(Uri.fromFile(audioFile), safe, "");
+                        resultListener.onGoogleMusicTrackReady(Uri.fromFile(audioFile), safeTitle, "");
                         acknowledgeDelivery(deliveryKey, true);
                     } else acknowledgeDelivery(deliveryKey, false);
                 });
@@ -396,7 +400,7 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
             + "const titleNow=()=>{const h=[...document.querySelectorAll('h1,h2,[data-testid*=title]')].find(visible);if(h&&norm(h.innerText))return norm(h.innerText);const a=document.querySelector('audio');if(a){const p=a.closest('article,section,[data-testid]')||a.parentElement?.parentElement;if(p&&norm(p.innerText))return norm(p.innerText).split('\\n')[0];}return 'Google Music';};"
             + "const songInfo=c=>{const lines=(c.innerText||'').split(/\\n+/).map(norm).filter(Boolean);const dl=lines.find(x=>/\\b\\d{1,2}:\\d{2}\\b/.test(x))||'';const dm=dl.match(/\\b\\d{1,2}:\\d{2}\\b/);const dur=dm?dm[0]:'';if(!dur)return null;const title=lines.find(x=>x!==dl&&x.length>1&&x.length<100&&!/^(download|скачать|mp3|m4a|wav)$/i.test(x))||'';if(!title)return null;const img=c.querySelector('img');const cover=img?(img.currentSrc||img.src||''):'';const link=[...c.querySelectorAll('a[href]')].map(a=>a.href).find(h=>/\\/song\\/[0-9a-f-]{20,}/i.test(h))||'';return {title,dur,cover,link,key:[title,dur,cover,link].join('|')};};"
             + "const cardCandidates=()=>{const all=[...document.querySelectorAll('article,[role=article],[data-testid],section,li,div')].filter(visible).map(c=>({c,r:c.getBoundingClientRect()})).filter(x=>x.r.width>180&&x.r.height>65&&x.r.height<420&&songInfo(x.c)&&x.c.querySelector('img')&&x.c.querySelector('button,[role=button]'));all.sort((a,b)=>(a.r.width*a.r.height)-(b.r.width*b.r.height));const out=[],seen=new Set();for(const x of all){const i=songInfo(x.c);if(!i||seen.has(i.key))continue;seen.add(i.key);out.push({c:x.c,i});}return out;};"
-            + "const pendingAcks=new Map();window.__astraMusicDeliveryAck=(key,ok)=>{const done=pendingAcks.get(key);if(done){pendingAcks.delete(key);done(!!ok);}};const sendBlob=async(blob,title)=>{const type=blob&&blob.type||'application/octet-stream';if(!blob||blob.size<4096||blob.size>512*1024*1024||!/audio|mpeg|mp4|wav|ogg|octet-stream/i.test(type))return;const key=(title||'')+'|'+blob.size+'|'+type;if(sent.has(key)||busy.has(key))return;busy.add(key);try{const delivered=await new Promise(async resolve=>{let done=false;const finish=ok=>{if(done)return;done=true;clearTimeout(timer);pendingAcks.delete(key);resolve(!!ok);};const timer=setTimeout(()=>finish(false),120000);pendingAcks.set(key,finish);try{if(!b.onTrackStart(title||titleNow(),type,blob.size,key)){finish(false);return;}const chunkSize=192*1024;for(let offset=0;offset<blob.size;offset+=chunkSize){const part=blob.slice(offset,Math.min(blob.size,offset+chunkSize));const base64=await new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(String(fr.result).split(',')[1]||'');fr.onerror=no;fr.readAsDataURL(part);});if(!base64||!b.onTrackChunk(key,base64)){finish(false);return;}}b.onTrackFinish(key);}catch(e){finish(false);}});if(delivered)sent.add(key);}finally{busy.delete(key);}};"
+            + "const pendingAcks=new Map();window.__astraMusicDeliveryAck=(key,ok)=>{const done=pendingAcks.get(key);if(done){pendingAcks.delete(key);done(!!ok);}};const sendBlob=async(blob,title)=>{const type=blob&&blob.type||'application/octet-stream';if(!blob||blob.size<4096||blob.size>512*1024*1024||!/audio|mpeg|mp4|wav|ogg|octet-stream/i.test(type))return;const key=(title||'')+'|'+blob.size+'|'+type;if(sent.has(key)||busy.has(key))return;busy.add(key);try{const delivered=await new Promise(async resolve=>{let done=false;const finish=ok=>{if(done)return;done=true;clearTimeout(timer);pendingAcks.delete(key);resolve(!!ok);};const timer=setTimeout(()=>finish(false),120000);pendingAcks.set(key,finish);try{if(!b.onTrackStart(title||titleNow(),type,blob.size,key)){finish(false);return;}const chunkSize=192*1024;for(let offset=0;offset<blob.size;offset+=chunkSize){const part=blob.slice(offset,Math.min(blob.size,offset+chunkSize));const base64=await new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(String(fr.result).split(',')[1]||'');fr.onerror=no;fr.readAsDataURL(part);});if(!base64||!b.onTrackChunk(key,base64)){try{b.onTrackAbort(key);}catch(_){}finish(false);return;}}b.onTrackFinish(key);}catch(e){try{b.onTrackAbort(key);}catch(_){}finish(false);}});if(delivered)sent.add(key);}finally{busy.delete(key);}};"
             + "const fetchBlob=async(u,t)=>{try{const r=await fetch(u);if(r.ok)await sendBlob(await r.blob(),t||titleNow());}catch(e){}};"
             + "const original=URL.createObjectURL.bind(URL);URL.createObjectURL=function(o){const u=original(o);try{if((armed||Date.now()<manualDownloadUntil)&&o instanceof Blob)setTimeout(()=>sendBlob(o,titleNow()),0);}catch(e){}return u;};"
             + "const tap=async e=>{if(!e)return false;e.click();await new Promise(r=>setTimeout(r,650));return true;};"
