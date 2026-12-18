@@ -8,6 +8,7 @@ on:
     branches:
       - feature/astra-v2-loremotion-chat-integration
       - feature/astra-v2-google-flow-3-from-533
+      - feature/v2-google-music-diagnostics-from-571
     paths:
       - 'app-v2/**'
       - 'settings.gradle'
