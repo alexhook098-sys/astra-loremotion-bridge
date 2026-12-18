@@ -193,24 +193,42 @@ public final class GoogleMusicBrowserPanel extends LinearLayout implements SiteA
         @JavascriptInterface public void onNativeTapAt(float cssX, float cssY) {
             if (disposed) return;
             mainHandler.post(() -> {
-                if (disposed || webView == null || !webView.isShown()) return;
+                if (disposed || webView == null) return;
                 try {
+                    // Google Music's background mode keeps the WebView VISIBLE while
+                    // its parent layer is alpha=0 and non-interactive. Dispatch directly
+                    // to the attached WebView so the hidden parent cannot swallow input.
+                    if (webView.getWindowToken() == null || !webView.isShown()
+                            || webView.getWidth() <= 0 || webView.getHeight() <= 0) {
+                        if (status != null) status.setText("Share: WebView не прикреплён к активному окну или не имеет размера. Касание отменено.");
+                        return;
+                    }
                     float density = host.getResources().getDisplayMetrics().density;
                     float scale = webView.getScale();
                     float x = cssX * density * scale;
                     float y = cssY * density * scale;
-                    if (x < 0 || y < 0 || x >= webView.getWidth() || y >= webView.getHeight()) {
+                    if (!Float.isFinite(x) || !Float.isFinite(y)
+                            || x < 0 || y < 0 || x >= webView.getWidth() || y >= webView.getHeight()) {
                         if (status != null) status.setText("Share: координаты кнопки вне WebView, остановилась.");
                         return;
                     }
                     long downTime = android.os.SystemClock.uptimeMillis();
                     MotionEvent down = MotionEvent.obtain(downTime, downTime, MotionEvent.ACTION_DOWN, x, y, 0);
                     MotionEvent up = MotionEvent.obtain(downTime, downTime + 90, MotionEvent.ACTION_UP, x, y, 0);
-                    boolean downOk = webView.dispatchTouchEvent(down);
-                    boolean upOk = webView.dispatchTouchEvent(up);
-                    down.recycle();
-                    up.recycle();
-                    if (status != null) status.setText(downOk && upOk ? "Share: выполнено касание кнопки · проверяю буфер…" : "Share: WebView не принял касание.");
+                    boolean downOk;
+                    boolean upOk;
+                    try {
+                        downOk = webView.dispatchTouchEvent(down);
+                        upOk = webView.dispatchTouchEvent(up);
+                    } finally {
+                        down.recycle();
+                        up.recycle();
+                    }
+                    // dispatchTouchEvent's boolean is diagnostic only; clipboard
+                    // content, checked separately by onShareLinkCopied(), is the
+                    // actual success criterion.
+                    if ( (status != null)) status.setText("Share: Android-событие отправлено в WebView (DOWN="
+                            + downOk + ", UP=" + upOk + ") · проверяю буфер…");
                 } catch (Exception e) {
                     if (status != null) status.setText("Share: ошибка касания — " + e.getMessage());
                 }
