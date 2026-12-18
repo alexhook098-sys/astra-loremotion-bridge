@@ -47,6 +47,7 @@ on:
       - feature/v2-google-music-click-visual-diagnostics
       - feature/v2-google-music-single-download-chain
       - fix/v2-google-music-mute-only-from-595
+      - fix/v2-alice-reset-studio-after-delivery-from-609
     paths:
       - 'app-v2/**'
       - 'settings.gradle'

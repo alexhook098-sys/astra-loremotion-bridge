@@ -1182,24 +1182,42 @@ public final class AliceBrowserPanel extends LinearLayout implements SiteAdapter
         }
     }
 
-    /** Return the existing Alice page to its studio without recreating the WebView. */
+    /** Return the existing Alice WebView to the same ready-to-generate studio state after delivery. */
     private void returnToAliceStudio() {
         if (destroyed || webView == null) return;
-        String js = "(function(){var visible=e=>e&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&getComputedStyle(e).display!=='none';"
-                + "var all=[...document.querySelectorAll('button,[role=button],a')].filter(visible);"
-                + "var b=all.find(e=>/^(создать\\s+новое|create\\s+new)$/i.test((e.innerText||e.getAttribute('aria-label')||'').replace(/\\s+/g,' ').trim()));"
-                + "if(b){b.click();return 'create-new-clicked';}return 'create-new-not-found';})()";
-        main.postDelayed(() -> {
+        final int[] attempts = {0};
+        final Runnable[] checkStudio = new Runnable[1];
+        checkStudio[0] = () -> {
             if (destroyed || webView == null) return;
+            attempts[0]++;
+            String js = "(function(){"
+                    + "var vis=e=>!!e&&e.getClientRects().length>0&&getComputedStyle(e).visibility!=='hidden'&&getComputedStyle(e).display!=='none';"
+                    + "var norm=s=>(s||'').replace(/\\s+/g,' ').trim().toLowerCase();"
+                    + "var controls=[...document.querySelectorAll('button,[role=button],a,label,[data-testid]')].filter(vis);"
+                    + "var upload=controls.some(e=>/загрузить фото|upload photo|добавить фото|add photo/.test(norm(e.innerText||e.getAttribute('aria-label')||e.getAttribute('title'))));"
+                    + "var composer=[...document.querySelectorAll('textarea,input:not([type=file]),[contenteditable=true],[role=textbox]')].some(vis);"
+                    + "var animate=controls.some(e=>/^(оживить|animate|оживить фото)$/.test(norm(e.innerText||e.getAttribute('aria-label')||'')));"
+                    + "if(upload&&composer&&animate)return 'studio-ready';"
+                    + "var create=controls.find(e=>/^(создать\\s+новое|create\\s+new)$/.test(norm(e.innerText||e.getAttribute('aria-label')||'')));"
+                    + "if(create){create.click();return 'create-new-clicked';}"
+                    + "return 'studio-pending';})()";
             webView.evaluateJavascript(js, raw -> {
-                Log.i(TAG, "Alice studio reset action: " + raw);
-                if (raw != null && raw.contains("create-new-clicked")) {
-                    main.postDelayed(() -> webView.evaluateJavascript(
-                            "(function(){return /оживить фото|изменить фото|загрузить фото/i.test(document.body.innerText||'')?'studio-ready':'studio-not-confirmed'})()",
-                            check -> Log.i(TAG, "Alice studio readiness: " + check)), 1800L);
-                } else Log.w(TAG, "Alice Create New control not found; session left intact");
+                Log.i(TAG, "Alice studio reset attempt " + attempts[0] + ": " + raw);
+                if (raw != null && raw.contains("studio-ready")) {
+                    Log.i(TAG, "Alice start studio confirmed; ready for next generation");
+                    if (status != null) status.setText("Alice: стартовый экран готов · можно запускать следующую задачу");
+                    return;
+                }
+                if (attempts[0] < 12) {
+                    long delay = raw != null && raw.contains("create-new-clicked") ? 1400L : 900L;
+                    main.postDelayed(checkStudio[0], delay);
+                } else {
+                    Log.w(TAG, "Alice start studio was not confirmed after bounded retries; page/session preserved");
+                    if (status != null) status.setText("Alice: не удалось подтвердить стартовый экран · страница сохранена");
+                }
             });
-        }, 700L);
+        };
+        main.postDelayed(checkStudio[0], 700L);
     }
 
     private static String safeUrl(String raw) {
