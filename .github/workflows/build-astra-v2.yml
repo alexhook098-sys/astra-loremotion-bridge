@@ -1,5 +1,6 @@
 name: Build ASTRA V2 (Public Browser Workspace)
 # Build includes explicit FFmpegKit runtime dependency
+# Rebuild after tightening the Google Music two-variant detection baseline.
 # Bing session persistence patch validation, batch frame extraction, and contact sheet recovery, diagnostics, and quick-open
 
 on:
