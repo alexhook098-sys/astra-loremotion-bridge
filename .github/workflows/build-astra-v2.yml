@@ -46,6 +46,7 @@ on:
       - fix/google-music-restore-audio-delivery-from-569
       - feature/v2-google-music-click-visual-diagnostics
       - feature/v2-google-music-single-download-chain
+      - fix/v2-google-music-mute-only-from-595
     paths:
       - 'app-v2/**'
       - 'settings.gradle'
